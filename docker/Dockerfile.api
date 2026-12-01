@@ -40,7 +40,7 @@ RUN case "$TARGETARCH" in \
     fi
 
 # Runtime stage
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 ARG TARGETARCH
 # Opt-in Chromium for interactive anti-bot challenge solving (compose sets it from CHALLENGE_SOLVING).
 # Off by default: it adds a few hundred MB, and the API needs no browser otherwise.
