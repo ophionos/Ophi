@@ -43,8 +43,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Auth.ResetPassword.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Auth.ResetPassword.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Auth.ResetPassword.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Auth.ResetPassword.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Auth.ResetPassword.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Auth.ResetPassword.Command>(_validatorOfCommand, _failureActionOfCommand, command).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Auth.ResetPassword.Handler(ophiDbContext, passwordHasherOfUser, _timeProvider, _securityStampGuard, _loggerOfHandler);
             

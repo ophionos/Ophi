@@ -30,8 +30,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendAlertNtfyRequested = (Ophi.Domain.Messages.Events.SendAlertNtfyRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertNtfyHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertNtfyHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertNtfyHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertNtfyHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendAlertNtfyHandler.HandleAsync(sendAlertNtfyRequested, ntfyService, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

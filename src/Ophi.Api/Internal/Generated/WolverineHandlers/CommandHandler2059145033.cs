@@ -40,8 +40,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Account.DeleteAccount.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Account.DeleteAccount.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Account.DeleteAccount.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Account.DeleteAccount.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Account.DeleteAccount.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Account.DeleteAccount.Command>(_validatorOfCommand, _failureActionOfCommand, command).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Account.DeleteAccount.Handler(ophiDbContext, passwordHasherOfUser, _securityStampGuard, _loggerOfHandler);
             

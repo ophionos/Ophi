@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Shipping.DeleteShippingRate.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Shipping.DeleteShippingRate.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Shipping.DeleteShippingRate.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Shipping.DeleteShippingRate.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Shipping.DeleteShippingRate.Handler");
             var handler = new Ophi.Api.Features.Shipping.DeleteShippingRate.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution

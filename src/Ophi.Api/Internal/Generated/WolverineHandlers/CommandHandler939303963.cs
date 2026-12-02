@@ -30,8 +30,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Alerts.SetAlertActive.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Alerts.SetAlertActive.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Alerts.SetAlertActive.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Alerts.SetAlertActive.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Alerts.SetAlertActive.Handler");
             var handler = new Ophi.Api.Features.Alerts.SetAlertActive.Handler(ophiDbContext, _optionsOfAlertSettings, _loggerOfHandler);
             
             // The actual message execution

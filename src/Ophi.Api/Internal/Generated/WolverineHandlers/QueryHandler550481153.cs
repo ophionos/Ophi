@@ -40,8 +40,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Settings.GetSettings.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Settings.GetSettings.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Settings.GetSettings.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Settings.GetSettings.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Settings.GetSettings.Handler");
             var handler = new Ophi.Api.Features.Settings.GetSettings.Handler(ophiDbContext, _optionsOfEmailSettings, telegramService, pushoverService, _loggerOfHandler);
             
             // The actual message execution

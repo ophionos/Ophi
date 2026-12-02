@@ -34,8 +34,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Stores.GetStores.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Stores.GetStores.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Stores.GetStores.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Stores.GetStores.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Stores.GetStores.Handler");
             var handler = new Ophi.Api.Features.Stores.GetStores.Handler(combinedStoreConfigProvider, _loggerOfHandler);
             
             // The actual message execution

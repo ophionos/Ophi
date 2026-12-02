@@ -29,8 +29,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendAlertEmailRequested = (Ophi.Domain.Messages.Events.SendAlertEmailRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertEmailHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertEmailHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertEmailHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertEmailHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendAlertEmailHandler.HandleAsync(sendAlertEmailRequested, emailService, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

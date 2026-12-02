@@ -30,8 +30,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendAlertTelegramRequested = (Ophi.Domain.Messages.Events.SendAlertTelegramRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertTelegramHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertTelegramHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertTelegramHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertTelegramHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendAlertTelegramHandler.HandleAsync(sendAlertTelegramRequested, telegramService, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

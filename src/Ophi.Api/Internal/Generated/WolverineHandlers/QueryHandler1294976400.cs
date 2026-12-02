@@ -24,8 +24,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Fx.GetFxRates.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Fx.GetFxRates.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Fx.GetFxRates.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Fx.GetFxRates.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Fx.GetFxRates.Handler");
             var handler = new Ophi.Api.Features.Fx.GetFxRates.Handler(ophiDbContext);
             
             // The actual message execution

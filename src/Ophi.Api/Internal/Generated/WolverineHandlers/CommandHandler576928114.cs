@@ -42,8 +42,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Settings.TestPushChannel.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Settings.TestPushChannel.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Settings.TestPushChannel.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Settings.TestPushChannel.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Settings.TestPushChannel.Handler");
             var handler = new Ophi.Api.Features.Settings.TestPushChannel.Handler(ophiDbContext, telegramService, pushoverService, ntfyService, _loggerOfHandler);
             
             // The actual message execution

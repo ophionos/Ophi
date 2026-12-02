@@ -33,8 +33,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Shipping.PutShippingRate.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Shipping.PutShippingRate.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Shipping.PutShippingRate.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Shipping.PutShippingRate.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Shipping.PutShippingRate.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Shipping.PutShippingRate.Command>(_validatorOfCommand, _failureActionOfCommand, command).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Shipping.PutShippingRate.Handler(ophiDbContext, _loggerOfHandler);
             

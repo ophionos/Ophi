@@ -30,8 +30,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendAlertDiscordRequested = (Ophi.Domain.Messages.Events.SendAlertDiscordRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertDiscordHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertDiscordHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertDiscordHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertDiscordHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendAlertDiscordHandler.HandleAsync(sendAlertDiscordRequested, discordService, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

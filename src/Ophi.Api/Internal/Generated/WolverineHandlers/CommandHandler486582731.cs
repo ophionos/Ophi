@@ -36,8 +36,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Settings.SendTestEmail.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Settings.SendTestEmail.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Settings.SendTestEmail.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Settings.SendTestEmail.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Settings.SendTestEmail.Handler");
             var handler = new Ophi.Api.Features.Settings.SendTestEmail.Handler(ophiDbContext, emailService, _optionsOfEmailSettings, _loggerOfHandler);
             
             // The actual message execution

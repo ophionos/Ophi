@@ -47,8 +47,8 @@ ARG TARGETARCH
 ARG INSTALL_CHROMIUM=false
 WORKDIR /app
 
-# Install curl for healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# curl for the healthcheck; libatomic1 for the Node.js 26 that the Playwright driver bundles (1.65+).
+RUN apt-get update && apt-get install -y --no-install-recommends curl libatomic1 && rm -rf /var/lib/apt/lists/*
 
 # Same install as docker/Dockerfile.worker (see the notes there). Only the Playwright driver is copied
 # first, so a code change does not repeat the browser download. The driver directory is empty when

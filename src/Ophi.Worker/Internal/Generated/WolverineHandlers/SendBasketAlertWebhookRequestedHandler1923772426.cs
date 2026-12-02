@@ -33,8 +33,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendBasketAlertWebhookRequested = (Ophi.Domain.Messages.Events.SendBasketAlertWebhookRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendBasketAlertWebhookHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendBasketAlertWebhookHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendBasketAlertWebhookHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendBasketAlertWebhookHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendBasketAlertWebhookHandler.HandleAsync(sendBasketAlertWebhookRequested, webhookDispatchService, _timeProvider, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

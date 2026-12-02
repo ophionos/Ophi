@@ -30,8 +30,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var sendAlertPushoverRequested = (Ophi.Domain.Messages.Events.SendAlertPushoverRequested)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertPushoverHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertPushoverHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertPushoverHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertPushoverHandler");
             
             // The actual message execution
             await Ophi.Worker.Handlers.SendAlertPushoverHandler.HandleAsync(sendAlertPushoverRequested, pushoverService, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

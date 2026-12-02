@@ -39,8 +39,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var sendResetEmail = (Ophi.Api.Features.Auth.ForgotPassword.SendResetEmail)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Auth.ForgotPassword.SendResetEmailHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Auth.ForgotPassword.SendResetEmailHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Auth.ForgotPassword.SendResetEmailHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Auth.ForgotPassword.SendResetEmailHandler");
             var sendResetEmailHandler = new Ophi.Api.Features.Auth.ForgotPassword.SendResetEmailHandler(ophiDbContext, emailService, _timeProvider, _loggerOfSendResetEmailHandler);
             
             // The actual message execution

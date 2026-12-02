@@ -39,8 +39,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var sendEmailChangeConfirmation = (Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmation)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmationHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmationHandler");
             var sendEmailChangeConfirmationHandler = new Ophi.Api.Features.Account.UpdateProfile.SendEmailChangeConfirmationHandler(ophiDbContext, emailService, _timeProvider, _loggerOfSendEmailChangeConfirmationHandler);
             
             // The actual message execution

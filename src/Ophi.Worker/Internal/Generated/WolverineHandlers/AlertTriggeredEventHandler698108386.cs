@@ -30,8 +30,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var alertTriggeredEvent = (Ophi.Domain.Messages.Events.AlertTriggeredEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertNotificationHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendAlertNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendAlertNotificationHandler");
             
             // The actual message execution
             var outgoing1 = await Ophi.Worker.Handlers.SendAlertNotificationHandler.HandleAsync(alertTriggeredEvent, ophiDbContext, _timeProvider, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

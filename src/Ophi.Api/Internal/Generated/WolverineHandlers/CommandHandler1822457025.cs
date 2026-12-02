@@ -34,8 +34,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Settings.UpdateSettings.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Settings.UpdateSettings.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Settings.UpdateSettings.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Settings.UpdateSettings.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Settings.UpdateSettings.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Settings.UpdateSettings.Command>(validator, _failureActionOfCommand, command).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Settings.UpdateSettings.Handler(ophiDbContext, _loggerOfHandler);
             

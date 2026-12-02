@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Handler");
             var handler = new Ophi.Api.Features.Webhooks.DeleteWebhookTarget.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution

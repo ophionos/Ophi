@@ -30,8 +30,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Account.ImportBackup.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Account.ImportBackup.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Account.ImportBackup.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Account.ImportBackup.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Account.ImportBackup.Handler");
             var handler = new Ophi.Api.Features.Account.ImportBackup.Handler(ophiDbContext, _optionsOfAlertSettings, _loggerOfHandler);
             
             // The actual message execution
