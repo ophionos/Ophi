@@ -33,8 +33,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var basketAlertTriggeredEvent = (Ophi.Domain.Messages.Events.BasketAlertTriggeredEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.SendBasketAlertNotificationHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.SendBasketAlertNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.SendBasketAlertNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendBasketAlertNotificationHandler");
             
             // The actual message execution
             var outgoing1 = await Ophi.Worker.Handlers.SendBasketAlertNotificationHandler.HandleAsync(basketAlertTriggeredEvent, ophiDbContext, _optionsOfEmailSettings, _timeProvider, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

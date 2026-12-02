@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Baskets.DeleteBasket.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Baskets.DeleteBasket.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Baskets.DeleteBasket.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Baskets.DeleteBasket.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Baskets.DeleteBasket.Handler");
             var handler = new Ophi.Api.Features.Baskets.DeleteBasket.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution

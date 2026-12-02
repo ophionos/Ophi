@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Shipping.GetShippingRates.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Shipping.GetShippingRates.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Shipping.GetShippingRates.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Shipping.GetShippingRates.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Shipping.GetShippingRates.Handler");
             var handler = new Ophi.Api.Features.Shipping.GetShippingRates.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution

@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Webhooks.GetWebhookTargets.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Webhooks.GetWebhookTargets.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Webhooks.GetWebhookTargets.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Webhooks.GetWebhookTargets.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Webhooks.GetWebhookTargets.Handler");
             var handler = new Ophi.Api.Features.Webhooks.GetWebhookTargets.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution

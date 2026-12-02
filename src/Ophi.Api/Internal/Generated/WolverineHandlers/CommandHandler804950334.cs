@@ -33,8 +33,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Baskets.UpdateBasket.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Baskets.UpdateBasket.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Baskets.UpdateBasket.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Baskets.UpdateBasket.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Baskets.UpdateBasket.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Baskets.UpdateBasket.Command>(_validatorOfCommand, _failureActionOfCommand, command).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Baskets.UpdateBasket.Handler(ophiDbContext, _loggerOfHandler);
             

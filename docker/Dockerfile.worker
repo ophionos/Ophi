@@ -48,6 +48,7 @@ WORKDIR /app
 # - Force IPv4-first DNS for the download: the Playwright CDN (msedge) advertises AAAA
 #   records, and on IPv6-broken hosts the bundled node downloader hangs indefinitely on
 #   the IPv6 connect. Scoped to this RUN so it doesn't leak into the runtime image.
+# - libatomic1: the Node.js 26 bundled with the Playwright driver (1.65+) needs it on Linux.
 # - The node dir must follow TARGETARCH — a hardcoded linux-x64 path doesn't exist on arm64.
 ENV PLAYWRIGHT_BROWSERS_PATH=/app/.playwright-browsers
 COPY --from=build --chown=app:app /app/playwright-driver ./.playwright
@@ -56,6 +57,7 @@ RUN case "$TARGETARCH" in \
       arm64) PW_NODE_DIR=linux-arm64 ;; \
       *) echo "Unsupported TARGETARCH '$TARGETARCH' for the Playwright driver" >&2; exit 1 ;; \
     esac && \
+    apt-get update && apt-get install -y --no-install-recommends libatomic1 && \
     PW_NODE="/app/.playwright/node/$PW_NODE_DIR/node" && \
     chmod +x "$PW_NODE" && \
     NODE_OPTIONS=--dns-result-order=ipv4first \

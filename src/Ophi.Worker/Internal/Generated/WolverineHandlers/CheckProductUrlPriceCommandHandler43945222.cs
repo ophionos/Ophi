@@ -47,8 +47,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var checkProductUrlPriceCommand = (Ophi.Domain.Messages.Commands.CheckProductUrlPriceCommand)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.CheckProductPriceHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.CheckProductPriceHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.CheckProductPriceHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.CheckProductPriceHandler");
             
             // The actual message execution
             var outgoing1 = await Ophi.Worker.Handlers.CheckProductPriceHandler.HandleAsync(checkProductUrlPriceCommand, ophiDbContext, scrapingService, _optionsOfWorkerSettings, webhookDispatchService, _timeProvider, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

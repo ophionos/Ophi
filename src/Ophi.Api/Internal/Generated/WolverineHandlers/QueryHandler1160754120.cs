@@ -34,8 +34,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Challenges.GetChallenge.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Challenges.GetChallenge.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Challenges.GetChallenge.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Challenges.GetChallenge.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Challenges.GetChallenge.Handler");
             var handler = new Ophi.Api.Features.Challenges.GetChallenge.Handler(ophiDbContext, _challengeSessionManager, storeClearanceStore, _loggerOfHandler);
             
             // The actual message execution

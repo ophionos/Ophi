@@ -41,8 +41,8 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             // The actual message body
             var scrapeProductUrlCommand = (Ophi.Domain.Messages.Commands.ScrapeProductUrlCommand)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Worker.Handlers.ScrapeNewProductHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Worker.Handlers.ScrapeNewProductHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Worker.Handlers.ScrapeNewProductHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.ScrapeNewProductHandler");
             
             // The actual message execution
             var outgoing1 = await Ophi.Worker.Handlers.ScrapeNewProductHandler.HandleAsync(scrapeProductUrlCommand, ophiDbContext, scrapingService, autoCreateStoreService, storeConfigProvider, _timeProvider, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);

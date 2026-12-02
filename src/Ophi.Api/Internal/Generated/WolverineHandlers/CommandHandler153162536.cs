@@ -32,8 +32,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Settings.TestDiscordWebhook.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Settings.TestDiscordWebhook.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Settings.TestDiscordWebhook.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Settings.TestDiscordWebhook.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Settings.TestDiscordWebhook.Handler");
             var handler = new Ophi.Api.Features.Settings.TestDiscordWebhook.Handler(ophiDbContext, discordService, _loggerOfHandler);
             
             // The actual message execution

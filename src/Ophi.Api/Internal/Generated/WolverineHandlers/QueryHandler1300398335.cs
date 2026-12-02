@@ -36,8 +36,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var query = (Ophi.Api.Features.Products.GetProducts.Query)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Products.GetProducts.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Products.GetProducts.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Products.GetProducts.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Products.GetProducts.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Products.GetProducts.Query>(_validatorOfQuery, _failureActionOfQuery, query).ConfigureAwait(false);
             var handler = new Ophi.Api.Features.Products.GetProducts.Handler(ophiDbContext, _timeProvider, _loggerOfHandler);
             

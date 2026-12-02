@@ -30,8 +30,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Baskets.SetBasketAlertActive.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Baskets.SetBasketAlertActive.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Baskets.SetBasketAlertActive.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Baskets.SetBasketAlertActive.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Baskets.SetBasketAlertActive.Handler");
             var handler = new Ophi.Api.Features.Baskets.SetBasketAlertActive.Handler(ophiDbContext, _optionsOfAlertSettings, _loggerOfHandler);
             
             // The actual message execution

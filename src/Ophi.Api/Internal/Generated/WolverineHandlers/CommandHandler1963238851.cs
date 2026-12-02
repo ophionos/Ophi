@@ -30,8 +30,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Challenges.StartChallenge.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Challenges.StartChallenge.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Challenges.StartChallenge.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Challenges.StartChallenge.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Challenges.StartChallenge.Handler");
             var handler = new Ophi.Api.Features.Challenges.StartChallenge.Handler(ophiDbContext, _challengeSessionManager, _loggerOfHandler);
             
             // The actual message execution

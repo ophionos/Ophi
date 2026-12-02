@@ -27,8 +27,8 @@ namespace Ophi.Api.Generated.WolverineHandlers
             // The actual message body
             var command = (Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Command)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Handler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Handler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Handler");
             var handler = new Ophi.Api.Features.Notifications.MarkAllNotificationsRead.Handler(ophiDbContext, _loggerOfHandler);
             
             // The actual message execution
