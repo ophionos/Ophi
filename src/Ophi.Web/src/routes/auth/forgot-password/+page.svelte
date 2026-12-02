@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, ApiError } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { LoaderCircle } from 'lucide-svelte';
-	import OphiLogo from '$lib/components/shared/OphiLogo.svelte';
-	import ThemeToggle from '$lib/components/shared/ThemeToggle.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
+	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	let email = $state('');
 	let error = $state('');
@@ -71,7 +71,7 @@
 
 				<p class="mt-6 text-center text-sm text-gray-600 dark:text-gray-400">
 					<a
-						href={resolve('/auth/login')}
+						href={resolve('auth/login')}
 						class="text-brand dark:text-brand-muted hover:text-brand dark:hover:text-brand-muted font-medium"
 					>
 						Back to sign in
@@ -131,7 +131,7 @@
 				<p class="mt-6 text-center text-sm text-gray-600 dark:text-gray-400">
 					Remember your password?
 					<a
-						href={resolve('/auth/login')}
+						href={resolve('auth/login')}
 						class="text-brand dark:text-brand-muted hover:text-brand dark:hover:text-brand-muted font-medium"
 					>
 						Sign in

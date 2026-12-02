@@ -1,4 +1,4 @@
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
 let items = $state<Store[]>([]);
 

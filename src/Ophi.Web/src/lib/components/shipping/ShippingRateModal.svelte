@@ -1,9 +1,9 @@
 <script lang="ts">
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
-	import { api, ApiError, type ShippingRate } from '$lib/api/client';
-	import { fx } from '$lib/stores/fx.svelte';
-	import { shippingHost } from '$lib/utils/shipping';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
+	import { api, ApiError, type ShippingRate } from '#lib/api/client.ts';
+	import { fx } from '#lib/stores/fx.svelte.ts';
+	import { shippingHost } from '#lib/utils/shipping.ts';
 
 	interface Props {
 		isOpen: boolean;

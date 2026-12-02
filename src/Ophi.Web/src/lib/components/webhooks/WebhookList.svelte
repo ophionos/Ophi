@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Plus, Webhook, Send, Pencil, Trash2 } from 'lucide-svelte';
-	import type { WebhookTarget } from '$lib/api/client';
+	import type { WebhookTarget } from '#lib/api/client.ts';
 
 	interface Props {
 		webhooks: WebhookTarget[];

@@ -7,8 +7,6 @@
 	"include": [
 		"vite.config.ts",
 		"vitest.config.ts",
-		"svelte.config.ts",
-		"svelte.config.js",
 		"playwright.config.ts"
 	]
 }

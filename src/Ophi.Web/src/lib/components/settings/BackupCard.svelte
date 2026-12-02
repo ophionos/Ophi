@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Download, FileUp, LoaderCircle } from 'lucide-svelte';
-	import { api, type BackupImportResult } from '$lib/api/client';
-	import { downloadBlob } from '$lib/utils/download';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import { api, type BackupImportResult } from '#lib/api/client.ts';
+	import { downloadBlob } from '#lib/utils/download.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	let exporting = $state(false);
 	let importing = $state(false);

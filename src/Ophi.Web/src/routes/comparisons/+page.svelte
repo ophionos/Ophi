@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { api, type ComparisonGroup } from '$lib/api/client';
-	import ComparisonCard from '$lib/components/comparisons/ComparisonCard.svelte';
-	import ComparisonModal from '$lib/components/comparisons/ComparisonModal.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import { api, type ComparisonGroup } from '#lib/api/client.ts';
+	import ComparisonCard from '#lib/components/comparisons/ComparisonCard.svelte';
+	import ComparisonModal from '#lib/components/comparisons/ComparisonModal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import { GitCompare, Plus, Package } from 'lucide-svelte';
-	import { toast } from '$lib/stores/toast.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
-	import InlineStats from '$lib/components/shared/InlineStats.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
+	import InlineStats from '#lib/components/shared/InlineStats.svelte';
 
 	let { data }: { data: PageData } = $props();
 

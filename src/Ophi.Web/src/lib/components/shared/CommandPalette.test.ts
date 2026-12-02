@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import CommandPalette from './CommandPalette.svelte';
 
 // Mock the api client
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		getProducts: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 24 }),
 		getTags: vi.fn().mockResolvedValue({ items: [] }),
@@ -18,7 +18,7 @@ vi.mock('$app/navigation', () => ({
 
 // Non-identity resolve so tests catch hrefs that bypass resolve() (base-path support).
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => `/base${path}`
+	resolve: (path: string) => `/base/${path}`
 }));
 
 describe('CommandPalette', () => {
@@ -168,7 +168,7 @@ describe('CommandPalette', () => {
 
 	describe('dynamic search', () => {
 		it('should show product results when searching', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getProducts).mockResolvedValueOnce({
 				items: [
 					{
@@ -208,7 +208,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should show tag results when searching', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getTags).mockResolvedValueOnce({
 				items: [
 					{ id: 't1', name: 'Electronics', color: '#0d9488', weight: 0, productCount: 5 }
@@ -225,7 +225,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should pass search query to getTags API', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 
 			render(CommandPalette, { props: defaultProps });
 			const input = screen.getByPlaceholderText('Search products, pages, tags...');
@@ -237,7 +237,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should pass search query to getStores API', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 
 			render(CommandPalette, { props: defaultProps });
 			const input = screen.getByPlaceholderText('Search products, pages, tags...');
@@ -249,7 +249,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should show error message when all APIs fail', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getProducts).mockRejectedValueOnce(new Error('Network error'));
 			vi.mocked(api.getTags).mockRejectedValueOnce(new Error('Network error'));
 			vi.mocked(api.getStores).mockRejectedValueOnce(new Error('Network error'));
@@ -264,7 +264,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should show partial results when only one API fails', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getProducts).mockResolvedValueOnce({
 				items: [
 					{
@@ -308,7 +308,7 @@ describe('CommandPalette', () => {
 
 		it('should navigate to product on click and call onClose', async () => {
 			const onClose = vi.fn();
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const { goto } = await import('$app/navigation');
 			vi.mocked(api.getProducts).mockResolvedValueOnce({
 				items: [
@@ -365,7 +365,7 @@ describe('CommandPalette', () => {
 		it('should run Toggle theme as an action and close, without navigating', async () => {
 			const onClose = vi.fn();
 			const { goto } = await import('$app/navigation');
-			const { theme } = await import('$lib/stores/theme.svelte');
+			const { theme } = await import('#lib/stores/theme.svelte.ts');
 			const before = theme.current;
 			render(CommandPalette, { props: { ...defaultProps, onClose } });
 
@@ -398,7 +398,7 @@ describe('CommandPalette', () => {
 
 	describe('store deep-links', () => {
 		it('should deep-link editable store results via ?edit=<domain>', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const { goto } = await import('$app/navigation');
 			vi.mocked(api.getStores).mockResolvedValueOnce({
 				items: [
@@ -429,7 +429,7 @@ describe('CommandPalette', () => {
 		});
 
 		it('should link built-in store results to the plain stores page', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const { goto } = await import('$app/navigation');
 			vi.mocked(api.getStores).mockResolvedValueOnce({
 				items: [

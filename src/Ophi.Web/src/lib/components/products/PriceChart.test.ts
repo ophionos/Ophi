@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
-import type { PriceHistoryPoint } from '$lib/api/client';
+import type { PriceHistoryPoint } from '#lib/api/client.ts';
 
 // Captures the config handed to `new Chart(ctx, config)` so tests can assert on scale options.
 // Typed as just the slice the tests read: the y-axis bounds (undefined = left to Chart.js) and

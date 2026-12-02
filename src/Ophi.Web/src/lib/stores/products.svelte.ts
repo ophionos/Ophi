@@ -1,4 +1,4 @@
-import type { Product } from '$lib/api/client';
+import type { Product } from '#lib/api/client.ts';
 
 let items = $state<Product[]>([]);
 let total = $state(0);

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { api, type ScrapeLogEntry } from '$lib/api/client';
-	import { formatPrice, formatDateTime } from '$lib/format';
+	import { api, type ScrapeLogEntry } from '#lib/api/client.ts';
+	import { formatPrice, formatDateTime } from '#lib/format.ts';
 	import { CircleCheckBig, CircleX, LoaderCircle, Activity } from 'lucide-svelte';
-	import SectionCard from '$lib/components/shared/SectionCard.svelte';
+	import SectionCard from '#lib/components/shared/SectionCard.svelte';
 
 	interface Props {
 		productId: string;

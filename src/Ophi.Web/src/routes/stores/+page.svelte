@@ -9,20 +9,20 @@
 		type CreateStoreRequest,
 		type UpdateStoreRequest,
 		type StoreImportRequest
-	} from '$lib/api/client';
-	import { stores } from '$lib/stores/stores.svelte';
-	import StoreCard from '$lib/components/stores/StoreCard.svelte';
-	import StoreModal from '$lib/components/stores/StoreModal.svelte';
-	import TestStoreModal from '$lib/components/stores/TestStoreModal.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
-	import ImportStoreModal from '$lib/components/stores/ImportStoreModal.svelte';
+	} from '#lib/api/client.ts';
+	import { stores } from '#lib/stores/stores.svelte.ts';
+	import StoreCard from '#lib/components/stores/StoreCard.svelte';
+	import StoreModal from '#lib/components/stores/StoreModal.svelte';
+	import TestStoreModal from '#lib/components/stores/TestStoreModal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
+	import ImportStoreModal from '#lib/components/stores/ImportStoreModal.svelte';
 	import { Store as StoreIcon, Plus, Upload } from 'lucide-svelte';
-	import { toast } from '$lib/stores/toast.svelte';
-	import { downloadBlob } from '$lib/utils/download';
-	import { findStoreForDomain } from '$lib/utils/storeMatch';
-	import ShippingRatesSection from '$lib/components/shipping/ShippingRatesSection.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { downloadBlob } from '#lib/utils/download.ts';
+	import { findStoreForDomain } from '#lib/utils/storeMatch.ts';
+	import ShippingRatesSection from '#lib/components/shipping/ShippingRatesSection.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
 
 	let { data: pageData }: { data: PageData } = $props();
 
@@ -69,7 +69,7 @@
 	// build's replaceState throws there, which aborted hydration (#63).
 	function clearEditQueryParam() {
 		if (!page.url.searchParams.has('edit')) return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.delete('edit');
 		replaceState(url, {});
 	}

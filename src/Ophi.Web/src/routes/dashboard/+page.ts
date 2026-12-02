@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types';
-import { api, type GetProductsParams, type ProductStatus } from '$lib/api/client';
+import { api, type GetProductsParams, type ProductStatus } from '#lib/api/client.ts';
 
 const EMPTY_PAGE = {
 	items: [],

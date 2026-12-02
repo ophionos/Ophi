@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import StoreForm from './StoreForm.svelte';
-import { ApiError } from '$lib/api/client';
-import type { Store } from '$lib/api/client';
+import { ApiError } from '#lib/api/client.ts';
+import type { Store } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -118,7 +118,7 @@ describe('StoreForm', () => {
 		});
 
 		it('should call detectStore API and populate form on success', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const detectStoreMock = vi.mocked(api.detectStore);
 			detectStoreMock.mockResolvedValueOnce({
 				success: true,
@@ -154,7 +154,7 @@ describe('StoreForm', () => {
 		});
 
 		it('should show error on failed detection', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const detectStoreMock = vi.mocked(api.detectStore);
 			detectStoreMock.mockResolvedValueOnce({
 				success: false,
@@ -177,7 +177,7 @@ describe('StoreForm', () => {
 		});
 
 		it('should show error on API exception', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const detectStoreMock = vi.mocked(api.detectStore);
 			detectStoreMock.mockRejectedValueOnce(new Error('Network error'));
 

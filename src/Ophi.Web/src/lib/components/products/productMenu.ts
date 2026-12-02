@@ -1,6 +1,6 @@
 import { Bell, ExternalLink, History, Pause, Play, Trash2 } from 'lucide-svelte';
-import type { Product, ProductStatus } from '$lib/api/client';
-import type { ActionMenuItem } from '$lib/components/shared/ActionMenu.svelte';
+import type { Product, ProductStatus } from '#lib/api/client.ts';
+import type { ActionMenuItem } from '#lib/components/shared/ActionMenu.svelte';
 
 export interface ProductMenuHandlers {
 	onViewHistory?: (product: Product) => void;

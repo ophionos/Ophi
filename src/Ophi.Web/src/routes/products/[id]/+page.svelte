@@ -11,23 +11,23 @@
 		type AlertCondition,
 		type ProductUrl,
 		type ShippingRate
-	} from '$lib/api/client';
-	import { tags } from '$lib/stores/tags.svelte';
-	import PriceChart from '$lib/components/products/PriceChart.svelte';
-	import AlertModal from '$lib/components/alerts/AlertModal.svelte';
-	import AlertList from '$lib/components/alerts/AlertList.svelte';
-	import ProductEditModal from '$lib/components/products/ProductEditModal.svelte';
-	import ProductHero from '$lib/components/products/ProductHero.svelte';
-	import PriceStats from '$lib/components/products/PriceStats.svelte';
-	import AddToBasketModal from '$lib/components/baskets/AddToBasketModal.svelte';
-	import ComparisonGroupPanel from '$lib/components/products/ComparisonGroupPanel.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import ProductUrlCard from '$lib/components/products/ProductUrlCard.svelte';
-	import ShippingRateModal from '$lib/components/shipping/ShippingRateModal.svelte';
-	import AddUrlModal from '$lib/components/products/AddUrlModal.svelte';
-	import ChallengeModal from '$lib/components/products/ChallengeModal.svelte';
-	import ScrapeHistory from '$lib/components/products/ScrapeHistory.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	} from '#lib/api/client.ts';
+	import { tags } from '#lib/stores/tags.svelte.ts';
+	import PriceChart from '#lib/components/products/PriceChart.svelte';
+	import AlertModal from '#lib/components/alerts/AlertModal.svelte';
+	import AlertList from '#lib/components/alerts/AlertList.svelte';
+	import ProductEditModal from '#lib/components/products/ProductEditModal.svelte';
+	import ProductHero from '#lib/components/products/ProductHero.svelte';
+	import PriceStats from '#lib/components/products/PriceStats.svelte';
+	import AddToBasketModal from '#lib/components/baskets/AddToBasketModal.svelte';
+	import ComparisonGroupPanel from '#lib/components/products/ComparisonGroupPanel.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import ProductUrlCard from '#lib/components/products/ProductUrlCard.svelte';
+	import ShippingRateModal from '#lib/components/shipping/ShippingRateModal.svelte';
+	import AddUrlModal from '#lib/components/products/AddUrlModal.svelte';
+	import ChallengeModal from '#lib/components/products/ChallengeModal.svelte';
+	import ScrapeHistory from '#lib/components/products/ScrapeHistory.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import {
 		ExternalLink,
 		Bell,
@@ -44,13 +44,13 @@
 		ShoppingBasket
 	} from 'lucide-svelte';
 	import { fly } from 'svelte/transition';
-	import { isBuiltInStoreUrl } from '$lib/utils/storeMatch';
-	import { isAwaitingScrape } from '$lib/utils/awaitingScrape';
-	import { bestPriceUrlId as findBestPriceUrlId } from '$lib/utils/bestPrice';
-	import { findShippingRate, shippingHost } from '$lib/utils/shipping';
-	import { liveRefresh } from '$lib/utils/liveRefresh';
-	import SectionCard from '$lib/components/shared/SectionCard.svelte';
-	import { formatStatus } from '$lib/format';
+	import { isBuiltInStoreUrl } from '#lib/utils/storeMatch.ts';
+	import { isAwaitingScrape } from '#lib/utils/awaitingScrape.ts';
+	import { bestPriceUrlId as findBestPriceUrlId } from '#lib/utils/bestPrice.ts';
+	import { findShippingRate, shippingHost } from '#lib/utils/shipping.ts';
+	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import SectionCard from '#lib/components/shared/SectionCard.svelte';
+	import { formatStatus } from '#lib/format.ts';
 
 	let { data: pageData }: { data: PageData } = $props();
 
@@ -209,8 +209,8 @@
 	async function handleEditProduct(data: {
 		name?: string;
 		imageUrl?: string;
-		status?: import('$lib/api/client').ProductStatus;
-		customFields?: import('$lib/api/client').CustomField[];
+		status?: import('#lib/api/client.ts').ProductStatus;
+		customFields?: import('#lib/api/client.ts').CustomField[];
 		checkIntervalMinutes?: number | null;
 	}) {
 		try {
@@ -227,7 +227,7 @@
 		try {
 			await api.deleteProduct(productId);
 			toast.success('Product deleted');
-			goto(resolve('/dashboard'));
+			goto(resolve('dashboard'));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to delete product');
 		}
@@ -368,7 +368,7 @@
 			data-testid="breadcrumbs"
 		>
 			<a
-				href={resolve('/dashboard')}
+				href={resolve('dashboard')}
 				class="tap-area hover:text-brand dark:hover:text-brand-muted transition-colors">Dashboard</a
 			>
 			<ChevronRight size={14} />

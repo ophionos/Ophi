@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ForgotPasswordPage from '../../../routes/auth/forgot-password/+page.svelte';
-import { api, ApiError } from '$lib/api/client';
-import { toast } from '$lib/stores/toast.svelte';
+import { api, ApiError } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -14,7 +14,7 @@ vi.mock('$lib/api/client', async () => {
 	};
 });
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toast: {
 		success: vi.fn(),
 		error: vi.fn(),

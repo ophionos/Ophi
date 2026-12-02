@@ -8,8 +8,8 @@
 		LoaderCircle
 	} from 'lucide-svelte';
 	import { resolve } from '$app/paths';
-	import type { AttentionKind, Product } from '$lib/api/client';
-	import { attentionCause, fixAction, hostOf } from '$lib/utils/watchlist';
+	import type { AttentionKind, Product } from '#lib/api/client.ts';
+	import { attentionCause, fixAction, hostOf } from '#lib/utils/watchlist.ts';
 
 	interface Props {
 		/** Products that need the user, worst first; may be a first slice of `count`. */
@@ -125,7 +125,7 @@
 							<p class="text-sm text-gray-900 dark:text-white">{attentionCause(attention)}</p>
 							<p class="truncate text-xs text-gray-500 dark:text-gray-400">
 								<a
-									href={resolve(`/products/${product.id}`)}
+									href={resolve(`products/${product.id}`)}
 									class="hover:text-brand hover:underline dark:hover:text-brand-muted"
 									>{product.name}</a
 								>
@@ -135,7 +135,7 @@
 						</div>
 						{#if fix.kind === 'link'}
 							<a
-								href={resolve(`/products/${product.id}`)}
+								href={resolve(`products/${product.id}`)}
 								class={outlineButton}
 								data-testid="needs-action-fix">{fix.label}</a
 							>

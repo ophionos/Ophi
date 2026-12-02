@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { ExternalLink, Trash2, LoaderCircle, TriangleAlert, RotateCcw, Settings, Trophy, Pause, Play, PackageX, ShieldCheck, Truck } from 'lucide-svelte';
-	import type { ProductUrl } from '$lib/api/client';
-	import { formatPrice, formatDate } from '$lib/format';
+	import type { ProductUrl } from '#lib/api/client.ts';
+	import { formatPrice, formatDate } from '#lib/format.ts';
 	import { onDestroy } from 'svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 
 	interface Props {
 		productUrl: ProductUrl;

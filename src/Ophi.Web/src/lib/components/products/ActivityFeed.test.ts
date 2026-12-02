@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import ActivityFeed from './ActivityFeed.svelte';
-import type { Product } from '$lib/api/client';
+import type { Product } from '#lib/api/client.ts';
 
 function makeProduct(overrides: Partial<Product> = {}): Product {
 	return {

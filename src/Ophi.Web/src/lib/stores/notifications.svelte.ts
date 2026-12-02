@@ -1,4 +1,4 @@
-import type { Notification } from '$lib/api/client';
+import type { Notification } from '#lib/api/client.ts';
 
 let items = $state<Notification[]>([]);
 let unreadCount = $state(0);

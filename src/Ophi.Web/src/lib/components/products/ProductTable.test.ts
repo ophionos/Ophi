@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import ProductTable from './ProductTable.svelte';
-import { ApiError, type Product, type Alert } from '$lib/api/client';
+import { ApiError, type Product, type Alert } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -14,11 +14,11 @@ vi.mock('$lib/api/client', async () => {
 });
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
-import { api } from '$lib/api/client';
-import { density } from '$lib/stores/density.svelte';
+import { api } from '#lib/api/client.ts';
+import { density } from '#lib/stores/density.svelte.ts';
 
 /**
  * Helper: scope queries to the desktop table (hidden md:block).

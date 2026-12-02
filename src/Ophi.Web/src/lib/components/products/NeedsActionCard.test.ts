@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import NeedsActionCard from './NeedsActionCard.svelte';
-import type { AttentionKind, Product } from '$lib/api/client';
+import type { AttentionKind, Product } from '#lib/api/client.ts';
 
-vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`) }));
 
 function product(id: string, kind: AttentionKind, extra: Partial<Product> = {}): Product {
 	return {

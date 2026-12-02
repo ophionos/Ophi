@@ -9,19 +9,19 @@
 		type BasketAlert,
 		type BasketHistory,
 		type BasketItem
-	} from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
+	} from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { ArrowLeft, Pencil, Trash2, Package, ListChecks, Scale, Split, ChartLine, Bell } from 'lucide-svelte';
-	import BasketFormModal from '$lib/components/baskets/BasketFormModal.svelte';
-	import BasketStoreTable from '$lib/components/baskets/BasketStoreTable.svelte';
-	import BasketSplitCard from '$lib/components/baskets/BasketSplitCard.svelte';
-	import BasketHistoryChart from '$lib/components/baskets/BasketHistoryChart.svelte';
-	import BasketAlerts from '$lib/components/baskets/BasketAlerts.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
-	import SectionCard from '$lib/components/shared/SectionCard.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import BasketFormModal from '#lib/components/baskets/BasketFormModal.svelte';
+	import BasketStoreTable from '#lib/components/baskets/BasketStoreTable.svelte';
+	import BasketSplitCard from '#lib/components/baskets/BasketSplitCard.svelte';
+	import BasketHistoryChart from '#lib/components/baskets/BasketHistoryChart.svelte';
+	import BasketAlerts from '#lib/components/baskets/BasketAlerts.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
+	import SectionCard from '#lib/components/shared/SectionCard.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -62,7 +62,7 @@
 		try {
 			await api.deleteBasket(basket.id);
 			toast.success('Basket deleted');
-			goto(resolve('/baskets'));
+			goto(resolve('baskets'));
 		} catch (err) {
 			console.error('Failed to delete basket:', err);
 			toast.error('Failed to delete basket');
@@ -112,7 +112,7 @@
 <div>
 	<div class="mb-6">
 		<a
-			href={resolve('/baskets')}
+			href={resolve('baskets')}
 			class="inline-flex min-h-11 items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 mb-4"
 		>
 			<ArrowLeft size={16} />
@@ -156,7 +156,7 @@
 						<li class="p-4">
 							<div class="flex items-center gap-3">
 								<a
-									href={resolve(`/products/${item.productId}`)}
+									href={resolve(`products/${item.productId}`)}
 									class="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-white hover:text-brand dark:hover:text-brand-muted"
 									>{item.productName}</a
 								>

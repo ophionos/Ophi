@@ -3,13 +3,13 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import StoresPage from '../../../routes/stores/+page.svelte';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/stores/$types';
 
 // The page imports the api client; none of its methods are called during mount, but the
 // module must exist and not throw at import time.
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

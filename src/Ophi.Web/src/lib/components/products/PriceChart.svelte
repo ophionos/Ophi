@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { PriceHistoryPoint } from '$lib/api/client';
-	import { theme } from '$lib/stores/theme.svelte';
-	import CurrencyMismatchBanner from '$lib/components/shared/CurrencyMismatchBanner.svelte';
+	import type { PriceHistoryPoint } from '#lib/api/client.ts';
+	import { theme } from '#lib/stores/theme.svelte.ts';
+	import CurrencyMismatchBanner from '#lib/components/shared/CurrencyMismatchBanner.svelte';
 	import {
 		loadChart,
 		getChartThemeColors,
@@ -11,8 +11,8 @@
 		alignTimeSeries,
 		timeAxis,
 		type TimePoint
-	} from '$lib/utils/chart';
-	import { formatPrice } from '$lib/format';
+	} from '#lib/utils/chart.ts';
+	import { formatPrice } from '#lib/format.ts';
 
 	import { ChartNoAxesColumn, LoaderCircle } from 'lucide-svelte';
 

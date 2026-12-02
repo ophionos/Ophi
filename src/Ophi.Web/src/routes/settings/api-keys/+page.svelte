@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { api, type ApiKeyInfo } from '$lib/api/client';
-	import ApiKeyCreateModal from '$lib/components/apikeys/ApiKeyCreateModal.svelte';
-	import ApiKeyList from '$lib/components/apikeys/ApiKeyList.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api, type ApiKeyInfo } from '#lib/api/client.ts';
+	import ApiKeyCreateModal from '#lib/components/apikeys/ApiKeyCreateModal.svelte';
+	import ApiKeyList from '#lib/components/apikeys/ApiKeyList.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	let { data: pageData }: { data: PageData } = $props();
 
@@ -16,7 +16,7 @@
 	let apiKeyDeleteLoading = $state(false);
 
 	async function handleCreateApiKey(data: { name: string; scopes: string[]; expiresAt?: string }) {
-		const result = await api.createApiKey(data as import('$lib/api/client').CreateApiKeyRequest);
+		const result = await api.createApiKey(data as import('#lib/api/client.ts').CreateApiKeyRequest);
 		createdApiKey = result.key;
 		apiKeys = [{ id: result.id, name: result.name, scopes: result.scopes, lastUsedAt: undefined, expiresAt: result.expiresAt, createdAt: result.createdAt }, ...apiKeys];
 	}

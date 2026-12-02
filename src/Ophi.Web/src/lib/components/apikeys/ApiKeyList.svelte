@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Plus, Key, Trash2 } from 'lucide-svelte';
-	import type { ApiKeyInfo } from '$lib/api/client';
-	import { formatDate } from '$lib/format';
+	import type { ApiKeyInfo } from '#lib/api/client.ts';
+	import { formatDate } from '#lib/format.ts';
 
 	interface Props {
 		keys: ApiKeyInfo[];

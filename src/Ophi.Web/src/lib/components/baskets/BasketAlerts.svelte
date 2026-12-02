@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { LoaderCircle, Pause, Play, Trash2, TriangleAlert } from 'lucide-svelte';
-	import { api, type BasketAlert, type BasketStore } from '$lib/api/client';
-	import { formatPrice, formatDate } from '$lib/format';
-	import { toast } from '$lib/stores/toast.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import { api, type BasketAlert, type BasketStore } from '#lib/api/client.ts';
+	import { formatPrice, formatDate } from '#lib/format.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		basketId: string;

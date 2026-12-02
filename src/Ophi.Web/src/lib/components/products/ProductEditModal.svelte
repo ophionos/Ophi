@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import type { ProductDetail, Tag, ProductTag, CustomField, ProductStatus } from '$lib/api/client';
-	import { isValidHttpUrl, CHECK_INTERVAL_OPTIONS, formatStatus } from '$lib/format';
-	import TagPicker from '$lib/components/tags/TagPicker.svelte';
-	import CustomFieldsEditor from '$lib/components/products/CustomFieldsEditor.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import type { ProductDetail, Tag, ProductTag, CustomField, ProductStatus } from '#lib/api/client.ts';
+	import { isValidHttpUrl, CHECK_INTERVAL_OPTIONS, formatStatus } from '#lib/format.ts';
+	import TagPicker from '#lib/components/tags/TagPicker.svelte';
+	import CustomFieldsEditor from '#lib/components/products/CustomFieldsEditor.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		isOpen: boolean;

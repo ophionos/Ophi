@@ -1,4 +1,4 @@
-import type { ProductDetail } from '$lib/api/client';
+import type { ProductDetail } from '#lib/api/client.ts';
 
 /**
  * Id of the URL that sets the product's price, for the best-price highlight. Null when fewer than

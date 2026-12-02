@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ChallengeModal from './ChallengeModal.svelte';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -16,7 +16,7 @@ vi.mock('$lib/api/client', async () => {
 	};
 });
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toast: { success: vi.fn(), error: vi.fn() }
 }));
 

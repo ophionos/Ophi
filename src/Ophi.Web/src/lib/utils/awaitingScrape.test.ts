@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isAwaitingScrape } from './awaitingScrape';
-import type { ProductDetail } from '$lib/api/client';
+import type { ProductDetail } from '#lib/api/client.ts';
 
 function makeProduct(overrides: Partial<ProductDetail> = {}): ProductDetail {
 	return {

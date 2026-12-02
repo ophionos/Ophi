@@ -2,13 +2,13 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ScrapeHistory from './ScrapeHistory.svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		getScrapeLog: vi.fn()
 	}
 }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 const mockGetScrapeLog = vi.mocked(api.getScrapeLog);
 
 describe('ScrapeHistory', () => {

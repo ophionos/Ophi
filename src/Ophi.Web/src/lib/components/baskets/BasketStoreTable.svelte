@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Basket, ShippingRate } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import ConvertedPrice from '$lib/components/shared/ConvertedPrice.svelte';
+	import type { Basket, ShippingRate } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import ConvertedPrice from '#lib/components/shared/ConvertedPrice.svelte';
 	import BasketShipping from './BasketShipping.svelte';
 
 	interface Props {
@@ -24,7 +24,7 @@
 				{#each basket.items as item (item.productId)}
 					<th class="px-4 py-3 text-left font-medium text-gray-900 dark:text-white">
 						<a
-							href={resolve(`/products/${item.productId}`)}
+							href={resolve(`products/${item.productId}`)}
 							class="block max-w-40 truncate hover:text-brand dark:hover:text-brand-muted"
 							title={item.productName}>{item.productName}</a
 						>

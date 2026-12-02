@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Truck, Plus, Pencil, Trash2 } from 'lucide-svelte';
-	import { api, type ShippingRate } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import { toast } from '$lib/stores/toast.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import { api, type ShippingRate } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import ShippingRateModal from './ShippingRateModal.svelte';
 
 	interface Props {

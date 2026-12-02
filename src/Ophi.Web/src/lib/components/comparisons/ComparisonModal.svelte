@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Modal from '$lib/components/shared/Modal.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
 	import ComparisonForm from './ComparisonForm.svelte';
-	import type { ComparisonGroupDetail } from '$lib/api/client';
+	import type { ComparisonGroupDetail } from '#lib/api/client.ts';
 
 	interface Props {
 		isOpen: boolean;

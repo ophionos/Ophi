@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import ComparisonGroupPanel from './ComparisonGroupPanel.svelte';
-import type { ComparisonGroup } from '$lib/api/client';
+import type { ComparisonGroup } from '#lib/api/client.ts';
 
-vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`) }));
 
 const group = { id: 'g1', name: 'Wheels', productCount: 2 } as ComparisonGroup;
 

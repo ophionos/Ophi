@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { X } from 'lucide-svelte';
-	import { focusTrap } from '$lib/actions/focusTrap';
+	import { focusTrap } from '#lib/actions/focusTrap.ts';
 	import type { Snippet } from 'svelte';
 
 	type Size = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';

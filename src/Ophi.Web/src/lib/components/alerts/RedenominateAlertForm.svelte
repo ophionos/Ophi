@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { LoaderCircle } from 'lucide-svelte';
-	import { ApiError } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import { ApiError } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		/** The currency the alert's target is stuck in — the one that went dormant. */

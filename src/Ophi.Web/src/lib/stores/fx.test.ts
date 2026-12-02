@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fx } from './fx.svelte';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { getSettings: vi.fn(), getFxRates: vi.fn() }
 }));
 

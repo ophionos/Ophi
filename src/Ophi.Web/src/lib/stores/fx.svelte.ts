@@ -1,8 +1,8 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 /**
  * Display-currency state: the user's preference plus the ECB rates to convert with. Display only
- * — see `$lib/utils/fx`.
+ * — see `#lib/utils/fx.ts`.
  */
 let displayCurrency = $state<string | null>(null);
 let rates = $state<Record<string, number>>({});

@@ -1,20 +1,20 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { TriangleAlert } from 'lucide-svelte';
-	import { api } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.svelte.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import DisplayCurrencySetting from '$lib/components/settings/DisplayCurrencySetting.svelte';
-	import ShowLandedPricesSetting from '$lib/components/settings/ShowLandedPricesSetting.svelte';
-	import DensitySetting from '$lib/components/settings/DensitySetting.svelte';
-	import { liveUpdates } from '$lib/stores/liveUpdates.svelte';
-	import { notifications } from '$lib/stores/notifications.svelte';
-	import { products } from '$lib/stores/products.svelte';
-	import { tags } from '$lib/stores/tags.svelte';
-	import { stores } from '$lib/stores/stores.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import DisplayCurrencySetting from '#lib/components/settings/DisplayCurrencySetting.svelte';
+	import ShowLandedPricesSetting from '#lib/components/settings/ShowLandedPricesSetting.svelte';
+	import DensitySetting from '#lib/components/settings/DensitySetting.svelte';
+	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
+	import { notifications } from '#lib/stores/notifications.svelte.ts';
+	import { products } from '#lib/stores/products.svelte.ts';
+	import { tags } from '#lib/stores/tags.svelte.ts';
+	import { stores } from '#lib/stores/stores.svelte.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -130,7 +130,7 @@
 			products.clear();
 			tags.clear();
 			stores.clear();
-			goto(resolve('/auth/login'));
+			goto(resolve('auth/login'));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to delete account');
 			deleteLoading = false;

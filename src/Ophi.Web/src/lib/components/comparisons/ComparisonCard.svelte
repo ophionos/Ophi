@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Trash2, GitCompare } from 'lucide-svelte';
-	import type { ComparisonGroup } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import Sparkline from '$lib/components/products/Sparkline.svelte';
+	import type { ComparisonGroup } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import Sparkline from '#lib/components/products/Sparkline.svelte';
 
 	interface Props {
 		group: ComparisonGroup;
@@ -27,7 +27,7 @@
 				<GitCompare size={18} class="shrink-0 text-brand dark:text-brand-muted" />
 				<h3 class="font-medium text-gray-900 dark:text-white truncate">
 					<a
-						href={resolve(`/comparisons/${group.id}`)}
+						href={resolve(`comparisons/${group.id}`)}
 						class="after:absolute after:inset-0 after:rounded-lg focus:outline-none hover:text-brand dark:hover:text-brand-muted"
 					>
 						{group.name}

@@ -3,11 +3,11 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import Layout from '../../../routes/+layout.svelte';
 import { page } from '$app/state';
 
-vi.mock('$lib/stores/liveUpdates.svelte', () => ({
+vi.mock('#lib/stores/liveUpdates.svelte.ts', () => ({
 	liveUpdates: { connect: vi.fn(), disconnect: vi.fn(), subscribe: vi.fn(() => () => {}) }
 }));
 
-vi.mock('$lib/stores/fx.svelte', () => ({
+vi.mock('#lib/stores/fx.svelte.ts', () => ({
 	fx: { load: vi.fn(), reset: vi.fn() }
 }));
 

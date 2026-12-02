@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import ShippingRatesSection from './ShippingRatesSection.svelte';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return { ...actual, api: { putShippingRate: vi.fn(), deleteShippingRate: vi.fn() } };
 });
 

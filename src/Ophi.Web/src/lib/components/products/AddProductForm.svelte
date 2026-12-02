@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Plus, LoaderCircle, RefreshCw } from 'lucide-svelte';
-	import { ApiError } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import { ApiError } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		onSubmit: (url: string) => Promise<void>;

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import ConvertedPrice from './ConvertedPrice.svelte';
-import { fx } from '$lib/stores/fx.svelte';
+import { fx } from '#lib/stores/fx.svelte.ts';
 
 const rates = { EUR: 1, USD: 1.1367, GBP: 0.85986 };
 const fresh = new Date().toISOString();

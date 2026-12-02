@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types';
-import { api, type Basket, type BasketAlert, type BasketHistory, type ShippingRate } from '$lib/api/client';
+import { api, type Basket, type BasketAlert, type BasketHistory, type ShippingRate } from '#lib/api/client.ts';
 
 export const load: PageLoad = async ({ fetch, parent, params }) => {
 	const { user } = await parent();

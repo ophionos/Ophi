@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import ScrapeHealthTable from './ScrapeHealthTable.svelte';
-import type { DomainHealth } from '$lib/api/client';
+import type { DomainHealth } from '#lib/api/client.ts';
 
 describe('ScrapeHealthTable', () => {
 	const healthyDomain: DomainHealth = {

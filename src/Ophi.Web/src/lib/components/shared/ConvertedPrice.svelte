@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { fx } from '$lib/stores/fx.svelte';
-	import { convert, isStale } from '$lib/utils/fx';
-	import { formatPrice } from '$lib/format';
+	import { fx } from '#lib/stores/fx.svelte.ts';
+	import { convert, isStale } from '#lib/utils/fx.ts';
+	import { formatPrice } from '#lib/format.ts';
 
 	interface Props {
 		amount: number | null | undefined;

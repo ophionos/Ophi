@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Basket, ShippingRate } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
+	import type { Basket, ShippingRate } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
 	import BasketShipping from './BasketShipping.svelte';
 
 	interface Props {

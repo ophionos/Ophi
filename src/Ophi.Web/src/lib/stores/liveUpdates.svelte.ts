@@ -1,5 +1,5 @@
-import { browser } from '$app/environment';
-import { API_BASE } from '$lib/api/client';
+import { browser } from '$app/env';
+import { API_BASE } from '#lib/api/client.ts';
 
 /**
  * A thin "something changed, refetch" ping pushed over the SSE stream. Carries no price data —

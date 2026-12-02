@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { WifiOff } from 'lucide-svelte';
-	import { DATA_SOURCE_MESSAGE, type DataSourceMessage } from '$lib/offline/cache-policy';
-	import { formatDateTime } from '$lib/format';
+	import { DATA_SOURCE_MESSAGE, type DataSourceMessage } from '#lib/offline/cache-policy.ts';
+	import { formatDateTime } from '#lib/format.ts';
 
 	// The browser's own signal, plus the service worker's: it reports a saved copy also when the
 	// network is up but the server is not.

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Plus, Trash2 } from 'lucide-svelte';
-	import type { CustomField } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import type { CustomField } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		fields: CustomField[];

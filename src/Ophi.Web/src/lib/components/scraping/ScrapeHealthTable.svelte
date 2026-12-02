@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { DomainHealth } from '$lib/api/client';
-	import { formatTimeAgo } from '$lib/format';
+	import type { DomainHealth } from '#lib/api/client.ts';
+	import { formatTimeAgo } from '#lib/format.ts';
 	import { resolve } from '$app/paths';
 	import { Activity, CircleCheckBig, CircleAlert, AlertTriangle } from 'lucide-svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
 
 	interface Props {
 		domains: DomainHealth[];
@@ -44,7 +44,7 @@
 		description="Scrapes appear here after your first product check."
 	>
 		<a
-			href={resolve('/dashboard')}
+			href={resolve('dashboard')}
 			class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-white bg-brand rounded-lg hover:bg-brand-hover"
 		>
 			Go to dashboard

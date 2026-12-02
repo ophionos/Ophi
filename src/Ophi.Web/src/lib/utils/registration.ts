@@ -1,4 +1,4 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 /**
  * Whether the sign-up form and links should be offered. Only a UI hint: the API enforces

@@ -3,31 +3,31 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '$lib/api/client';
-	import { products } from '$lib/stores/products.svelte';
-	import { viewMode, type ViewMode } from '$lib/stores/viewMode.svelte';
-	import { liveRefresh } from '$lib/utils/liveRefresh';
-	import { tags } from '$lib/stores/tags.svelte';
-	import ProductCard from '$lib/components/products/ProductCard.svelte';
-	import ProductTable from '$lib/components/products/ProductTable.svelte';
-	import AddProductForm from '$lib/components/products/AddProductForm.svelte';
-	import WatchlistFilterBar, { SORT_OPTIONS, type ActiveFilter } from '$lib/components/products/WatchlistFilterBar.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import CreateProductModal from '$lib/components/products/CreateProductModal.svelte';
-	import OpportunityChips, { type Opportunity } from '$lib/components/products/OpportunityChips.svelte';
-	import ViewModeToggle from '$lib/components/products/ViewModeToggle.svelte';
-	import DashboardPagination from '$lib/components/products/DashboardPagination.svelte';
-	import ActivityFeed from '$lib/components/products/ActivityFeed.svelte';
-	import NeedsActionCard from '$lib/components/products/NeedsActionCard.svelte';
-	import ChallengeModal from '$lib/components/products/ChallengeModal.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '#lib/api/client.ts';
+	import { products } from '#lib/stores/products.svelte.ts';
+	import { viewMode, type ViewMode } from '#lib/stores/viewMode.svelte.ts';
+	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { tags } from '#lib/stores/tags.svelte.ts';
+	import ProductCard from '#lib/components/products/ProductCard.svelte';
+	import ProductTable from '#lib/components/products/ProductTable.svelte';
+	import AddProductForm from '#lib/components/products/AddProductForm.svelte';
+	import WatchlistFilterBar, { SORT_OPTIONS, type ActiveFilter } from '#lib/components/products/WatchlistFilterBar.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import CreateProductModal from '#lib/components/products/CreateProductModal.svelte';
+	import OpportunityChips, { type Opportunity } from '#lib/components/products/OpportunityChips.svelte';
+	import ViewModeToggle from '#lib/components/products/ViewModeToggle.svelte';
+	import DashboardPagination from '#lib/components/products/DashboardPagination.svelte';
+	import ActivityFeed from '#lib/components/products/ActivityFeed.svelte';
+	import NeedsActionCard from '#lib/components/products/NeedsActionCard.svelte';
+	import ChallengeModal from '#lib/components/products/ChallengeModal.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { ListChecks, Pause, Play, Trash2, ShoppingBag, ShoppingBasket, TrendingDown } from 'lucide-svelte';
-	import AddToBasketModal from '$lib/components/baskets/AddToBasketModal.svelte';
+	import AddToBasketModal from '#lib/components/baskets/AddToBasketModal.svelte';
 	import { fade, fly } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
-	import OnboardingTour from '$lib/components/shared/OnboardingTour.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import OnboardingTour from '#lib/components/shared/OnboardingTour.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 
 	let { data: pageData }: { data: PageData } = $props();
 
@@ -82,7 +82,7 @@
 	// Mirror the current filters into the address bar. Shallow on purpose: replaceState neither
 	// re-runs the loader (refreshProducts already fetched) nor pollutes history with every keystroke.
 	function syncUrl() {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		const sp = url.searchParams;
 		const setOrDelete = (key: string, value: string | null) =>
 			value ? sp.set(key, value) : sp.delete(key);
@@ -318,7 +318,7 @@
 			products.add(product);
 			productCount++;
 			showCreateModal = false;
-			goto(resolve(`/products/${product.id}`));
+			goto(resolve(`products/${product.id}`));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to create product');
 		}
@@ -373,7 +373,7 @@
 	}
 
 	function handleViewHistory(product: Product) {
-		goto(resolve(`/products/${product.id}`));
+		goto(resolve(`products/${product.id}`));
 	}
 
 	const STATUS_LABELS: Record<string, string> = { active: 'Active', paused: 'Paused', error: 'Error' };

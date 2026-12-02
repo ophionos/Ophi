@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import NotificationBell from './NotificationBell.svelte';
-import { notifications } from '$lib/stores/notifications.svelte';
+import { notifications } from '#lib/stores/notifications.svelte.ts';
 
 // Mock the api client
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		getNotificationCount: vi.fn().mockResolvedValue({ unread: 0 }),
 		getNotifications: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 }),
@@ -19,7 +19,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
 describe('NotificationBell', () => {
@@ -98,7 +98,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should announce the error when notifications fail to load', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotifications).mockRejectedValueOnce(new Error('offline'));
 			render(NotificationBell);
 			await fireEvent.click(screen.getByLabelText('Notifications'));
@@ -109,7 +109,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should show notification list', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotifications).mockResolvedValueOnce({
 				items: [
 					{
@@ -139,7 +139,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should open the basket when a basket alert notification is clicked', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			const { goto } = await import('$app/navigation');
 			vi.mocked(api.getNotifications).mockResolvedValueOnce({
 				items: [
@@ -166,7 +166,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should show mark all as read button when there are unread notifications', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotificationCount).mockResolvedValue({ unread: 2 });
 
 			render(NotificationBell);
@@ -184,7 +184,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should not show mark all as read when no unread', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotificationCount).mockResolvedValue({ unread: 0 });
 
 			render(NotificationBell);
@@ -223,7 +223,7 @@ describe('NotificationBell', () => {
 		}
 
 		it('should load the next page when "Load more" is clicked', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotifications)
 				.mockResolvedValueOnce({ items: makeNotifications(20), total: 25, page: 1, pageSize: 20 })
 				.mockResolvedValueOnce({ items: makeNotifications(5, 20), total: 25, page: 2, pageSize: 20 });
@@ -241,7 +241,7 @@ describe('NotificationBell', () => {
 		});
 
 		it('should not show "Load more" when all notifications are loaded', async () => {
-			const { api } = await import('$lib/api/client');
+			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotifications).mockResolvedValueOnce({
 				items: makeNotifications(3),
 				total: 3,

@@ -30,7 +30,7 @@ updates:
         patterns:
           - "xunit*"
 
-  - package-ecosystem: "npm"
+  - package-ecosystem: "bun"
     directory: "/src/Ophi.Web"
     schedule:
       interval: "monthly"

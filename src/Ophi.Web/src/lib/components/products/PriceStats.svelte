@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import type { ProductDetail } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import { createAnimatedPrice } from '$lib/utils/animatedPrice.svelte';
-	import CurrencyMismatchBanner from '$lib/components/shared/CurrencyMismatchBanner.svelte';
-	import StatCard from '$lib/components/shared/StatCard.svelte';
-	import ConvertedPrice from '$lib/components/shared/ConvertedPrice.svelte';
+	import type { ProductDetail } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import { createAnimatedPrice } from '#lib/utils/animatedPrice.svelte.ts';
+	import CurrencyMismatchBanner from '#lib/components/shared/CurrencyMismatchBanner.svelte';
+	import StatCard from '#lib/components/shared/StatCard.svelte';
+	import ConvertedPrice from '#lib/components/shared/ConvertedPrice.svelte';
 
 	interface Props {
 		product: ProductDetail;

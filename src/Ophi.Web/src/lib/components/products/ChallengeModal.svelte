@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { LoaderCircle } from 'lucide-svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import { api, type ChallengeInput } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import { api, type ChallengeInput } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	interface Props {
 		isOpen: boolean;

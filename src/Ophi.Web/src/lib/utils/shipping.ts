@@ -1,4 +1,4 @@
-import type { ShippingRate } from '$lib/api/client';
+import type { ShippingRate } from '#lib/api/client.ts';
 
 /**
  * The key shipping rates use: the URL's host, lowercase, without a leading "www." — the same

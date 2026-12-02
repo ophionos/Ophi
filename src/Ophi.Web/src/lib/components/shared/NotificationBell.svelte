@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Bell } from 'lucide-svelte';
-	import { api } from '$lib/api/client';
-	import { notifications } from '$lib/stores/notifications.svelte';
-	import { liveRefresh } from '$lib/utils/liveRefresh';
+	import { api } from '#lib/api/client.ts';
+	import { notifications } from '#lib/stores/notifications.svelte.ts';
+	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { formatTimeAgo } from '$lib/format';
+	import { formatTimeAgo } from '#lib/format.ts';
 
 	let isOpen = $state(false);
 	let loading = $state(false);
@@ -61,10 +61,10 @@
 		}
 		if (productId) {
 			isOpen = false;
-			goto(resolve(`/products/${productId}`));
+			goto(resolve(`products/${productId}`));
 		} else if (basketId) {
 			isOpen = false;
-			goto(resolve(`/baskets/${basketId}`));
+			goto(resolve(`baskets/${basketId}`));
 		}
 	}
 

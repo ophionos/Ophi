@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { LoaderCircle, Star } from 'lucide-svelte';
 	import { resolve } from '$app/paths';
-	import type { Product, ProductStatus } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import ActionMenu from '$lib/components/shared/ActionMenu.svelte';
-	import SevenDayChange from '$lib/components/products/SevenDayChange.svelte';
-	import Sparkline from '$lib/components/products/Sparkline.svelte';
-	import { productMenuItems } from '$lib/components/products/productMenu';
-	import { PENDING_TEXT, attentionLabel, productInitial, rangeTitle, storeLine } from '$lib/utils/watchlist';
+	import type { Product, ProductStatus } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import ActionMenu from '#lib/components/shared/ActionMenu.svelte';
+	import SevenDayChange from '#lib/components/products/SevenDayChange.svelte';
+	import Sparkline from '#lib/components/products/Sparkline.svelte';
+	import { productMenuItems } from '#lib/components/products/productMenu.ts';
+	import { PENDING_TEXT, attentionLabel, productInitial, rangeTitle, storeLine } from '#lib/utils/watchlist.ts';
 
 	interface Props {
 		product: Product;
@@ -59,7 +59,7 @@
 			<span class="text-sm text-gray-500 dark:text-gray-400">{PENDING_TEXT}</span>
 		{:else}
 			<a
-				href={resolve(`/products/${product.id}`)}
+				href={resolve(`products/${product.id}`)}
 				class="line-clamp-1 text-sm font-semibold text-gray-900 hover:text-brand dark:text-white dark:hover:text-brand-muted"
 			>{product.name}</a>
 			<p class="truncate text-xs {product.attention?.isAction ? 'font-medium text-warning' : 'text-gray-500 dark:text-gray-400'}" data-testid="mobile-product-subtitle">

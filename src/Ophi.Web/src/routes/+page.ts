@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { PageLoad } from './$types';
-import { loadRegistrationOpen } from '$lib/utils/registration';
+import { loadRegistrationOpen } from '#lib/utils/registration.ts';
 
 /**
  * Signed-in users skip the marketing page. The root layout deliberately doesn't auth-check public
@@ -18,7 +18,7 @@ export const load: PageLoad = async ({ fetch }) => {
 	}
 
 	if (signedIn) {
-		redirect(307, resolve('/dashboard'));
+		redirect(307, resolve('dashboard'));
 	}
 
 	return { registrationOpen: await loadRegistrationOpen(fetch) };

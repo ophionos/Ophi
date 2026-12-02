@@ -1,4 +1,4 @@
-import { liveUpdates, type LiveUpdateEvent } from '$lib/stores/liveUpdates.svelte';
+import { liveUpdates, type LiveUpdateEvent } from '#lib/stores/liveUpdates.svelte.ts';
 
 export interface LiveRefreshOptions {
 	/** Which pushed SSE events should trigger a refresh. */

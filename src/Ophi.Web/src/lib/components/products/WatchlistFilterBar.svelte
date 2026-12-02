@@ -22,7 +22,7 @@
 <script lang="ts">
 	import { Search, X, Star } from 'lucide-svelte';
 	import type { Snippet } from 'svelte';
-	import type { ProductStatus, Tag } from '$lib/api/client';
+	import type { ProductStatus, Tag } from '#lib/api/client.ts';
 
 	interface Props {
 		search: string;

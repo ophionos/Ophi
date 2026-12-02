@@ -3,12 +3,12 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/sve
 import DashboardPage from '../../../routes/dashboard/+page.svelte';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import { api } from '$lib/api/client';
-import type { Product, ProductListResponse } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
+import type { Product, ProductListResponse } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/dashboard/$types';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

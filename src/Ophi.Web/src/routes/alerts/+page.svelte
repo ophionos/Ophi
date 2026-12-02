@@ -3,14 +3,14 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, type Alert } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
-	import { liveRefresh } from '$lib/utils/liveRefresh';
-	import AlertRow from '$lib/components/alerts/AlertRow.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import { api, type Alert } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import AlertRow from '#lib/components/alerts/AlertRow.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import { Bell, Pause, Play, Trash2 } from 'lucide-svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -47,7 +47,7 @@
 	);
 
 	function syncUrl() {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		const sp = url.searchParams;
 		if (status === 'all') sp.delete('status');
 		else sp.set('status', status);
@@ -221,7 +221,7 @@
 			testid="alerts-empty"
 		>
 			<a
-				href={resolve('/dashboard')}
+				href={resolve('dashboard')}
 				class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-white bg-brand rounded-lg hover:bg-brand-hover"
 			>
 				Go to dashboard

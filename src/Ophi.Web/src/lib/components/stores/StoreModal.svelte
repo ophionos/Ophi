@@ -1,7 +1,7 @@
 <script lang="ts">
 	import StoreForm from './StoreForm.svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import type { Store, CreateStoreRequest, UpdateStoreRequest } from '$lib/api/client';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import type { Store, CreateStoreRequest, UpdateStoreRequest } from '#lib/api/client.ts';
 
 	interface Props {
 		isOpen: boolean;

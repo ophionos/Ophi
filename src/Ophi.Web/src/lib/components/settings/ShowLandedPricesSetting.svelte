@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	let enabled = $state(false);
 	let loaded = $state(false);

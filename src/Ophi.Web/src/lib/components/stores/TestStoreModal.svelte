@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { FlaskConical, LoaderCircle, CircleCheck, CircleX } from 'lucide-svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import { api, type Store, type TestStoreResult } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import { api, type Store, type TestStoreResult } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
 
 	interface Props {
 		isOpen: boolean;

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { ShippingRate } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import { findShippingRate } from '$lib/utils/shipping';
+	import type { ShippingRate } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import { findShippingRate } from '#lib/utils/shipping.ts';
 
 	interface Props {
 		host: string;

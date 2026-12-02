@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onboarding } from '$lib/stores/onboarding.svelte';
+	import { onboarding } from '#lib/stores/onboarding.svelte.ts';
 	import OnboardingTooltip from './OnboardingTooltip.svelte';
 
 	interface Props {

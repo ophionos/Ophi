@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { api, ApiError, type PushChannel, type UpdateSettingsRequest } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api, ApiError, type PushChannel, type UpdateSettingsRequest } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	interface Props {
 		channel: PushChannel;

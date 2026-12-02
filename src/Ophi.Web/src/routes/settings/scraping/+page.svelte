@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { api } from '$lib/api/client';
-	import { toast } from '$lib/stores/toast.svelte';
-	import { CHECK_INTERVAL_OPTIONS } from '$lib/format';
+	import { api } from '#lib/api/client.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { CHECK_INTERVAL_OPTIONS } from '#lib/format.ts';
 
 	let { data: pageData }: { data: PageData } = $props();
 

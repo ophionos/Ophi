@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Upload, FileBraces } from 'lucide-svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import type { StoreImportRequest } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import type { StoreImportRequest } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		isOpen: boolean;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Plus, LoaderCircle } from 'lucide-svelte';
-	import type { Tag, ProductTag } from '$lib/api/client';
+	import type { Tag, ProductTag } from '#lib/api/client.ts';
 	import TagBadge from './TagBadge.svelte';
 
 	interface Props {

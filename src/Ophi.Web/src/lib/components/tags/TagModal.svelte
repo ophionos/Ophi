@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import type { Tag } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import type { Tag } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		isOpen: boolean;
