@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Ophi** — Price tracking application. .NET 10 backend, SvelteKit frontend, PostgreSQL database (SQLite is test-only).
+**Ophi** — Price tracking application. .NET 11 backend, SvelteKit frontend, PostgreSQL database (SQLite is test-only).
 
 For architecture, entity relationships, and project layout, see [docs/architecture.md](docs/architecture.md). For the doc index, see [docs/README.md](docs/README.md). For durable implementation invariants, rejected alternatives, and the bug classes behind each CI gate, see [docs/agent-notes.md](docs/agent-notes.md).
 

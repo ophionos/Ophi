@@ -138,6 +138,10 @@ other kind of fact. Link to owners; don't restate them here.
   detector is no backstop: at `SuspiciousCount == 1` it warns but persists. The imports bypass the
   parser, so they check it themselves: a CSV `target_price` ≤ 0 is a line error, and a backup price
   ≤ 0 is restored as null.
+- **Never turn a `double` into a money `decimal`.** From .NET 11, `(decimal)499.9` is the exact binary
+  value `499.8999999999999772…`, not `499.9`. Prices reach `decimal` only through strings
+  (`PriceParser`, `JsonValue.ToString()`). Test data from `[InlineData]` doubles goes through a
+  round-trip string (`PriceParserTests.Dec`).
 - **`ProductPriceAggregator.ApplyAggregate` compares only within the product's currency.** EUR 95
   beats USD 100 numerically while costing more. When no URL matches, the product re-anchors onto the
   **dominant** currency (most URLs, ties by code) and takes the MIN within it. Any fallback must
@@ -528,8 +532,8 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   uses a temp-file SQLite DB with a connection per context. Do not go back to one shared
   `:memory:` `SqliteConnection`: it is not thread-safe, and a background handler that opens a context
   while a test queries gets `SQLITE_BUSY` and its message goes to the error queue.
-- **The runner is Microsoft.Testing.Platform** (xunit.v3 4 dropped the VSTest bridge, and the .NET 10
-  SDK rejects VSTest). Three pieces must stay in sync: `global.json` `"test": {"runner": ...}` (keep it
+- **The runner is Microsoft.Testing.Platform** (xunit.v3 4 dropped the VSTest bridge, and the .NET SDK
+  rejects VSTest from 10 on). Three pieces must stay in sync: `global.json` `"test": {"runner": ...}` (keep it
   free of an `sdk` section), `UseMicrosoftTestingPlatformRunner` in `Directory.Build.props`, and
   `<OutputType>Exe</OutputType>` in each test csproj. Flag spellings are documented in the `ci.yml`
   Test step; check `--help` on the built test exe, not online guides.
