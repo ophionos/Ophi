@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAssertions;
 using Ophi.Infrastructure.Scraping;
 
@@ -5,6 +6,12 @@ namespace Ophi.Infrastructure.Tests.Scraping;
 
 public class PriceParserTests
 {
+    // Attribute arguments cannot be decimal, so expected amounts arrive as double literals. .NET 11
+    // converts double to decimal with the exact binary value (499.9 -> 499.8999999999999772...), so
+    // convert through the shortest round-trip string instead: 499.9 -> "499.9" -> 499.9m.
+    private static decimal Dec(double literal) =>
+        decimal.Parse(literal.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
     [Theory]
     // Portuguese/European locales (comma decimal, period thousands)
     [InlineData("649,00", "pt-PT", 649.00)]
@@ -21,12 +28,12 @@ public class PriceParserTests
     // Null/default locale falls back to en-US behavior
     [InlineData("1,299.99", null, 1299.99)]
     [InlineData("649.00", null, 649.00)]
-    public void ParsePrice_WithLocale_ReturnsCorrectAmount(string priceText, string? locale, decimal expectedAmount)
+    public void ParsePrice_WithLocale_ReturnsCorrectAmount(string priceText, string? locale, double expectedAmount)
     {
         var result = PriceParser.Parse(priceText, locale);
 
         result.Should().NotBeNull();
-        result.Value.Amount.Should().Be(expectedAmount);
+        result.Value.Amount.Should().Be(Dec(expectedAmount));
     }
 
     [Theory]
@@ -90,12 +97,12 @@ public class PriceParserTests
     [InlineData("1,299.99", "pt-PT", 1299.99)]
     // Comma + 3 trailing digits → US thousands separator
     [InlineData("1,299", "en-US", 1299)]
-    public void ParsePrice_AutoDetectsFormat_RegardlessOfLocale(string priceText, string locale, decimal expected)
+    public void ParsePrice_AutoDetectsFormat_RegardlessOfLocale(string priceText, string locale, double expected)
     {
         var result = PriceParser.Parse(priceText, locale);
 
         result.Should().NotBeNull();
-        result.Value.Amount.Should().Be(expected);
+        result.Value.Amount.Should().Be(Dec(expected));
     }
 
     [Theory]
@@ -104,12 +111,12 @@ public class PriceParserTests
     [InlineData("€ 1.299,99", "en-US", 1299.99)]
     [InlineData("29,99 €", "en-US", 29.99)]
     public void ParsePrice_EbayEuropeanPrices_ParsedCorrectlyWithDefaultLocale(
-        string priceText, string locale, decimal expected)
+        string priceText, string locale, double expected)
     {
         var result = PriceParser.Parse(priceText, locale);
 
         result.Should().NotBeNull();
-        result.Value.Amount.Should().Be(expected);
+        result.Value.Amount.Should().Be(Dec(expected));
     }
 
     [Theory]
@@ -120,12 +127,12 @@ public class PriceParserTests
     [InlineData("99.9", "de-DE", 99.9)]
     [InlineData("1234.50", "fr-FR", 1234.50)]
     public void ParsePrice_PeriodDecimalWithEuropeanLocale_DetectsAsUsUkFormat(
-        string priceText, string locale, decimal expected)
+        string priceText, string locale, double expected)
     {
         var result = PriceParser.Parse(priceText, locale);
 
         result.Should().NotBeNull();
-        result.Value.Amount.Should().Be(expected);
+        result.Value.Amount.Should().Be(Dec(expected));
     }
 
     [Theory]
@@ -135,12 +142,12 @@ public class PriceParserTests
     // "1.299" with en-US → 1.299 (period is decimal separator)
     [InlineData("1.299", "en-US", 1.299)]
     public void ParsePrice_PeriodWithThreeTrailingDigits_DeferToLocale(
-        string priceText, string locale, decimal expected)
+        string priceText, string locale, double expected)
     {
         var result = PriceParser.Parse(priceText, locale);
 
         result.Should().NotBeNull();
-        result.Value.Amount.Should().Be(expected);
+        result.Value.Amount.Should().Be(Dec(expected));
     }
 
     #endregion
