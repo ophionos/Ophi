@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import AddToBasketModal from './AddToBasketModal.svelte';
-import { api, ApiError, type Basket, type BasketSummary } from '$lib/api/client';
-import { toast } from '$lib/stores/toast.svelte';
+import { api, ApiError, type Basket, type BasketSummary } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: { listBaskets: vi.fn(), createBasket: vi.fn(), addBasketItems: vi.fn() }

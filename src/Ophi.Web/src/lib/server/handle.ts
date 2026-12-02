@@ -1,4 +1,5 @@
-import type { Handle, RequestEvent } from '@sveltejs/kit';
+import type { RequestEvent } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 
 // Headers a client could use to claim a different origin address or scheme. The API trusts
 // X-Forwarded-For from this proxy (ForwardedHeaders:KnownIPNetworks) and keys its per-IP rate

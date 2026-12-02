@@ -48,7 +48,7 @@ export default [
 	...svelte.configs['flat/prettier'],
 	{
 		rules: {
-			// No `paths.base` is configured, so resolve() is a no-op
+			// No `paths.base` is configured, so a raw href and resolve() give the same pathname
 			'svelte/no-navigation-without-resolve': 'off'
 		}
 	},
@@ -99,7 +99,7 @@ export default [
 		}
 	},
 	{
-		files: ['**/service-worker.ts'],
+		files: ['src/service-worker/**/*.ts'],
 		languageOptions: {
 			globals: {
 				ServiceWorkerGlobalScope: 'readonly',

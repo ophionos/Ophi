@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { LoaderCircle } from 'lucide-svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		open: boolean;

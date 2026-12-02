@@ -1,4 +1,4 @@
-import type { Tag } from '$lib/api/client';
+import type { Tag } from '#lib/api/client.ts';
 
 let items = $state<Tag[]>([]);
 

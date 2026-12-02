@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import ProductTableMobileCard from './ProductTableMobileCard.svelte';
-import type { Product } from '$lib/api/client';
+import type { Product } from '#lib/api/client.ts';
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
 describe('ProductTableMobileCard', () => {

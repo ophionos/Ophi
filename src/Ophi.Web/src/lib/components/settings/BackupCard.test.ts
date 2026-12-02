@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import BackupCard from './BackupCard.svelte';
-import { api } from '$lib/api/client';
-import { downloadBlob } from '$lib/utils/download';
+import { api } from '#lib/api/client.ts';
+import { downloadBlob } from '#lib/utils/download.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return { ...actual, api: { exportBackup: vi.fn(), importBackup: vi.fn() } };
 });
-vi.mock('$lib/utils/download', () => ({ downloadBlob: vi.fn() }));
+vi.mock('#lib/utils/download.ts', () => ({ downloadBlob: vi.fn() }));
 
 const result = {
 	settingsRestored: true,

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import TagList from './TagList.svelte';
-import type { Tag } from '$lib/api/client';
+import type { Tag } from '#lib/api/client.ts';
 
 function mockTag(overrides: Partial<Tag> = {}): Tag {
 	return {

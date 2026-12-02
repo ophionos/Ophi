@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { AlertTarget, Product } from '$lib/api/client';
-import { formatPrice } from '$lib/format';
+import type { AlertTarget, Product } from '#lib/api/client.ts';
+import { formatPrice } from '#lib/format.ts';
 import {
 	attentionLabel,
 	storeLabel,

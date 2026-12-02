@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DensitySetting from './DensitySetting.svelte';
-import { density } from '$lib/stores/density.svelte';
+import { density } from '#lib/stores/density.svelte.ts';
 
 describe('DensitySetting', () => {
 	beforeEach(() => {

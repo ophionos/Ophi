@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import BasketShipping from './BasketShipping.svelte';
-import type { ShippingRate } from '$lib/api/client';
+import type { ShippingRate } from '#lib/api/client.ts';
 
 const rate = { host: 'shop.es', amount: 4, currency: 'USD', freeAbove: null } as ShippingRate;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { density, type Density } from '$lib/stores/density.svelte';
+	import { density, type Density } from '#lib/stores/density.svelte.ts';
 
 	const OPTIONS: { value: Density; label: string }[] = [
 		{ value: 'comfortable', label: 'Comfortable' },

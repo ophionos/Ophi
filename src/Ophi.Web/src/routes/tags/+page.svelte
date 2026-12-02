@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { api, type Tag } from '$lib/api/client';
-	import TagList from '$lib/components/tags/TagList.svelte';
-	import TagModal from '$lib/components/tags/TagModal.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import { api, type Tag } from '#lib/api/client.ts';
+	import TagList from '#lib/components/tags/TagList.svelte';
+	import TagModal from '#lib/components/tags/TagModal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import { Tag as TagIcon, Plus, Package } from 'lucide-svelte';
-	import { toast } from '$lib/stores/toast.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
-	import InlineStats from '$lib/components/shared/InlineStats.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
+	import InlineStats from '#lib/components/shared/InlineStats.svelte';
 
 	let { data }: { data: PageData } = $props();
 

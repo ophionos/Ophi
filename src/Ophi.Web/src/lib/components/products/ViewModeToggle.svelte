@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { LayoutGrid, Table2 } from 'lucide-svelte';
-	import type { ViewMode } from '$lib/stores/viewMode.svelte';
+	import type { ViewMode } from '#lib/stores/viewMode.svelte.ts';
 
 	interface Props {
 		mode: ViewMode;

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import TestStoreModal from './TestStoreModal.svelte';
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

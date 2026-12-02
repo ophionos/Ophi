@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import AccountSettingsPage from '../../../routes/settings/account/+page.svelte';
-import { auth } from '$lib/stores/auth.svelte';
-import { api } from '$lib/api/client';
+import { auth } from '#lib/stores/auth.svelte.ts';
+import { api } from '#lib/api/client.ts';
 import { goto } from '$app/navigation';
-import { toast } from '$lib/stores/toast.svelte';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -25,7 +25,7 @@ vi.mock('$app/navigation', () => ({
 	goto: vi.fn()
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toast: {
 		success: vi.fn(),
 		error: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock('$lib/stores/toast.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/stores/liveUpdates.svelte', () => ({
+vi.mock('#lib/stores/liveUpdates.svelte.ts', () => ({
 	liveUpdates: {
 		connect: vi.fn(),
 		disconnect: vi.fn(),

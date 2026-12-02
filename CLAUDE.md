@@ -48,7 +48,7 @@ Layout is discoverable; these three names are not, and other docs lean on them:
 ## Architecture (TL;DR)
 
 - **Backend:** Vertical Slice + Wolverine. Consolidated single-file pattern: `Features/{Domain}/{Action}.cs` (Command, Handler, Validator, Endpoint). Dispatch via `bus.InvokeAsync<TResponse>(command)`. Mutate entities via domain methods (`product.MarkActive()`, `alert.Trigger(now)`, `productUrl.RecordSuccessfulScrape(...)`), not direct field assignment. Cross-entity invariants live in `Ophi.Domain/Services/`.
-- **Frontend:** SvelteKit + Tailwind CSS. Routes use `+page.ts` loaders (`await parent()` for auth, `api.withFetch(fetch)` for SSR); pages read initial data from `data` prop. Shared `Modal.svelte` shell; lazy-loaded Chart.js via `$lib/utils/chart.ts`.
+- **Frontend:** SvelteKit + Tailwind CSS. Routes use `+page.ts` loaders (`await parent()` for auth, `api.withFetch(fetch)` for SSR); pages read initial data from `data` prop. Shared `Modal.svelte` shell; lazy-loaded Chart.js via `#lib/utils/chart.ts`.
 
 ## TDD (Mandatory)
 

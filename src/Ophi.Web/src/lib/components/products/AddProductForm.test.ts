@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import AddProductForm from './AddProductForm.svelte';
-import { ApiError } from '$lib/api/client';
+import { ApiError } from '#lib/api/client.ts';
 
 describe('AddProductForm', () => {
 	it('should render input and submit button', () => {

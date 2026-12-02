@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import BasketSplitCard from './BasketSplitCard.svelte';
-import type { Basket, BasketSplit, BasketStore, ShippingRate } from '$lib/api/client';
+import type { Basket, BasketSplit, BasketStore, ShippingRate } from '#lib/api/client.ts';
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
 const bestStore: BasketStore = {

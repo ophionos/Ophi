@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import DisplayCurrencySetting from './DisplayCurrencySetting.svelte';
-import { api } from '$lib/api/client';
-import { fx } from '$lib/stores/fx.svelte';
+import { api } from '#lib/api/client.ts';
+import { fx } from '#lib/stores/fx.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: { getSettings: vi.fn(), getFxRates: vi.fn(), updateSettings: vi.fn() }

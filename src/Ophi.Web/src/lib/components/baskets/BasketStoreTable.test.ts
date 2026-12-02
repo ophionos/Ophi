@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/svelte';
 import BasketStoreTable from './BasketStoreTable.svelte';
-import type { Basket, BasketStore, ShippingRate } from '$lib/api/client';
+import type { Basket, BasketStore, ShippingRate } from '#lib/api/client.ts';
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
 function store(overrides: Partial<BasketStore> = {}): BasketStore {

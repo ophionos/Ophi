@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import AddProductToGroupModal from './AddProductToGroupModal.svelte';
-import { api, type GetProductsParams, type Product } from '$lib/api/client';
+import { api, type GetProductsParams, type Product } from '#lib/api/client.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return { ...actual, api: { getProducts: vi.fn() } };
 });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
-import type { ComparisonProduct } from '$lib/api/client';
+import type { ComparisonProduct } from '#lib/api/client.ts';
 
 // Captures the config handed to `new Chart(ctx, config)`: only the slice the tests read.
 interface CapturedChartConfig {

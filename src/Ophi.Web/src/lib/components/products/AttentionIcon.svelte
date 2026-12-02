@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { CircleMinus, TriangleAlert } from 'lucide-svelte';
 	import { resolve } from '$app/paths';
-	import type { ProductAttention } from '$lib/api/client';
-	import { attentionLabel } from '$lib/utils/watchlist';
+	import type { ProductAttention } from '#lib/api/client.ts';
+	import { attentionLabel } from '#lib/utils/watchlist.ts';
 
 	interface Props {
 		attention: ProductAttention;
@@ -17,7 +17,7 @@
 <!-- Icon only, so the name keeps its room: amber for a state the user can fix, gray for
      information. The label is the tooltip and the accessible name. -->
 <a
-	href={resolve(`/products/${productId}`)}
+	href={resolve(`products/${productId}`)}
 	class="inline-flex shrink-0 items-center {attention.isAction ? 'text-warning' : 'text-gray-400 dark:text-gray-500'}"
 	title={label}
 	aria-label={label}

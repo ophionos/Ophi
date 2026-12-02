@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import AlertRow from './AlertRow.svelte';
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => `/base${path}`
+	resolve: (path: string) => `/base/${path}`
 }));
 
 const baseAlert = {

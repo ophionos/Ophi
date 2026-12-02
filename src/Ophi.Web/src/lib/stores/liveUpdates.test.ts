@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { liveUpdates, type LiveUpdateEvent } from './liveUpdates.svelte';
-import { API_BASE } from '$lib/api/client';
+import { API_BASE } from '#lib/api/client.ts';
 
 // Minimal EventSource stand-in: jsdom doesn't implement EventSource, and we want to drive
 // open/message/error from the test rather than open a real network connection.

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { notifications } from './notifications.svelte';
-import type { Notification } from '$lib/api/client';
+import type { Notification } from '#lib/api/client.ts';
 
 function mockNotification(overrides: Partial<Notification> = {}): Notification {
 	return {

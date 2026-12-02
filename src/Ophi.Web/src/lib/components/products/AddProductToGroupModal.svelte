@@ -2,10 +2,10 @@
 	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { LoaderCircle, Package, Check, Search, X } from 'lucide-svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import DashboardPagination from '$lib/components/products/DashboardPagination.svelte';
-	import { api, type Product } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import DashboardPagination from '#lib/components/products/DashboardPagination.svelte';
+	import { api, type Product } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
 
 	interface Props {
 		isOpen: boolean;

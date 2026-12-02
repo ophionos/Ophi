@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { LoaderCircle, TriangleAlert } from 'lucide-svelte';
-	import { focusTrap } from '$lib/actions/focusTrap';
+	import { focusTrap } from '#lib/actions/focusTrap.ts';
 
 	interface Props {
 		isOpen: boolean;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import SevenDayChange from './SevenDayChange.svelte';
-import type { Product } from '$lib/api/client';
+import type { Product } from '#lib/api/client.ts';
 
 const base: Product = {
 	id: 'p1',

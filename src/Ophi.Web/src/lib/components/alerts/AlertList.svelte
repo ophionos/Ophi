@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { ProductAlert } from '$lib/api/client';
-	import AlertRow from '$lib/components/alerts/AlertRow.svelte';
+	import type { ProductAlert } from '#lib/api/client.ts';
+	import AlertRow from '#lib/components/alerts/AlertRow.svelte';
 
 	interface Props {
 		alerts: ProductAlert[];

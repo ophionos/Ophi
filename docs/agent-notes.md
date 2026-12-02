@@ -113,7 +113,7 @@ other kind of fact. Link to owners; don't restate them here.
 
 - **Exchange rates are display-only, and that is structural.** `ExchangeRate` rows (ECB, fetched by
   `ExchangeRateRefresher` only while some user has `DisplayCurrency` set) are read by one backend path,
-  `GET /api/v1/fx-rates`; conversion happens only in the frontend (`$lib/utils/fx.ts`, `ConvertedPrice`).
+  `GET /api/v1/fx-rates`; conversion happens only in the frontend (`#lib/utils/fx.ts`, `ConvertedPrice`).
   Never feed rates into `ProductPriceAggregator`, alert checks, comparisons or stored prices: targets
   are denominated on purpose, and a converted MIN would pick a "cheapest" store off a mid-market rate
   the user never pays. A currency the ECB doesn't publish gets no conversion, never a guess.
@@ -151,7 +151,7 @@ other kind of fact. Link to owners; don't restate them here.
   - **Read paths obey the same rule.** History may hold other currencies (a URL that changed
     currency, a re-anchor), so the at-lowest flag, the product statistics, the sparklines and the
     comparison history filter price points to the product's (or URL's) currency. A sparkline point is the day's MIN, not the last scrape.
-    The product page's best-price highlight (`$lib/utils/bestPrice.ts`) also skips paused URLs.
+    The product page's best-price highlight (`#lib/utils/bestPrice.ts`) also skips paused URLs.
   - **A re-anchor clears `PreviousPrice`.** It has no currency of its own, so a USD baseline next to a
     EUR price showed USD 100 → EUR 92 as an 8 % drop (dashboard, price-drop filter, webhook `OldPrice`).
     The frontend already renders a null `previousPrice` as "no change".
@@ -162,7 +162,7 @@ other kind of fact. Link to owners; don't restate them here.
   first scraped inside the window starts at its first point, never earlier. A paused or out-of-stock
   URL with no point in the window draws nothing. Statistics leave out the point at now. The charts
   (`PriceChart`, `ComparisonChart`) plot `{x, y}` on a linear axis in epoch ms with one tick per local
-  midnight (`alignTimeSeries`, `timeAxis` in `$lib/utils/chart.ts`; there is no date adapter for the
+  midnight (`alignTimeSeries`, `timeAxis` in `#lib/utils/chart.ts`; there is no date adapter for the
   `time` scale) and draw `stepped: 'before'` (Chart.js `'after'` draws the vertical at the previous point, so each
   change showed at the time of the scrape before it). `GetComparisonGroup` adds no point at now, so
   `ComparisonChart` holds each last price to the axis end (`holdToEnd`). A category axis spaced points by index, so a scrape at
@@ -420,20 +420,20 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **Never read back a `$state`/store in the same `$effect` that writes it** — proxies make
   `current !== newValue` re-fire forever (`effect_update_depth_exceeded`), often only on a rare path.
   For one-shot loader logic use `onMount` + the raw `data` prop.
-- **A page renders its list from `data`, not from a `$lib/stores/*` module.** Copying `data` into a
+- **A page renders its list from `data`, not from a `#lib/stores/*` module.** Copying `data` into a
   store inside `$effect` means the server HTML (effects do not run there) shows the empty state until
   hydration. Use a writable `$derived(data.x)` for local edits; a new load replaces it. Never call a
   store's `set` outside an effect either: a module-level `$state` is shared by every request on the
   server, so one user's rows would render into another user's page. `list-pages.ssr.test.ts` renders
   pages with `svelte/server` (a `// @vitest-environment node` file) to catch the empty flash.
 - **`$derived.by()`** for function-based derived values; no colons or slashes in `class:` directives.
-- **`liveRefresh()`** (`$lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
+- **`liveRefresh()`** (`#lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
   The SSE URL is `${API_BASE}/events` — `API_BASE` already contains `/api/v1` (`liveUpdates.test.ts`
   guards the doubled prefix). `liveUpdates` closes the `EventSource` on every error and reconnects
   on its own backoff (2 s doubling to 60 s, jittered, none while the tab is hidden); the browser's
   built-in retry hit a down server every few seconds from every tab (#86).
 - **The service worker's account caches** (`ophi-pages`, `ophi-api`; rules in
-  `$lib/offline/cache-policy.ts`) hold one account's data. They survive app updates, so they must be
+  `#lib/offline/cache-policy.ts`) hold one account's data. They survive app updates, so they must be
   cleared at every session boundary (`endsSession`) and on a 401. A new API read the offline pages need
   goes in `OFFLINE_API`; anything else is never saved.
 - **CommandPalette must keep its `if (!isOpen) return` keydown guard**, or Enter/arrows are hijacked app-wide.
@@ -445,7 +445,7 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - Shared building blocks: `shared/Modal.svelte`; `shared/SectionCard.svelte` (pass the lucide icon via
   its `icon` prop, and reuse the icon the app already uses for that concept); `menuKeyNav` for dropdown
   a11y; one `QuickAlert` per row in a `Map<productId, QuickAlert>`; `loadChart()` keeps Chart.js in its
-  own chunk; `formatPrice()` in `$lib/format.ts` is pinned to en-US (tests assert `"$99.99"`), and so
+  own chunk; `formatPrice()` in `#lib/format.ts` is pinned to en-US (tests assert `"$99.99"`), and so
   are `formatDate()` ("Oct 17, 2026") and `formatDateTime()` ("Oct 17, 2026, 4:28 PM"); no component calls
   `toLocaleDateString()`. A status shows through `formatStatus()`, not CSS `capitalize`, so screen readers
   read the visible label.
@@ -462,7 +462,7 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   `-subtle` backgrounds, `success`, `warning`, `danger`, `surface-*`, `brand*`; inputs, selects and
   secondary buttons take `bg-surface-field` and `hover:bg-surface-field-hover`). Each token carries its
   own `.dark` value, so a component adds no `dark:` pair for it; a price change maps through
-  `$lib/utils/priceColors.ts`. Chart series take `chartSeriesColor(i)` from `$lib/utils/chart.ts`, which
+  `#lib/utils/priceColors.ts`. Chart series take `chartSeriesColor(i)` from `#lib/utils/chart.ts`, which
   has no green or red (they mean "dropped" and "rose"). No component uses raw `red-*`/`green-*`/`amber-*`
   for a status any more; the only raw status-hued class left is the yellow favourite star.
   `danger`/`success` are text colours (red-400/green-400 in dark mode), so they take tints
@@ -559,7 +559,7 @@ Coverage targets are advisory, not CI-enforced.
 ## Deployment gotchas (why the Docker config looks the way it does)
 
 - **The web image runs adapter-node on Node, not bun** — bun's `node:http` resets proxied POST bodies.
-  The `/api/*` proxy in `$lib/server/handle.ts` strips `Content-Encoding`/`Content-Length`/
+  The `/api/*` proxy in `#lib/server/handle.ts` strips `Content-Encoding`/`Content-Length`/
   `Transfer-Encoding` and hop-by-hop headers, or the browser gunzips an already-decompressed body.
 - **Data Protection keys persist to the `ophi-data` volume** (`AuthSetup.cs`, skipped in Testing);
   without it every `api` recreate logs everyone out. The data dir must be writable by the non-root user.

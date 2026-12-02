@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
-import type { BasketHistorySeries } from '$lib/api/client';
+import type { BasketHistorySeries } from '#lib/api/client.ts';
 
 // Captures the config handed to `new Chart(ctx, config)`: only the slice the tests read.
 interface CapturedChartConfig {

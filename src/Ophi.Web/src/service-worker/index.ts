@@ -1,9 +1,8 @@
-/// <reference types="@sveltejs/kit" />
-/// <reference no-default-lib="true"/>
-/// <reference lib="esnext" />
-/// <reference lib="webworker" />
-
-import { build, files, version } from '$service-worker';
+import { version } from '$app/env';
+import { immutable, assets } from '$app/manifest';
+import { asset, resolve } from '$app/paths';
+import { self as sw } from '$app/service-worker';
+import type { Path } from '$app/types';
 import {
 	API_CACHE,
 	DATA_SOURCE_MESSAGE,
@@ -15,12 +14,18 @@ import {
 	precacheList,
 	stamp,
 	type DataSourceMessage
-} from '$lib/offline/cache-policy';
+} from '#lib/offline/cache-policy.ts';
 
-const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `cache-${version}`;
 const OFFLINE_PAGE = '/offline.html';
-const ASSETS = precacheList(build, files, OFFLINE_PAGE);
+// $app/manifest paths are relative to the base path; resolve() and asset() make them absolute
+// pathnames that the fetch handler can compare with url.pathname. Build output paths are plain
+// strings, not app routes, hence the cast.
+const ASSETS = precacheList(
+	immutable.map((file) => resolve(file.path as Path)),
+	assets.map((file) => asset(file.path)),
+	OFFLINE_PAGE
+);
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(

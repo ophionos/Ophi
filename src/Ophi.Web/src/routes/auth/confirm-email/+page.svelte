@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	import { LoaderCircle } from 'lucide-svelte';
-	import OphiLogo from '$lib/components/shared/OphiLogo.svelte';
-	import ThemeToggle from '$lib/components/shared/ThemeToggle.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
+	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	let token = $derived(page.url.searchParams.get('token') ?? '');
 	let error = $state('');
@@ -62,7 +62,7 @@
 
 				<p class="text-center text-sm text-gray-600 dark:text-gray-400">
 					<a
-						href={resolve('/dashboard')}
+						href={resolve('dashboard')}
 						class="text-brand dark:text-brand-muted hover:text-brand dark:hover:text-brand-muted font-medium"
 					>
 						Continue to Ophi

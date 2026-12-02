@@ -3,10 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ScrapingSettingsPage from '../../../routes/settings/scraping/+page.svelte';
 import NotificationSettingsPage from '../../../routes/settings/notifications/+page.svelte';
 import ApiKeysSettingsPage from '../../../routes/settings/api-keys/+page.svelte';
-import { api } from '$lib/api/client';
-import { toast } from '$lib/stores/toast.svelte';
+import { api } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toast: {
 		success: vi.fn(),
 		error: vi.fn(),
@@ -14,8 +14,8 @@ vi.mock('$lib/stores/toast.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

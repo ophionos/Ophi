@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Bell, LoaderCircle, Pause, Play, Trash2, TriangleAlert } from 'lucide-svelte';
-	import type { ProductAlert } from '$lib/api/client';
-	import { formatPrice, formatDate } from '$lib/format';
-	import RedenominateAlertForm from '$lib/components/alerts/RedenominateAlertForm.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import type { ProductAlert } from '#lib/api/client.ts';
+	import { formatPrice, formatDate } from '#lib/format.ts';
+	import RedenominateAlertForm from '#lib/components/alerts/RedenominateAlertForm.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 
 	interface Props {
 		alert: ProductAlert;
@@ -151,7 +151,7 @@
 		<div class="min-w-0">
 			{#if product}
 				<a
-					href={resolve(`/products/${product.id}`)}
+					href={resolve(`products/${product.id}`)}
 					class="block text-sm font-medium text-gray-900 dark:text-white hover:text-brand dark:hover:text-brand-muted truncate"
 				>
 					{product.name}

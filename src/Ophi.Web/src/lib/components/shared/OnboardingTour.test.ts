@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import OnboardingTour from './OnboardingTour.svelte';
 
-vi.mock('$lib/stores/onboarding.svelte', () => {
+vi.mock('#lib/stores/onboarding.svelte.ts', () => {
 	let shouldShow = true;
 	let currentStep = 0;
 	let totalSteps = 5;
@@ -27,7 +27,7 @@ vi.mock('$lib/stores/onboarding.svelte', () => {
 	};
 });
 
-import { onboarding } from '$lib/stores/onboarding.svelte';
+import { onboarding } from '#lib/stores/onboarding.svelte.ts';
 
 beforeEach(() => {
 	vi.clearAllMocks();

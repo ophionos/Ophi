@@ -1,19 +1,19 @@
 import { defineConfig } from 'vitest/config';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-	plugins: [svelte()],
+	// The same preprocess the sveltekit() plugin gets in vite.config.ts (there is no svelte.config.js).
+	plugins: [svelte({ preprocess: vitePreprocess() })],
 	resolve: {
+		// #lib resolves through the package.json "imports" field; only $app needs test mocks.
 		alias: {
-			$lib: resolve(__dirname, './src/lib'),
-			'$app/environment': resolve(__dirname, './src/test/mocks/app/environment.ts'),
+			'$app/env': resolve(__dirname, './src/test/mocks/app/env.ts'),
 			'$app/navigation': resolve(__dirname, './src/test/mocks/app/navigation.ts'),
 			'$app/paths': resolve(__dirname, './src/test/mocks/app/paths.ts'),
-			'$app/stores': resolve(__dirname, './src/test/mocks/app/stores.ts'),
 			'$app/state': resolve(__dirname, './src/test/mocks/app/state.ts'),
 			$app: resolve(__dirname, './src/test/mocks/app')
 		},

@@ -2,10 +2,10 @@
 	import { Search, LayoutDashboard, Tag, Store, Package, X, Zap } from 'lucide-svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
-	import { theme } from '$lib/stores/theme.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { theme } from '#lib/stores/theme.svelte.ts';
 	import { fade, fly } from 'svelte/transition';
-	import { focusTrap } from '$lib/actions/focusTrap';
+	import { focusTrap } from '#lib/actions/focusTrap.ts';
 
 	interface CommandItem {
 		id: string;
@@ -35,13 +35,13 @@
 	let searchSeq = 0;
 
 	const staticItems: CommandItem[] = [
-		{ id: 'nav-dashboard', label: 'Dashboard', description: 'View your products', href: resolve('/dashboard'), section: 'Pages' },
-		{ id: 'nav-comparisons', label: 'Comparisons', description: 'Compare product prices', href: resolve('/comparisons'), section: 'Pages' },
-		{ id: 'nav-baskets', label: 'Baskets', description: 'Totals per store for products you buy together', href: resolve('/baskets'), section: 'Pages' },
-		{ id: 'nav-alerts', label: 'Alerts', description: 'Every price alert in one place', href: resolve('/alerts'), section: 'Pages' },
-		{ id: 'nav-settings', label: 'Settings', description: 'Scraping, notifications, API keys, data', href: resolve('/settings'), section: 'Pages' },
-		{ id: 'nav-tags', label: 'Tags', description: 'Manage product tags', href: resolve('/tags'), section: 'Pages' },
-		{ id: 'nav-stores', label: 'Stores', description: 'Manage store configurations', href: resolve('/stores'), section: 'Pages' },
+		{ id: 'nav-dashboard', label: 'Dashboard', description: 'View your products', href: resolve('dashboard'), section: 'Pages' },
+		{ id: 'nav-comparisons', label: 'Comparisons', description: 'Compare product prices', href: resolve('comparisons'), section: 'Pages' },
+		{ id: 'nav-baskets', label: 'Baskets', description: 'Totals per store for products you buy together', href: resolve('baskets'), section: 'Pages' },
+		{ id: 'nav-alerts', label: 'Alerts', description: 'Every price alert in one place', href: resolve('alerts'), section: 'Pages' },
+		{ id: 'nav-settings', label: 'Settings', description: 'Scraping, notifications, API keys, data', href: resolve('settings'), section: 'Pages' },
+		{ id: 'nav-tags', label: 'Tags', description: 'Manage product tags', href: resolve('tags'), section: 'Pages' },
+		{ id: 'nav-stores', label: 'Stores', description: 'Manage store configurations', href: resolve('stores'), section: 'Pages' },
 		{ id: 'action-add-product', label: 'Add product', description: 'Jump to the dashboard URL box', action: addProductAction, section: 'Actions' },
 		{ id: 'action-toggle-theme', label: 'Toggle theme', description: 'Switch between light and dark', action: () => theme.toggle(), section: 'Actions' }
 	];
@@ -57,7 +57,7 @@
 	}
 
 	async function addProductAction() {
-		await goto(resolve('/dashboard'));
+		await goto(resolve('dashboard'));
 		focusAddProductInput();
 	}
 
@@ -134,7 +134,7 @@
 						id: `product-${p.id}`,
 						label: p.name,
 						description: p.url,
-						href: resolve(`/products/${p.id}`),
+						href: resolve(`products/${p.id}`),
 						section: 'Products'
 					});
 				}
@@ -146,7 +146,7 @@
 						id: `tag-${t.id}`,
 						label: t.name,
 						description: `${t.productCount} product${t.productCount !== 1 ? 's' : ''}`,
-						href: `${resolve('/dashboard')}?tag=${t.id}`,
+						href: `${resolve('dashboard')}?tag=${t.id}`,
 						section: 'Tags'
 					});
 				}
@@ -162,8 +162,8 @@
 						description: s.domainPatterns.join(', '),
 						href:
 							!s.isBuiltIn && s.domainPatterns.length > 0
-								? `${resolve('/stores')}?edit=${encodeURIComponent(s.domainPatterns[0])}`
-								: resolve('/stores'),
+								? `${resolve('stores')}?edit=${encodeURIComponent(s.domainPatterns[0])}`
+								: resolve('stores'),
 						section: 'Stores'
 					});
 				}

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import PushChannelCard from './PushChannelCard.svelte';
-import { api } from '$lib/api/client';
-import { toast } from '$lib/stores/toast.svelte';
+import { api } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: { updateSettings: vi.fn(), testPushChannel: vi.fn() }
@@ -98,7 +98,7 @@ describe('PushChannelCard', () => {
 	});
 
 	it('should show the field message from a validation ApiError, not the generic summary', async () => {
-		const { ApiError } = await import('$lib/api/client');
+		const { ApiError } = await import('#lib/api/client.ts');
 		const spy = vi.spyOn(toast, 'error');
 		vi.mocked(api.updateSettings).mockRejectedValue(
 			new ApiError('VALIDATION_ERROR', 'One or more validation errors occurred', {

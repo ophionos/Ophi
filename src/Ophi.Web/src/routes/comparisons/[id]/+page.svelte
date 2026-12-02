@@ -3,13 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, type ComparisonGroupDetail, type ComparisonProduct } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import { findShippingRate } from '$lib/utils/shipping';
-	import { liveUpdates } from '$lib/stores/liveUpdates.svelte';
-	import ComparisonChart from '$lib/components/comparisons/ComparisonChart.svelte';
-	import AddProductToGroupModal from '$lib/components/products/AddProductToGroupModal.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
+	import { api, type ComparisonGroupDetail, type ComparisonProduct } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import { findShippingRate } from '#lib/utils/shipping.ts';
+	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
+	import ComparisonChart from '#lib/components/comparisons/ComparisonChart.svelte';
+	import AddProductToGroupModal from '#lib/components/products/AddProductToGroupModal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import {
 		ArrowLeft,
 		Plus,
@@ -20,10 +20,10 @@
 		ListTree,
 		TrendingUp
 	} from 'lucide-svelte';
-	import SectionCard from '$lib/components/shared/SectionCard.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import SectionCard from '#lib/components/shared/SectionCard.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 
 	let { data: pageData }: { data: PageData } = $props();
 
@@ -166,7 +166,7 @@
 		try {
 			await api.deleteComparisonGroup(groupId);
 			toast.success('Comparison group deleted');
-			goto(resolve('/comparisons'));
+			goto(resolve('comparisons'));
 		} catch (error) {
 			console.error('Failed to delete group:', error);
 			toast.error('Failed to delete comparison group');
@@ -185,7 +185,7 @@
 	<!-- Header -->
 	<div class="mb-6">
 		<a
-			href={resolve('/comparisons')}
+			href={resolve('comparisons')}
 			class="inline-flex min-h-11 items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 mb-4"
 		>
 			<ArrowLeft size={16} />
@@ -368,7 +368,7 @@
 							<div class="flex-1 min-w-0">
 								<div class="flex items-center gap-2">
 									<a
-										href={resolve(`/products/${product.id}`)}
+										href={resolve(`products/${product.id}`)}
 										class="text-sm font-medium text-gray-900 dark:text-white hover:text-brand dark:hover:text-brand-muted truncate"
 									>
 										{product.name}

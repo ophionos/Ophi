@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ComparisonModal from './ComparisonModal.svelte';
-import type { ComparisonGroupDetail } from '$lib/api/client';
+import type { ComparisonGroupDetail } from '#lib/api/client.ts';
 
 describe('ComparisonModal', () => {
 	const mockGroup: ComparisonGroupDetail = {

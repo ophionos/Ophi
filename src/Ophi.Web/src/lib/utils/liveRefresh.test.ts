@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { LiveUpdateEvent } from '$lib/stores/liveUpdates.svelte';
+import type { LiveUpdateEvent } from '#lib/stores/liveUpdates.svelte.ts';
 
 // Controllable fake of the SSE store: tests flip `connected` and emit events directly.
 const listeners = new Set<(evt: LiveUpdateEvent) => void>();
 let connected = false;
 
-vi.mock('$lib/stores/liveUpdates.svelte', () => ({
+vi.mock('#lib/stores/liveUpdates.svelte.ts', () => ({
 	liveUpdates: {
 		get connected() {
 			return connected;

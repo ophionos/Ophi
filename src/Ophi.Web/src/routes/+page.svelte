@@ -10,9 +10,9 @@
 		Shield,
 		Gauge
 	} from 'lucide-svelte';
-	import ThemeToggle from '$lib/components/shared/ThemeToggle.svelte';
-	import OphiLogo from '$lib/components/shared/OphiLogo.svelte';
-	import PriceChangeChip from '$lib/components/products/PriceChangeChip.svelte';
+	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
+	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
+	import PriceChangeChip from '#lib/components/products/PriceChangeChip.svelte';
 	import type { PageData } from './$types';
 
 	// Optional so the page also renders standalone (component tests); SvelteKit always passes it.
@@ -109,7 +109,7 @@
 			<div class="flex items-center gap-1">
 				<ThemeToggle />
 				<a
-					href={resolve('/auth/login')}
+					href={resolve('auth/login')}
 					class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-surface-2 hover:text-gray-900 focus-visible-ring dark:text-gray-300 dark:hover:text-white"
 				>
 					Sign In
@@ -141,10 +141,10 @@
 				</p>
 				<div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
 					{#if registrationOpen}
-						<a href={resolve('/auth/register')} class={primaryButton}>Get Started Free</a>
+						<a href={resolve('auth/register')} class={primaryButton}>Get Started Free</a>
 					{/if}
 					<a
-						href={resolve('/auth/login')}
+						href={resolve('auth/login')}
 						class={registrationOpen ? secondaryButton : primaryButton}
 					>
 						Sign In
@@ -305,7 +305,7 @@
 				<p class="mt-3 mb-8 text-gray-600 dark:text-gray-400">
 					Set up in minutes. No credit card required. No data leaves your server.
 				</p>
-				<a href={resolve('/auth/register')} class={primaryButton}>Get Started Free</a>
+				<a href={resolve('auth/register')} class={primaryButton}>Get Started Free</a>
 			</div>
 		</section>
 	{/if}

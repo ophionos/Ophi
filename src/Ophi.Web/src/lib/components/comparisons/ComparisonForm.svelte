@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { LoaderCircle } from 'lucide-svelte';
-	import type { ComparisonGroupDetail } from '$lib/api/client';
-	import { ApiError } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import type { ComparisonGroupDetail } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		group?: ComparisonGroupDetail;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import StoreCard from './StoreCard.svelte';
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
 describe('StoreCard', () => {
 	const mockStore: Store = {

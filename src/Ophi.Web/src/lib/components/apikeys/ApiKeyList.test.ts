@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import ApiKeyList from './ApiKeyList.svelte';
-import type { ApiKeyInfo } from '$lib/api/client';
+import type { ApiKeyInfo } from '#lib/api/client.ts';
 
 const sampleKey: ApiKeyInfo = {
 	id: 'k1',

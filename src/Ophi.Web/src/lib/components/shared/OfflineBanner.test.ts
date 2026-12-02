@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import OfflineBanner from './OfflineBanner.svelte';
-import { DATA_SOURCE_MESSAGE } from '$lib/offline/cache-policy';
+import { DATA_SOURCE_MESSAGE } from '#lib/offline/cache-policy.ts';
 
 describe('OfflineBanner', () => {
 	let serviceWorker: EventTarget;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { CircleCheckBig, CircleX, Info, X } from 'lucide-svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { fly, fade } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 </script>

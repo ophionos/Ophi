@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import WebhookList from './WebhookList.svelte';
-import type { WebhookTarget } from '$lib/api/client';
+import type { WebhookTarget } from '#lib/api/client.ts';
 
 const sampleHook: WebhookTarget = {
 	id: 'w1',

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QuickAlert } from './quickAlert.svelte';
-import { api, ApiError } from '$lib/api/client';
+import { api, ApiError } from '#lib/api/client.ts';
 
 describe('QuickAlert', () => {
 	beforeEach(() => {

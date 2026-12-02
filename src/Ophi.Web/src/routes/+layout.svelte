@@ -2,29 +2,29 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { LoaderCircle, LogOut, Menu, X, ChevronDown, Tag, Store, Search, Activity, SlidersHorizontal, UserRound } from 'lucide-svelte';
-	import OphiLogo from '$lib/components/shared/OphiLogo.svelte';
-	import { auth } from '$lib/stores/auth.svelte';
-	import { theme } from '$lib/stores/theme.svelte';
-	import { api } from '$lib/api/client';
+	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
+	import { auth } from '#lib/stores/auth.svelte.ts';
+	import { theme } from '#lib/stores/theme.svelte.ts';
+	import { api } from '#lib/api/client.ts';
 	import { goto, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page, navigating } from '$app/state';
-	import ThemeToggle from '$lib/components/shared/ThemeToggle.svelte';
-	import NotificationBell from '$lib/components/shared/NotificationBell.svelte';
-	import CommandPalette from '$lib/components/shared/CommandPalette.svelte';
-	import Toaster from '$lib/components/shared/Toaster.svelte';
-	import { notifications } from '$lib/stores/notifications.svelte';
-	import { liveUpdates } from '$lib/stores/liveUpdates.svelte';
-	import { products } from '$lib/stores/products.svelte';
-	import { tags } from '$lib/stores/tags.svelte';
-	import { stores } from '$lib/stores/stores.svelte';
-	import SkipLink from '$lib/components/shared/SkipLink.svelte';
-	import OfflineBanner from '$lib/components/shared/OfflineBanner.svelte';
-	import { menuKeyNav } from '$lib/actions/menuKeyNav';
-	import InstallPrompt from '$lib/components/shared/InstallPrompt.svelte';
-	import NavigationProgress from '$lib/components/shared/NavigationProgress.svelte';
-	import { fx } from '$lib/stores/fx.svelte';
-	import { isApplePlatform, shortcutHint } from '$lib/utils/shortcut';
+	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
+	import NotificationBell from '#lib/components/shared/NotificationBell.svelte';
+	import CommandPalette from '#lib/components/shared/CommandPalette.svelte';
+	import Toaster from '#lib/components/shared/Toaster.svelte';
+	import { notifications } from '#lib/stores/notifications.svelte.ts';
+	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
+	import { products } from '#lib/stores/products.svelte.ts';
+	import { tags } from '#lib/stores/tags.svelte.ts';
+	import { stores } from '#lib/stores/stores.svelte.ts';
+	import SkipLink from '#lib/components/shared/SkipLink.svelte';
+	import OfflineBanner from '#lib/components/shared/OfflineBanner.svelte';
+	import { menuKeyNav } from '#lib/actions/menuKeyNav.ts';
+	import InstallPrompt from '#lib/components/shared/InstallPrompt.svelte';
+	import NavigationProgress from '#lib/components/shared/NavigationProgress.svelte';
+	import { fx } from '#lib/stores/fx.svelte.ts';
+	import { isApplePlatform, shortcutHint } from '#lib/utils/shortcut.ts';
 
 	interface Props {
 		children?: import('svelte').Snippet;
@@ -48,12 +48,12 @@
 	const currentPath = $derived(page.url.pathname);
 
 	function isActive(resolved: string): boolean {
-		if (resolved === resolve('/dashboard')) return currentPath === resolved || currentPath === resolve('/');
+		if (resolved === resolve('dashboard')) return currentPath === resolved || currentPath === resolve('/');
 		return currentPath.startsWith(resolved);
 	}
 
 	const manageActive = $derived(
-		isActive(resolve('/tags')) || isActive(resolve('/stores')) || isActive(resolve('/scrape-health'))
+		isActive(resolve('tags')) || isActive(resolve('stores')) || isActive(resolve('scrape-health'))
 	);
 
 	function navLinkClass(resolved: string): string {
@@ -137,7 +137,7 @@
 				auth.setUser(user);
 				clientAuthChecked = true;
 			} catch {
-				goto(resolve('/auth/login'));
+				goto(resolve('auth/login'));
 			} finally {
 				clientAuthChecking = false;
 			}
@@ -170,7 +170,7 @@
 			products.clear();
 			tags.clear();
 			stores.clear();
-			goto(resolve('/auth/login'));
+			goto(resolve('auth/login'));
 		} catch (error) {
 			console.error('Logout failed:', error);
 		}
@@ -203,7 +203,7 @@
 							{/if}
 						</button>
 						<a
-							href={resolve('/dashboard')}
+							href={resolve('dashboard')}
 							aria-label="Ophi dashboard"
 							class="flex min-h-11 min-w-11 items-center justify-center gap-2 text-lg font-bold tracking-tight text-gray-900 dark:text-white"
 						>
@@ -212,30 +212,30 @@
 						</a>
 						<div class="hidden md:flex ml-3 lg:ml-8 space-x-1">
 							<a
-								href={resolve('/dashboard')}
-								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('/dashboard'))} rounded-md transition-colors"
-								aria-current={isActive(resolve('/dashboard')) ? 'page' : undefined}
+								href={resolve('dashboard')}
+								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('dashboard'))} rounded-md transition-colors"
+								aria-current={isActive(resolve('dashboard')) ? 'page' : undefined}
 							>
 								Dashboard
 							</a>
 							<a
-								href={resolve('/comparisons')}
-								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('/comparisons'))} rounded-md transition-colors"
-								aria-current={isActive(resolve('/comparisons')) ? 'page' : undefined}
+								href={resolve('comparisons')}
+								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('comparisons'))} rounded-md transition-colors"
+								aria-current={isActive(resolve('comparisons')) ? 'page' : undefined}
 							>
 								Comparisons
 							</a>
 							<a
-								href={resolve('/baskets')}
-								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('/baskets'))} rounded-md transition-colors"
-								aria-current={isActive(resolve('/baskets')) ? 'page' : undefined}
+								href={resolve('baskets')}
+								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('baskets'))} rounded-md transition-colors"
+								aria-current={isActive(resolve('baskets')) ? 'page' : undefined}
 							>
 								Baskets
 							</a>
 							<a
-								href={resolve('/alerts')}
-								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('/alerts'))} rounded-md transition-colors"
-								aria-current={isActive(resolve('/alerts')) ? 'page' : undefined}
+								href={resolve('alerts')}
+								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('alerts'))} rounded-md transition-colors"
+								aria-current={isActive(resolve('alerts')) ? 'page' : undefined}
 							>
 								Alerts
 							</a>
@@ -253,7 +253,7 @@
 								{#if manageOpen}
 									<div class="absolute left-0 mt-1 w-48 bg-surface-1 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50">
 										<a
-											href={resolve('/tags')}
+											href={resolve('tags')}
 											onclick={() => (manageOpen = false)}
 											class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-surface-2 hover:text-brand dark:hover:text-brand-muted transition-colors"
 										>
@@ -261,7 +261,7 @@
 											Tags
 										</a>
 										<a
-											href={resolve('/stores')}
+											href={resolve('stores')}
 											onclick={() => (manageOpen = false)}
 											class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-surface-2 hover:text-brand dark:hover:text-brand-muted transition-colors"
 										>
@@ -269,7 +269,7 @@
 											Stores
 										</a>
 										<a
-											href={resolve('/scrape-health')}
+											href={resolve('scrape-health')}
 											onclick={() => (manageOpen = false)}
 											class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-surface-2 hover:text-brand dark:hover:text-brand-muted transition-colors"
 										>
@@ -280,9 +280,9 @@
 								{/if}
 							</div>
 							<a
-								href={resolve('/settings')}
-								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('/settings'))} rounded-md transition-colors"
-								aria-current={isActive(resolve('/settings')) ? 'page' : undefined}
+								href={resolve('settings')}
+								class="px-2.5 lg:px-3 py-1.5 text-sm font-medium {navLinkClass(resolve('settings'))} rounded-md transition-colors"
+								aria-current={isActive(resolve('settings')) ? 'page' : undefined}
 							>
 								Settings
 							</a>
@@ -322,7 +322,7 @@
 										<p class="text-xs text-gray-500 dark:text-gray-400 truncate">{data.user.email}</p>
 									</div>
 									<a
-										href={resolve('/settings/account')}
+										href={resolve('settings/account')}
 										onclick={() => (userMenuOpen = false)}
 										class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-surface-2 hover:text-brand dark:hover:text-brand-muted transition-colors"
 									>
@@ -348,62 +348,62 @@
 				<div class="md:hidden border-t border-gray-200 dark:border-gray-700" data-mobile-menu>
 					<div class="px-4 py-3 space-y-1">
 						<a
-							href={resolve('/dashboard')}
+							href={resolve('dashboard')}
 							onclick={() => (mobileMenuOpen = false)}
-							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('/dashboard'))} rounded-md"
-							aria-current={isActive(resolve('/dashboard')) ? 'page' : undefined}
+							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('dashboard'))} rounded-md"
+							aria-current={isActive(resolve('dashboard')) ? 'page' : undefined}
 						>
 							Dashboard
 						</a>
 						<a
-							href={resolve('/comparisons')}
+							href={resolve('comparisons')}
 							onclick={() => (mobileMenuOpen = false)}
-							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('/comparisons'))} rounded-md"
-							aria-current={isActive(resolve('/comparisons')) ? 'page' : undefined}
+							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('comparisons'))} rounded-md"
+							aria-current={isActive(resolve('comparisons')) ? 'page' : undefined}
 						>
 							Comparisons
 						</a>
 						<a
-							href={resolve('/baskets')}
+							href={resolve('baskets')}
 							onclick={() => (mobileMenuOpen = false)}
-							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('/baskets'))} rounded-md"
-							aria-current={isActive(resolve('/baskets')) ? 'page' : undefined}
+							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('baskets'))} rounded-md"
+							aria-current={isActive(resolve('baskets')) ? 'page' : undefined}
 						>
 							Baskets
 						</a>
 						<a
-							href={resolve('/alerts')}
+							href={resolve('alerts')}
 							onclick={() => (mobileMenuOpen = false)}
-							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('/alerts'))} rounded-md"
-							aria-current={isActive(resolve('/alerts')) ? 'page' : undefined}
+							class="flex min-h-11 items-center px-3 text-base font-medium {navLinkClass(resolve('alerts'))} rounded-md"
+							aria-current={isActive(resolve('alerts')) ? 'page' : undefined}
 						>
 							Alerts
 						</a>
 						<div role="group" aria-labelledby="mobile-manage-heading" class="pt-2 mt-2 space-y-1 border-t border-gray-200 dark:border-gray-700">
 							<p id="mobile-manage-heading" class="px-3 py-1 text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Manage</p>
 							<a
-								href={resolve('/tags')}
+								href={resolve('tags')}
 								onclick={() => (mobileMenuOpen = false)}
-								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('/tags'))} rounded-md"
-								aria-current={isActive(resolve('/tags')) ? 'page' : undefined}
+								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('tags'))} rounded-md"
+								aria-current={isActive(resolve('tags')) ? 'page' : undefined}
 							>
 								<Tag size={18} class="text-gray-400 dark:text-gray-500" />
 								Tags
 							</a>
 							<a
-								href={resolve('/stores')}
+								href={resolve('stores')}
 								onclick={() => (mobileMenuOpen = false)}
-								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('/stores'))} rounded-md"
-								aria-current={isActive(resolve('/stores')) ? 'page' : undefined}
+								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('stores'))} rounded-md"
+								aria-current={isActive(resolve('stores')) ? 'page' : undefined}
 							>
 								<Store size={18} class="text-gray-400 dark:text-gray-500" />
 								Stores
 							</a>
 							<a
-								href={resolve('/scrape-health')}
+								href={resolve('scrape-health')}
 								onclick={() => (mobileMenuOpen = false)}
-								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('/scrape-health'))} rounded-md"
-								aria-current={isActive(resolve('/scrape-health')) ? 'page' : undefined}
+								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('scrape-health'))} rounded-md"
+								aria-current={isActive(resolve('scrape-health')) ? 'page' : undefined}
 							>
 								<Activity size={18} class="text-gray-400 dark:text-gray-500" />
 								Scrape Health
@@ -411,10 +411,10 @@
 						</div>
 						<div class="pt-2 mt-2 border-t border-gray-200 dark:border-gray-700">
 							<a
-								href={resolve('/settings')}
+								href={resolve('settings')}
 								onclick={() => (mobileMenuOpen = false)}
-								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('/settings'))} rounded-md"
-								aria-current={isActive(resolve('/settings')) ? 'page' : undefined}
+								class="flex min-h-11 items-center gap-2.5 px-3 text-base font-medium {navLinkClass(resolve('settings'))} rounded-md"
+								aria-current={isActive(resolve('settings')) ? 'page' : undefined}
 							>
 								<SlidersHorizontal size={18} class="text-gray-400 dark:text-gray-500" />
 								Settings

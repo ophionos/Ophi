@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { api, type ScrapeHealthResponse } from '$lib/api/client';
-	import ScrapeHealthTable from '$lib/components/scraping/ScrapeHealthTable.svelte';
-	import SectionCard from '$lib/components/shared/SectionCard.svelte';
-	import StatCard from '$lib/components/shared/StatCard.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import { api, type ScrapeHealthResponse } from '#lib/api/client.ts';
+	import ScrapeHealthTable from '#lib/components/scraping/ScrapeHealthTable.svelte';
+	import SectionCard from '#lib/components/shared/SectionCard.svelte';
+	import StatCard from '#lib/components/shared/StatCard.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 	import { Activity, RefreshCw, CircleCheckBig, AlertTriangle, CircleAlert } from 'lucide-svelte';
 
 	let { data: pageData }: { data: PageData } = $props();

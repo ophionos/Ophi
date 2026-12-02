@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Pen, Trash2 } from 'lucide-svelte';
-	import type { Tag } from '$lib/api/client';
+	import type { Tag } from '#lib/api/client.ts';
 	import TagBadge from './TagBadge.svelte';
 
 	interface Props {

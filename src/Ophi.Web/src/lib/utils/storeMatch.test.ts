@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getHostname, findStoreForDomain, isBuiltInStoreUrl } from './storeMatch';
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
 const builtInAmazon: Store = {
 	id: undefined, // built-in stores have no DB row / id

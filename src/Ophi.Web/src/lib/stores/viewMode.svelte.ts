@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 /** 'list' is the table, 'grid' the gallery. The stored values predate those names. */
 export type ViewMode = 'grid' | 'list';

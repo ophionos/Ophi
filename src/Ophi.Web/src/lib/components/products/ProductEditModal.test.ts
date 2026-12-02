@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import ProductEditModal from './ProductEditModal.svelte';
-import type { ProductDetail } from '$lib/api/client';
+import type { ProductDetail } from '#lib/api/client.ts';
 
 function createProduct(overrides: Partial<ProductDetail> = {}): ProductDetail {
 	return {

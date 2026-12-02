@@ -2,10 +2,10 @@
 	import { Clock } from 'lucide-svelte';
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import type { ProductDetail } from '$lib/api/client';
-	import { formatCheckInterval, formatDateTime } from '$lib/format';
-	import { getPriceStory } from '$lib/utils/priceStory';
-	import TagBadge from '$lib/components/tags/TagBadge.svelte';
+	import type { ProductDetail } from '#lib/api/client.ts';
+	import { formatCheckInterval, formatDateTime } from '#lib/format.ts';
+	import { getPriceStory } from '#lib/utils/priceStory.ts';
+	import TagBadge from '#lib/components/tags/TagBadge.svelte';
 
 	interface Props {
 		product: ProductDetail;

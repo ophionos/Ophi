@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Pencil, Trash2, Globe, Settings, FlaskConical, Sparkles, Download, Link } from 'lucide-svelte';
-	import type { Store } from '$lib/api/client';
-	import { formatDate } from '$lib/format';
+	import type { Store } from '#lib/api/client.ts';
+	import { formatDate } from '#lib/format.ts';
 
 	interface Props {
 		store: Store;

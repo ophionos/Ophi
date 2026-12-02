@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Product } from '$lib/api/client';
-	import PriceChangeChip from '$lib/components/products/PriceChangeChip.svelte';
+	import type { Product } from '#lib/api/client.ts';
+	import PriceChangeChip from '#lib/components/products/PriceChangeChip.svelte';
 
 	interface Props {
 		product: Product;

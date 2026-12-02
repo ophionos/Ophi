@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock $app/environment before importing the store
-vi.mock('$app/environment', () => ({ browser: true }));
+// Mock $app/env before importing the store
+vi.mock('$app/env', () => ({ browser: true }));
 
 describe('theme store', () => {
 	beforeEach(() => {

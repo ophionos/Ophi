@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/svelte';
 import ProductDetailPage from '../../../routes/products/[id]/+page.svelte';
-import { auth } from '$lib/stores/auth.svelte';
-import { api } from '$lib/api/client';
+import { auth } from '#lib/stores/auth.svelte.ts';
+import { api } from '#lib/api/client.ts';
 import { page } from '$app/state';
-import type { ProductDetail, PriceHistory, Store } from '$lib/api/client';
+import type { ProductDetail, PriceHistory, Store } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/products/[id]/$types';
 
 // Mock the API client
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

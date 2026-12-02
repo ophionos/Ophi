@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import AttentionIcon from './AttentionIcon.svelte';
-import type { ProductAttention } from '$lib/api/client';
+import type { ProductAttention } from '#lib/api/client.ts';
 
-vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`) }));
 
 const attention = (overrides: Partial<ProductAttention>): ProductAttention => ({
 	kind: 'blocked',

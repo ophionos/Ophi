@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { ComparisonGroup } from '$lib/api/client';
+	import type { ComparisonGroup } from '#lib/api/client.ts';
 
 	interface Props {
 		groups: ComparisonGroup[];
@@ -29,7 +29,7 @@
 		</div>
 		<div class="flex gap-2">
 			<a
-				href={resolve(`/comparisons/${currentGroup.id}`)}
+				href={resolve(`comparisons/${currentGroup.id}`)}
 				class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-brand dark:text-brand-muted hover:bg-brand-light dark:hover:bg-brand-dark/30 rounded-md"
 			>
 				View Group
@@ -61,7 +61,7 @@
 {:else}
 	<p class="text-sm text-gray-500 dark:text-gray-400">
 		No comparison groups available. <a
-			href={resolve('/comparisons')}
+			href={resolve('comparisons')}
 			class="text-brand dark:text-brand-muted hover:underline">Create one</a
 		>
 	</p>

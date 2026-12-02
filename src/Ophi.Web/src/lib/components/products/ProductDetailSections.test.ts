@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import type { ProductDetail } from '$lib/api/client';
+import type { ProductDetail } from '#lib/api/client.ts';
 import ProductHero from './ProductHero.svelte';
 import PriceStats from './PriceStats.svelte';
 import ComparisonGroupPanel from './ComparisonGroupPanel.svelte';
 
 vi.mock('$app/paths', () => ({
-	resolve: (path: string) => path
+	resolve: (path: string) => (path.startsWith('/') ? path : `/${path}`)
 }));
 
 const product: ProductDetail = {

@@ -4,11 +4,11 @@ import AlertsPage from '../../../routes/alerts/+page.svelte';
 import { load } from '../../../routes/alerts/+page';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import { api, type Alert } from '$lib/api/client';
-import { toast } from '$lib/stores/toast.svelte';
+import { api, type Alert } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	const mockApi = {
 		getAlerts: vi.fn(),
 		setAlertActive: vi.fn(),

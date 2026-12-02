@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { stores } from './stores.svelte';
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
 function mockStore(overrides: Partial<Store> = {}): Store {
 	return {

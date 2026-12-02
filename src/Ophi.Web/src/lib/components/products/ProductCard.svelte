@@ -2,15 +2,15 @@
 	import { LoaderCircle, Star, Check, X, RefreshCw } from 'lucide-svelte';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
-	import type { Product, ProductStatus } from '$lib/api/client';
-	import { formatTimeAgo, formatPrice, formatDateTime } from '$lib/format';
-	import TagBadge from '$lib/components/tags/TagBadge.svelte';
-	import Sparkline from '$lib/components/products/Sparkline.svelte';
-	import AttentionIcon from '$lib/components/products/AttentionIcon.svelte';
-	import SevenDayChange from '$lib/components/products/SevenDayChange.svelte';
-	import ActionMenu from '$lib/components/shared/ActionMenu.svelte';
-	import { productMenuItems } from '$lib/components/products/productMenu';
-	import { QuickAlert } from '$lib/utils/quickAlert.svelte';
+	import type { Product, ProductStatus } from '#lib/api/client.ts';
+	import { formatTimeAgo, formatPrice, formatDateTime } from '#lib/format.ts';
+	import TagBadge from '#lib/components/tags/TagBadge.svelte';
+	import Sparkline from '#lib/components/products/Sparkline.svelte';
+	import AttentionIcon from '#lib/components/products/AttentionIcon.svelte';
+	import SevenDayChange from '#lib/components/products/SevenDayChange.svelte';
+	import ActionMenu from '#lib/components/shared/ActionMenu.svelte';
+	import { productMenuItems } from '#lib/components/products/productMenu.ts';
+	import { QuickAlert } from '#lib/utils/quickAlert.svelte.ts';
 	import {
 		PENDING_TEXT,
 		alertDistanceText,
@@ -20,9 +20,9 @@
 		rangeTitle,
 		storeLine,
 		trackedText
-	} from '$lib/utils/watchlist';
-	import FormError from '$lib/components/shared/FormError.svelte';
-	import ConvertedPrice from '$lib/components/shared/ConvertedPrice.svelte';
+	} from '#lib/utils/watchlist.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
+	import ConvertedPrice from '#lib/components/shared/ConvertedPrice.svelte';
 
 	interface Props {
 		product: Product;
@@ -62,7 +62,7 @@
 	{#if isPending}
 		<div class="aspect-16/9 w-full animate-shimmer bg-surface-2" aria-hidden="true"></div>
 	{:else if product.imageUrl}
-		<a href={resolve(`/products/${product.id}`)} class="block aspect-16/9 w-full overflow-hidden bg-surface-2" tabindex="-1" aria-hidden="true">
+		<a href={resolve(`products/${product.id}`)} class="block aspect-16/9 w-full overflow-hidden bg-surface-2" tabindex="-1" aria-hidden="true">
 			<img src={product.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
 		</a>
 	{/if}
@@ -91,7 +91,7 @@
 				{:else}
 					<div class="flex items-start gap-1">
 						<a
-							href={resolve(`/products/${product.id}`)}
+							href={resolve(`products/${product.id}`)}
 							class="line-clamp-2 font-semibold leading-snug text-gray-900 hover:text-brand dark:text-white dark:hover:text-brand-muted"
 							title={product.name}
 						>{product.name}</a>

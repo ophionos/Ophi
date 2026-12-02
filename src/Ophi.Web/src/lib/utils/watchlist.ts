@@ -1,7 +1,7 @@
 // Display rules for the dashboard watchlist (table and gallery), kept out of the components so
 // both views word and judge a product the same way.
-import type { AlertTarget, AttentionKind, Product, ProductAttention } from '$lib/api/client';
-import { formatPrice } from '$lib/format';
+import type { AlertTarget, AttentionKind, Product, ProductAttention } from '#lib/api/client.ts';
+import { formatPrice } from '#lib/format.ts';
 
 /**
  * A price whose last successful read is older than this is shown as an old price. The column

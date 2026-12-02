@@ -1,4 +1,4 @@
-import type { ProductDetail } from '$lib/api/client';
+import type { ProductDetail } from '#lib/api/client.ts';
 
 /**
  * Whether the product detail page should keep polling for fresh scrape results.

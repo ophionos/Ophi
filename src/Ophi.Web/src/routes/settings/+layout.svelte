@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Settings, Bell, KeyRound, DatabaseBackup, UserRound } from 'lucide-svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 
 	interface Props {
 		children?: import('svelte').Snippet;
@@ -11,11 +11,11 @@
 	let { children }: Props = $props();
 
 	const sections = [
-		{ href: resolve('/settings/scraping'), label: 'Scraping', icon: Settings },
-		{ href: resolve('/settings/notifications'), label: 'Notifications', icon: Bell },
-		{ href: resolve('/settings/api-keys'), label: 'API Keys', icon: KeyRound },
-		{ href: resolve('/settings/data'), label: 'Data', icon: DatabaseBackup },
-		{ href: resolve('/settings/account'), label: 'Account', icon: UserRound }
+		{ href: resolve('settings/scraping'), label: 'Scraping', icon: Settings },
+		{ href: resolve('settings/notifications'), label: 'Notifications', icon: Bell },
+		{ href: resolve('settings/api-keys'), label: 'API Keys', icon: KeyRound },
+		{ href: resolve('settings/data'), label: 'Data', icon: DatabaseBackup },
+		{ href: resolve('settings/account'), label: 'Account', icon: UserRound }
 	];
 
 	const currentPath = $derived(page.url.pathname);

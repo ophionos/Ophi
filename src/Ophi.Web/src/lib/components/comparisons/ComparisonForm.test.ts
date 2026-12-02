@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ComparisonForm from './ComparisonForm.svelte';
-import { ApiError } from '$lib/api/client';
-import type { ComparisonGroupDetail } from '$lib/api/client';
+import { ApiError } from '#lib/api/client.ts';
+import type { ComparisonGroupDetail } from '#lib/api/client.ts';
 
 describe('ComparisonForm', () => {
 	const defaultProps = {

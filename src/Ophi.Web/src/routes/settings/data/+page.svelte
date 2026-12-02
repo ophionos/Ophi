@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	import { LoaderCircle, Download, FileUp } from 'lucide-svelte';
-	import { toast } from '$lib/stores/toast.svelte';
-	import { downloadBlob } from '$lib/utils/download';
-	import BackupCard from '$lib/components/settings/BackupCard.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { downloadBlob } from '#lib/utils/download.ts';
+	import BackupCard from '#lib/components/settings/BackupCard.svelte';
 
 	let exportLoading = $state(false);
 	let importLoading = $state(false);

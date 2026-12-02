@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/svelte';
 import ScrapeHealthPage from '../../../routes/scrape-health/+page.svelte';
-import type { ScrapeHealthSummary } from '$lib/api/client';
+import type { ScrapeHealthSummary } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/scrape-health/$types';
 
 // The page imports the api client for its Refresh button; nothing is called during mount,
 // but the module must exist and not throw at import time.
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {

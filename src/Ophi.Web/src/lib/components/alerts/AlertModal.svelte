@@ -1,7 +1,7 @@
 <script lang="ts">
 	import AlertForm from './AlertForm.svelte';
-	import Modal from '$lib/components/shared/Modal.svelte';
-	import type { AlertCondition } from '$lib/api/client';
+	import Modal from '#lib/components/shared/Modal.svelte';
+	import type { AlertCondition } from '#lib/api/client.ts';
 
 	interface ExistingAlert {
 		condition: AlertCondition;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { products } from './products.svelte';
-import type { Product } from '$lib/api/client';
+import type { Product } from '#lib/api/client.ts';
 
 function mockProduct(overrides: Partial<Product> = {}): Product {
 	return {

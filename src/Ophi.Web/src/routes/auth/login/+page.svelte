@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, ApiError } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.svelte.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { LoaderCircle, Eye, EyeOff } from 'lucide-svelte';
-	import OphiLogo from '$lib/components/shared/OphiLogo.svelte';
-	import ThemeToggle from '$lib/components/shared/ThemeToggle.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
+	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
 	import type { PageData } from './$types';
 
 	// Optional so the page also renders standalone (component tests); SvelteKit always passes it.
@@ -35,7 +35,7 @@
 			const user = await api.login(email, password);
 			auth.login(user);
 			toast.success('Welcome back!');
-			goto(resolve('/dashboard'));
+			goto(resolve('dashboard'));
 		} catch (err) {
 			if (err instanceof ApiError && err.hasFieldErrors()) {
 				fieldErrors = err.details;
@@ -169,7 +169,7 @@
 
 			<p class="mt-4 text-center text-sm text-gray-600 dark:text-gray-400">
 				<a
-					href={resolve('/auth/forgot-password')}
+					href={resolve('auth/forgot-password')}
 					class="text-brand dark:text-brand-muted hover:text-brand dark:hover:text-brand-muted font-medium"
 				>
 					Forgot your password?
@@ -180,7 +180,7 @@
 				<p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
 					Don't have an account?
 					<a
-						href={resolve('/auth/register')}
+						href={resolve('auth/register')}
 						class="text-brand dark:text-brand-muted hover:text-brand dark:hover:text-brand-muted font-medium"
 					>
 						Sign up

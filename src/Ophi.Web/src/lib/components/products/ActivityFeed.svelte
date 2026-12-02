@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Product } from '$lib/api/client';
-	import { formatTimeAgo, formatPrice } from '$lib/format';
+	import type { Product } from '#lib/api/client.ts';
+	import { formatTimeAgo, formatPrice } from '#lib/format.ts';
 	import { TrendingDown, TrendingUp, Bell, PackageX } from 'lucide-svelte';
 
 	interface Props {
@@ -64,7 +64,7 @@
 		{#each events as event (event.product.id)}
 			<li>
 			<a
-				href={resolve(`/products/${event.product.id}`)}
+				href={resolve(`products/${event.product.id}`)}
 				class="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-surface-2 transition-colors"
 			>
 				<!-- Event icon -->

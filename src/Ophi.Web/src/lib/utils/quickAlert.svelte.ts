@@ -1,4 +1,4 @@
-import { api, ApiError } from '$lib/api/client';
+import { api, ApiError } from '#lib/api/client.ts';
 
 export class QuickAlert {
 	open = $state(false);

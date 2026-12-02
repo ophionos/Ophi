@@ -1,12 +1,12 @@
 <script lang="ts">
-	import Modal from '$lib/components/shared/Modal.svelte';
+	import Modal from '#lib/components/shared/Modal.svelte';
 	import type {
 		WebhookTarget,
 		CreateWebhookTargetRequest,
 		UpdateWebhookTargetRequest,
 		WebhookEvent
-	} from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	} from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		isOpen: boolean;

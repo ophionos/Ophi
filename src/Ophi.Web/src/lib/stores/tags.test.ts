@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { tags } from './tags.svelte';
-import type { Tag } from '$lib/api/client';
+import type { Tag } from '#lib/api/client.ts';
 
 function mockTag(overrides: Partial<Tag> = {}): Tag {
 	return {

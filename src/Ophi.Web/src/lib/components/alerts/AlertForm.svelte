@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { LoaderCircle, TriangleAlert } from 'lucide-svelte';
-	import { ApiError, type AlertCondition } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	import { ApiError, type AlertCondition } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface ExistingAlert {
 		condition: AlertCondition;

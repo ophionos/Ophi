@@ -73,7 +73,7 @@ The API sees the client IP only through a proxy:
   so it leaves the setting empty and all clients share one per-IP bucket. Set the bridge range
   (e.g. `172.16.0.0/12`) only when the API port is unreachable by untrusted clients, for example
   bound to `127.0.0.1` behind a host proxy.
-- The SvelteKit hook (`$lib/server/handle.ts`) overwrites `X-Forwarded-For` with the socket address
+- The SvelteKit hook (`#lib/server/handle.ts`) overwrites `X-Forwarded-For` with the socket address
   and drops client-supplied `Forwarded` / `X-Forwarded-*` / `X-Real-IP`. Behind another reverse proxy
   in front of `web`, set adapter-node's `ADDRESS_HEADER` so the hook forwards the real client.
 

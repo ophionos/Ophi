@@ -6,9 +6,9 @@
 		CreateStoreRequest,
 		UpdateStoreRequest,
 		StoreSelectors
-	} from '$lib/api/client';
-	import { api, ApiError } from '$lib/api/client';
-	import FormError from '$lib/components/shared/FormError.svelte';
+	} from '#lib/api/client.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
 		store?: Store;

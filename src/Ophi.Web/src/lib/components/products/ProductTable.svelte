@@ -12,18 +12,18 @@
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import type { Product, ProductStatus } from '$lib/api/client';
-	import { formatTimeAgo, formatPrice, formatDateTime } from '$lib/format';
-	import { QuickAlert } from '$lib/utils/quickAlert.svelte';
-	import { density } from '$lib/stores/density.svelte';
-	import TagBadge from '$lib/components/tags/TagBadge.svelte';
-	import ProductTableMobileCard from '$lib/components/products/ProductTableMobileCard.svelte';
-	import FormError from '$lib/components/shared/FormError.svelte';
-	import ActionMenu from '$lib/components/shared/ActionMenu.svelte';
-	import { productMenuItems } from '$lib/components/products/productMenu';
-	import AttentionIcon from '$lib/components/products/AttentionIcon.svelte';
-	import SevenDayChange from '$lib/components/products/SevenDayChange.svelte';
-	import Sparkline from '$lib/components/products/Sparkline.svelte';
+	import type { Product, ProductStatus } from '#lib/api/client.ts';
+	import { formatTimeAgo, formatPrice, formatDateTime } from '#lib/format.ts';
+	import { QuickAlert } from '#lib/utils/quickAlert.svelte.ts';
+	import { density } from '#lib/stores/density.svelte.ts';
+	import TagBadge from '#lib/components/tags/TagBadge.svelte';
+	import ProductTableMobileCard from '#lib/components/products/ProductTableMobileCard.svelte';
+	import FormError from '#lib/components/shared/FormError.svelte';
+	import ActionMenu from '#lib/components/shared/ActionMenu.svelte';
+	import { productMenuItems } from '#lib/components/products/productMenu.ts';
+	import AttentionIcon from '#lib/components/products/AttentionIcon.svelte';
+	import SevenDayChange from '#lib/components/products/SevenDayChange.svelte';
+	import Sparkline from '#lib/components/products/Sparkline.svelte';
 	import {
 		PENDING_TEXT,
 		alertDistanceText,
@@ -33,7 +33,7 @@
 		rangeTitle,
 		storeLine,
 		trackedText
-	} from '$lib/utils/watchlist';
+	} from '#lib/utils/watchlist.ts';
 
 	interface Props {
 		products: Product[];
@@ -242,7 +242,7 @@
 									<div class="min-w-0">
 										<div class="flex items-center gap-1">
 											<a
-												href={resolve(`/products/${product.id}`)}
+												href={resolve(`products/${product.id}`)}
 												class="font-semibold {nameText} text-gray-900 dark:text-white hover:text-brand dark:hover:text-brand-muted line-clamp-1"
 											>{product.name}</a>
 											{#if onFavouriteToggle}

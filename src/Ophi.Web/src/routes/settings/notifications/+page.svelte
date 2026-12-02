@@ -5,12 +5,12 @@
 		type WebhookTarget,
 		type CreateWebhookTargetRequest,
 		type UpdateWebhookTargetRequest
-	} from '$lib/api/client';
-	import WebhookModal from '$lib/components/webhooks/WebhookModal.svelte';
-	import WebhookList from '$lib/components/webhooks/WebhookList.svelte';
-	import ConfirmModal from '$lib/components/shared/ConfirmModal.svelte';
-	import PushChannelCard from '$lib/components/settings/PushChannelCard.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	} from '#lib/api/client.ts';
+	import WebhookModal from '#lib/components/webhooks/WebhookModal.svelte';
+	import WebhookList from '#lib/components/webhooks/WebhookList.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
+	import PushChannelCard from '#lib/components/settings/PushChannelCard.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	let { data: pageData }: { data: PageData } = $props();
 

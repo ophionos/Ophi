@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { bestPriceUrlId } from './bestPrice';
-import type { ProductDetail, ProductUrl } from '$lib/api/client';
+import type { ProductDetail, ProductUrl } from '#lib/api/client.ts';
 
 function makeUrl(overrides: Partial<ProductUrl> = {}): ProductUrl {
 	return {

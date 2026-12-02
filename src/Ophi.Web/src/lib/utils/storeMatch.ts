@@ -1,4 +1,4 @@
-import type { Store } from '$lib/api/client';
+import type { Store } from '#lib/api/client.ts';
 
 /** Extract the hostname from a URL, falling back to the raw string if it can't be parsed. */
 export function getHostname(url: string): string {

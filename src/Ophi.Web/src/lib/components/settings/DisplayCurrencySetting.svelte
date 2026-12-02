@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { fx } from '$lib/stores/fx.svelte';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { fx } from '#lib/stores/fx.svelte.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 
 	let supported = $state<string[]>([]);
 	let saving = $state(false);

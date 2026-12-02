@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
-	import { formatPrice } from '$lib/format';
-	import { toast } from '$lib/stores/toast.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { formatPrice } from '#lib/format.ts';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { Plus, ShoppingBasket } from 'lucide-svelte';
-	import BasketFormModal from '$lib/components/baskets/BasketFormModal.svelte';
-	import EmptyState from '$lib/components/shared/EmptyState.svelte';
-	import PageHeader from '$lib/components/shared/PageHeader.svelte';
+	import BasketFormModal from '#lib/components/baskets/BasketFormModal.svelte';
+	import EmptyState from '#lib/components/shared/EmptyState.svelte';
+	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -78,7 +78,7 @@
 						<ShoppingBasket size={18} class="shrink-0 text-brand dark:text-brand-muted" />
 						<h3 class="font-medium text-gray-900 dark:text-white truncate">
 							<a
-								href={resolve(`/baskets/${basket.id}`)}
+								href={resolve(`baskets/${basket.id}`)}
 								class="after:absolute after:inset-0 after:rounded-lg focus:outline-none hover:text-brand dark:hover:text-brand-muted"
 								>{basket.name}</a
 							>
