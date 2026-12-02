@@ -35,7 +35,7 @@ The screenshots show demo data. All except the list view follow your GitHub ligh
 
 ## Stack
 
-.NET 10 (ASP.NET Core, EF Core, Wolverine) · PostgreSQL · SvelteKit (Svelte 5, Tailwind CSS) ·
+.NET 11 (ASP.NET Core, EF Core, Wolverine) · PostgreSQL · SvelteKit (Svelte 5, Tailwind CSS) ·
 AngleSharp and Playwright for scraping. Exact versions are in `Directory.Packages.props` and
 `src/Ophi.Web/package.json`; the design is in [docs/architecture.md](docs/architecture.md).
 
@@ -95,7 +95,7 @@ Data Protection keys in the `ophi-data` volume; without them, everyone signs in 
 
 ## Development
 
-Requirements: .NET 10 SDK, [Bun](https://bun.sh) (the version in `src/Ophi.Web/package.json`
+Requirements: .NET 11 SDK, [Bun](https://bun.sh) (the version in `src/Ophi.Web/package.json`
 `packageManager`), and a PostgreSQL you can reach, for example:
 
 ```bash
