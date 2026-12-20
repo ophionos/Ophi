@@ -79,6 +79,9 @@ public sealed class PinnedSocksProxy : IAsyncDisposable
         catch (OperationCanceledException) { }
         catch (SocketException) { }
         catch (ObjectDisposedException) { }
+        // DisposeAsync stopped the listener between an accept and the next AcceptSocketAsync, which
+        // checks "is listening" before it looks at the token.
+        catch (InvalidOperationException) when (_stop.IsCancellationRequested) { }
     }
 
     private async Task HandleAsync(Socket clientSocket)

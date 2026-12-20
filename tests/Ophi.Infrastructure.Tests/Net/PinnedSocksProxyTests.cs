@@ -160,4 +160,22 @@ public class PinnedSocksProxyTests
         proxy.Server.Should().Be($"socks5://127.0.0.1:{proxy.Port}");
         proxy.Port.Should().BePositive();
     }
+
+    [Fact]
+    public async Task DisposeAsync_RightAfterAcceptingAClient_DoesNotThrow()
+    {
+        // Disposing between an accept and the loop's next AcceptSocketAsync used to surface
+        // "Not listening" from DisposeAsync. The window is narrow, so it takes many tries to hit it.
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 500; i++)
+        {
+            var proxy = StartProxy(IPAddress.Loopback);
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxy.Port, ct);
+
+            var dispose = async () => await proxy.DisposeAsync();
+
+            await dispose.Should().NotThrowAsync();
+        }
+    }
 }
