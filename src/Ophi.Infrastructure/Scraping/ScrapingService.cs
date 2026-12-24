@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 using AngleSharp;
 using AngleSharp.Dom;
 using Microsoft.Extensions.Logging;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Net;
+using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Scraping.Adapters;
 using Ophi.Domain.Enums;
 
@@ -573,7 +575,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                 var name = ExtractWithSelectorText(document, selectorSpec)?.Trim();
                 if (!string.IsNullOrEmpty(name))
                 {
-                    return name.Length > 500 ? name[..500] : name;
+                    return TextTruncator.Truncate(name, ProductConfiguration.NameMaxLength, suffix: "");
                 }
             }
             catch
@@ -588,7 +590,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             jsonLdContents ??= JsonPathExtractor.GetJsonLdContents(document);
             var name = JsonPathExtractor.ExtractFirst(jsonLdContents, config.NameJsonPaths)?.Trim();
             if (!string.IsNullOrEmpty(name))
-                return name.Length > 500 ? name[..500] : name;
+                return TextTruncator.Truncate(name, ProductConfiguration.NameMaxLength, suffix: "");
         }
 
         return null;

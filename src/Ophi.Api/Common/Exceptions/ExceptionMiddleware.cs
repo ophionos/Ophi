@@ -1,6 +1,8 @@
+using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ophi.Api.Common.Exceptions;
 
@@ -76,6 +78,15 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
                     Message = apiEx.Message
                 };
                 break;
+            case DbUpdateException when IsUniqueViolation(exception):
+                logger.LogInformation(exception, "Unique index stopped a duplicate on {Method} {Path}",
+                    context.Request.Method, context.Request.Path.Value);
+                response = new ErrorResponse
+                {
+                    Error = "Conflict",
+                    Message = "This already exists. Reload the page to see it."
+                };
+                break;
             default:
             {
                 var traceId = Guid.NewGuid().ToString();
@@ -95,6 +106,7 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
         {
             ValidationException => 400,
             ApiException apiEx => apiEx.StatusCode,
+            DbUpdateException when IsUniqueViolation(exception) => 409,
             _ => 500
         };
 
@@ -102,6 +114,10 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
 
         await context.Response.WriteAsync(json);
     }
+
+    // Two simultaneous requests both pass a handler's "already exists" check; the unique index stops the second.
+    private static bool IsUniqueViolation(Exception exception) =>
+        exception.InnerException is DbException { SqlState: "23505" };
 }
 
 public class ErrorResponse

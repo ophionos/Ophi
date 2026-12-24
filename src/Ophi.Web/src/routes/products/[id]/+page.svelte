@@ -104,7 +104,16 @@
 		historyRequest++;
 		historyDays = 7;
 		historyLoading = false;
+		showAlertModal = showEditModal = showDeleteConfirm = showAddUrlModal = addToBasketOpen = false;
+		challengeUrlId = null;
+		shippingUrl = null;
 	});
+
+	/** Refetches a product after a change to it, unless the user has moved on to another one. */
+	async function reload(id: string) {
+		const fresh = await api.getProduct(id);
+		if (id === productId) product = fresh;
+	}
 
 	async function refreshProduct() {
 		const id = productId;
@@ -153,11 +162,12 @@
 	}
 
 	async function handleCreateAlert(targetPrice: number, condition: AlertCondition) {
+		const id = productId;
 		// A failed create propagates to AlertForm, which shows it next to the fields.
-		const created = await api.createAlert(productId, targetPrice, condition);
-		showAlertModal = false;
+		const created = await api.createAlert(id, targetPrice, condition);
+		if (id === productId) showAlertModal = false;
 		// The response carries the created alert — append it instead of refetching the product.
-		if (product) {
+		if (product?.id === id) {
 			product.alerts = [
 				...product.alerts,
 				{
@@ -225,10 +235,11 @@
 		customFields?: import('#lib/api/client.ts').CustomField[];
 		checkIntervalMinutes?: number | null;
 	}) {
+		const id = productId;
 		try {
-			await api.updateProduct(productId, data);
-			showEditModal = false;
-			product = await api.getProduct(productId);
+			await api.updateProduct(id, data);
+			if (id === productId) showEditModal = false;
+			await reload(id);
 			toast.success('Product updated');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to update product');
@@ -236,32 +247,35 @@
 	}
 
 	async function handleDeleteProduct() {
+		const id = productId;
 		try {
-			await api.deleteProduct(productId);
+			await api.deleteProduct(id);
 			toast.success('Product deleted');
-			goto(resolve('dashboard'));
+			if (id === productId) goto(resolve('dashboard'));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to delete product');
 		}
 	}
 
 	async function handleAddUrl(url: string) {
+		const id = productId;
 		// A failed add propagates to AddUrlModal, which shows it inline and re-enables the form.
-		await api.addProductUrl(productId, url);
-		showAddUrlModal = false;
+		await api.addProductUrl(id, url);
+		if (id === productId) showAddUrlModal = false;
 		toast.success('URL added');
 		try {
-			product = await api.getProduct(productId);
+			await reload(id);
 		} catch {
 			// The URL was added; the live refresh picks it up.
 		}
 	}
 
 	async function handleRemoveUrl(urlId: string) {
+		const id = productId;
 		if (!product) return;
 		try {
-			await api.removeProductUrl(productId, urlId);
-			product = await api.getProduct(productId);
+			await api.removeProductUrl(id, urlId);
+			await reload(id);
 			toast.success('URL removed');
 		} catch {
 			toast.error('Failed to remove URL');
@@ -278,18 +292,20 @@
 	}
 
 	async function handleChallengeSolved() {
+		const id = productId;
 		challengeUrlId = null;
 		try {
-			product = await api.getProduct(productId);
+			await reload(id);
 		} catch {
 			// The live refresh picks the new state up.
 		}
 	}
 
 	async function handleResumeUrl(urlId: string) {
+		const id = productId;
 		try {
-			await api.resumeProductUrl(productId, urlId);
-			product = await api.getProduct(productId);
+			await api.resumeProductUrl(id, urlId);
+			await reload(id);
 			toast.success('URL monitoring resumed');
 		} catch {
 			toast.error('Failed to resume URL');
@@ -297,14 +313,11 @@
 	}
 
 	async function handleAddToGroup(groupId: string) {
+		const id = productId;
 		if (!groupId) return;
 		try {
-			await api.addProductToComparisonGroup(groupId, productId);
-			const [productData, groupsData] = await Promise.all([
-				api.getProduct(productId),
-				api.getComparisonGroups()
-			]);
-			product = productData;
+			await api.addProductToComparisonGroup(groupId, id);
+			const [groupsData] = await Promise.all([api.getComparisonGroups(), reload(id)]);
 			comparisonGroups = groupsData.items;
 			toast.success('Added to comparison group');
 		} catch {
@@ -313,14 +326,11 @@
 	}
 
 	async function handleRemoveFromGroup() {
+		const id = productId;
 		if (!product?.comparisonGroupId) return;
 		try {
-			await api.removeProductFromComparisonGroup(product.comparisonGroupId, productId);
-			const [productData, groupsData] = await Promise.all([
-				api.getProduct(productId),
-				api.getComparisonGroups()
-			]);
-			product = productData;
+			await api.removeProductFromComparisonGroup(product.comparisonGroupId, id);
+			const [groupsData] = await Promise.all([api.getComparisonGroups(), reload(id)]);
 			comparisonGroups = groupsData.items;
 			toast.success('Removed from comparison group');
 		} catch {
@@ -329,14 +339,15 @@
 	}
 
 	async function handleAddTag(tagId: string) {
+		const id = productId;
 		try {
-			await api.addTagToProduct(productId, tagId);
+			await api.addTagToProduct(id, tagId);
 			// The full tag object is already in the loaded tag list — attach it locally.
 			const tag = tags.items.find((t) => t.id === tagId);
-			if (product && tag) {
+			if (product?.id === id && tag) {
 				product.tags = [...product.tags, { id: tag.id, name: tag.name, color: tag.color }];
 			} else {
-				product = await api.getProduct(productId);
+				await reload(id);
 			}
 		} catch {
 			toast.error('Failed to add tag');
@@ -344,9 +355,10 @@
 	}
 
 	async function handleRemoveTag(tagId: string) {
+		const id = productId;
 		try {
-			await api.removeTagFromProduct(productId, tagId);
-			if (product) {
+			await api.removeTagFromProduct(id, tagId);
+			if (product?.id === id) {
 				product.tags = product.tags.filter((t) => t.id !== tagId);
 			}
 		} catch {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Upload, FileBraces } from 'lucide-svelte';
 	import Modal from '#lib/components/shared/Modal.svelte';
-	import type { StoreImportRequest } from '#lib/api/client.ts';
+	import { ApiError, type StoreImportRequest } from '#lib/api/client.ts';
 	import FormError from '#lib/components/shared/FormError.svelte';
 
 	interface Props {
@@ -69,7 +69,12 @@
 		try {
 			await onImport(parsed);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Import failed';
+			error =
+				err instanceof ApiError && err.hasFieldErrors()
+					? Object.values(err.details).flat().join('; ')
+					: err instanceof Error
+						? err.message
+						: 'Import failed';
 			loading = false;
 		}
 	}

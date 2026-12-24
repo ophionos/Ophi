@@ -11,6 +11,7 @@ using Ophi.Api.Features.Shipping;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Services;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Settings;
@@ -132,7 +133,7 @@ public static class ImportBackup
                 if (!groupsByName.TryGetValue(g.Name.ToLowerInvariant(), out var id))
                 {
                     id = Guid.NewGuid();
-                    dbContext.ComparisonGroups.Add(new ComparisonGroup { Id = id, UserId = userId, Name = g.Name, Description = g.Description?.Length > 500 ? g.Description[..500] : g.Description });
+                    dbContext.ComparisonGroups.Add(new ComparisonGroup { Id = id, UserId = userId, Name = g.Name, Description = g.Description is null ? null : TextTruncator.Truncate(g.Description, 500, suffix: "") });
                     groupsByName[g.Name.ToLowerInvariant()] = id;
                     groupsAdded++;
                 }
@@ -359,8 +360,8 @@ public static class ImportBackup
                         basket = new Basket
                         {
                             Id = Guid.NewGuid(), UserId = userId, Name = b.Name,
-                            Description = b.Description?.Length > BasketConfiguration.DescriptionMaxLength
-                                ? b.Description[..BasketConfiguration.DescriptionMaxLength] : b.Description
+                            Description = b.Description is null
+                                ? null : TextTruncator.Truncate(b.Description, BasketConfiguration.DescriptionMaxLength, suffix: "")
                         };
                         dbContext.Baskets.Add(basket);
                         basketsByName[b.Name] = basket;

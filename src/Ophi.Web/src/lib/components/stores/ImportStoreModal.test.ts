@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
+import { ApiError } from '#lib/api/client.ts';
 import ImportStoreModal from './ImportStoreModal.svelte';
 
 describe('ImportStoreModal', () => {
@@ -49,6 +50,25 @@ describe('ImportStoreModal', () => {
 			await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
 			expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ currencyOverride: 'EUR' }));
+		});
+
+		it('should show what the server rejected, not only that it did', async () => {
+			const onImport = vi.fn().mockRejectedValue(
+				new ApiError('ValidationError', 'One or more validation errors occurred', {
+					StoreId: ['Store ID must be lowercase'],
+					'Selectors.PriceSelectors': ['At least one price selector is required']
+				}, 400)
+			);
+			render(ImportStoreModal, { props: { ...defaultProps, onImport } });
+			await fireEvent.input(screen.getByPlaceholderText(/storeId/), {
+				target: { value: '{"storeId":"X","name":"X","domainPatterns":["x.com"],"selectors":{}}' }
+			});
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Store ID must be lowercase; At least one price selector is required'
+			);
 		});
 
 		it('should show error for invalid JSON', async () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Alert } from '#lib/api/client.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
@@ -37,15 +37,22 @@
 	// Filter state starts from the URL so refreshes and shared links land on the same view, and
 	// every change is mirrored back with a shallow replaceState (no loader re-run).
 	// After Back, `page.url` is the URL before the shallow replaceState; the filtered one is shallow.
-	const initParams = (page.shallow?.url ?? page.url).searchParams;
-	const initStatus = initParams.get('status');
-	const initSort = initParams.get('sort');
-	let status = $state<StatusFilter>(
-		STATUS_FILTERS.some((f) => f.key === initStatus) ? (initStatus as StatusFilter) : 'all'
-	);
-	let sort = $state<SortKey>(
-		SORTS.some((s) => s.key === initSort) ? (initSort as SortKey) : 'fired'
-	);
+	let status = $state<StatusFilter>('all');
+	let sort = $state<SortKey>('fired');
+
+	function applyUrlParams(params: Pick<URLSearchParams, 'get'>) {
+		status = STATUS_FILTERS.find((f) => f.key === params.get('status'))?.key ?? 'all';
+		sort = SORTS.find((s) => s.key === params.get('sort'))?.key ?? 'fired';
+	}
+	applyUrlParams((page.shallow?.url ?? page.url).searchParams);
+
+	// The page is reused when the Alerts link is followed from it, so the URL is applied again.
+	afterNavigate((navigation) => {
+		if (!navigation.to || (navigation.shallow && navigation.type !== 'popstate')) return;
+		const before = status;
+		applyUrlParams(navigation.to.url.searchParams);
+		if (status !== before) selectedIds = new Set();
+	});
 
 	function syncUrl() {
 		const url = new URL(page.url.href);

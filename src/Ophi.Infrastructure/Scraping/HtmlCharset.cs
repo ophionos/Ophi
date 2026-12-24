@@ -45,7 +45,15 @@ internal static partial class HtmlCharset
 
         try
         {
-            return Encoding.GetEncoding(name);
+            var encoding = Encoding.GetEncoding(name);
+            // The HTML standard reads the Latin-1 and ASCII labels as windows-1252 (and Latin-5 as
+            // windows-1254), which has the curly quotes and the euro sign.
+            return encoding.CodePage switch
+            {
+                28591 or 20127 => Encoding.GetEncoding(1252),
+                28599 => Encoding.GetEncoding(1254),
+                _ => encoding
+            };
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {

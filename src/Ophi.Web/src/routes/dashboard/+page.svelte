@@ -4,10 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '#lib/api/client.ts';
-	import { products } from '#lib/stores/products.svelte.ts';
 	import { viewMode, type ViewMode } from '#lib/stores/viewMode.svelte.ts';
 	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
-	import { tags } from '#lib/stores/tags.svelte.ts';
 	import ProductCard from '#lib/components/products/ProductCard.svelte';
 	import ProductTable from '#lib/components/products/ProductTable.svelte';
 	import AddProductForm from '#lib/components/products/AddProductForm.svelte';
@@ -43,17 +41,22 @@
 	let addToBasketOpen = $state(false);
 
 	let loadError = $state('');
+	// Writable deriveds, not state filled in an effect: the server render has the rows too. Each starts
+	// from the loader and is replaced by a refetch or an optimistic edit until the next load.
+	let rows = $derived<Product[]>(pageData.products.items);
+	let totalRows = $derived(pageData.products.total);
+	let pageSize = $derived(pageData.products.pageSize);
 	// Account-wide, whatever the filters: the header, the chips and the store select use them.
-	let atLowestCount = $state(0);
-	let priceDropCount = $state(0);
-	let nearTargetCount = $state(0);
-	let withAlertsCount = $state(0);
-	let productCount = $state(0);
-	let urlCount = $state(0);
-	let stores = $state<{ storeId: string; name: string }[]>([]);
+	let atLowestCount = $derived(pageData.products.atLowestCount);
+	let priceDropCount = $derived(pageData.products.priceDropCount);
+	let nearTargetCount = $derived(pageData.products.nearTargetCount);
+	let withAlertsCount = $derived(pageData.products.withAlertsCount);
+	let productCount = $derived(pageData.products.productCount);
+	let urlCount = $derived(pageData.products.urlCount);
+	let stores = $derived(pageData.products.stores);
 	// The action card's own query (see +page.ts): it does not follow the table's filters.
-	let actionProducts = $state<Product[]>([]);
-	let needsActionCount = $state(0);
+	let actionProducts = $derived<Product[]>(pageData.actionProducts.items);
+	let needsActionCount = $derived(pageData.products.needsActionCount);
 	let challengeTarget = $state<{ productId: string; urlId: string } | null>(null);
 
 	// Filter state — applied from the URL so refreshes and shared links land on the same view;
@@ -124,7 +127,7 @@
 	const DEBOUNCE_MS = 300;
 
 	// Check if any products are pending
-	const hasPendingProducts = $derived(products.items.some((p) => p.status === 'pending'));
+	const hasPendingProducts = $derived(rows.some((p) => p.status === 'pending'));
 
 	function buildParams(): GetProductsParams {
 		return {
@@ -145,7 +148,10 @@
 		};
 	}
 
-	function applyCounts(p: ProductListResponse) {
+	function applyProducts(p: ProductListResponse) {
+		rows = p.items;
+		totalRows = p.total;
+		pageSize = p.pageSize;
 		atLowestCount = p.atLowestCount;
 		priceDropCount = p.priceDropCount;
 		nearTargetCount = p.nearTargetCount;
@@ -156,14 +162,9 @@
 		stores = p.stores;
 	}
 
-	// Hydrate from loader
 	$effect(() => {
+		void pageData.products;
 		loadError = '';
-		const p = pageData.products;
-		products.setPage(p.items, p.total, p.page, p.pageSize);
-		applyCounts(p);
-		actionProducts = pageData.actionProducts.items;
-		tags.set(pageData.tags);
 	});
 
 	// Runs on mount too. The component is reused when the dashboard is navigated to from itself,
@@ -220,8 +221,7 @@
 				if (controller.signal.aborted) return;
 			}
 			if (pageMoved) syncUrl();
-			products.setPage(productsResult.items, productsResult.total, productsResult.page, productsResult.pageSize);
-			applyCounts(productsResult);
+			applyProducts(productsResult);
 			actionProducts = actionResult.items;
 			loadError = '';
 			userRefreshPending = false;
@@ -329,7 +329,7 @@
 	}
 
 	function selectPage() {
-		selectedIds = new Set(products.items.map((p) => p.id));
+		selectedIds = new Set(rows.map((p) => p.id));
 	}
 
 	async function bulkSetStatus(newStatus: 'active' | 'paused') {
@@ -370,7 +370,7 @@
 	async function handleAddProduct(url: string) {
 		const wasEmpty = productCount === 0;
 		const product = await api.addProduct(url);
-		products.add(product);
+		rows = [...rows, product];
 		productCount++;
 		urlCount++;
 		toast.success('Product added — scraping in progress');
@@ -382,7 +382,7 @@
 	async function handleCreateProduct(data: { name: string; imageUrl?: string; currency?: string }) {
 		try {
 			const product = await api.createProduct(data);
-			products.add(product);
+			rows = [...rows, product];
 			productCount++;
 			showCreateModal = false;
 			goto(resolve(`products/${product.id}`));
@@ -401,7 +401,7 @@
 		try {
 			await api.deleteProduct(deleteProductId);
 			// Optimistic removal for instant feedback...
-			products.remove(deleteProductId);
+			rows = rows.filter((p) => p.id !== deleteProductId);
 			deleteProductId = null;
 			toast.success('Product deleted');
 			// ...then reconcile with the server. refreshProducts() aborts any in-flight poll
@@ -419,7 +419,7 @@
 	async function handleProductStatusChange(id: string, newStatus: ProductStatus) {
 		try {
 			const updated = await api.updateProduct(id, { status: newStatus });
-			products.update(id, updated);
+			rows = rows.map((p) => (p.id === id ? { ...p, ...updated } : p));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to update product status');
 		}
@@ -428,7 +428,7 @@
 	async function handleFavouriteToggle(id: string, isFavourite: boolean) {
 		try {
 			const updated = await api.updateProduct(id, { isFavourite });
-			products.update(id, updated);
+			rows = rows.map((p) => (p.id === id ? { ...p, ...updated } : p));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to update favourite');
 		}
@@ -455,7 +455,7 @@
 		if (status)
 			list.push({ key: 'status', label: `Status: ${STATUS_LABELS[status] ?? status}`, onRemove: () => applyFilters(() => (status = '')) });
 		if (selectedTagId) {
-			const name = tags.items.find((t) => t.id === selectedTagId)?.name ?? 'unknown';
+			const name = pageData.tags.find((t) => t.id === selectedTagId)?.name ?? 'unknown';
 			list.push({ key: 'tag', label: `Tag: ${name}`, onRemove: () => applyFilters(() => (selectedTagId = null)) });
 		}
 		if (storeId) {
@@ -470,12 +470,12 @@
 	});
 
 	const hasActiveFilters = $derived(activeFilters.length > 0);
-	const isEmptyAccount = $derived(productCount === 0 && products.items.length === 0);
+	const isEmptyAccount = $derived(productCount === 0 && rows.length === 0);
 	const emptyFilterMessage = $derived(`No products match: ${activeFilters.map((f) => f.label).join(', ')}`);
 	// A sort the select does not offer (an old link) shows as the default instead of a blank select.
 	const knownSort = $derived(SORT_OPTIONS.some((o) => o.value === `${sortBy}:${sortDirection}`));
 
-	const totalPages = $derived(Math.max(1, Math.ceil(products.total / products.pageSize)));
+	const totalPages = $derived(Math.max(1, Math.ceil(totalRows / pageSize)));
 </script>
 
 <svelte:head>
@@ -540,7 +540,7 @@
 			sortBy={knownSort ? sortBy : ''}
 			{sortDirection}
 			{favouriteOnly}
-			tags={tags.items}
+			tags={pageData.tags}
 			{stores}
 			{activeFilters}
 			onSearchChange={handleSearchChange}
@@ -640,7 +640,7 @@
 					Try again
 				</button>
 			</div>
-		{:else if products.items.length === 0 && hasActiveFilters}
+		{:else if rows.length === 0 && hasActiveFilters}
 			<div
 				class="text-center py-12 bg-surface-1 rounded-lg border border-gray-200 dark:border-gray-700"
 				data-testid="empty-filter-result"
@@ -655,10 +655,10 @@
 					Clear filters
 				</button>
 			</div>
-		{:else if products.items.length === 0 && products.total > 0}
+		{:else if rows.length === 0 && totalRows > 0}
 			<!-- Rows exist on an earlier page; the refetch is on its way. -->
 			<p class="py-12 text-center text-gray-500 dark:text-gray-400" role="status">Loading…</p>
-		{:else if products.items.length === 0}
+		{:else if rows.length === 0}
 			<EmptyState
 				size="lg"
 				icon={ShoppingBag}
@@ -670,7 +670,7 @@
 			</EmptyState>
 		{:else if viewMode.current === 'grid'}
 			<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" in:fade={{ duration: 150 }}>
-				{#each products.items as product (product.id)}
+				{#each rows as product (product.id)}
 					<div animate:flip={{ duration: 400 }} in:fly={{ y: 20, duration: 400, delay: 50 }} out:fade={{ duration: 200 }}>
 						<ProductCard
 							{product}
@@ -689,7 +689,7 @@
 		{:else}
 			<div in:fade={{ duration: 150 }}>
 			<ProductTable
-				products={products.items}
+				products={rows}
 				{sortBy}
 				{sortDirection}
 				onSortChange={setSort}
@@ -706,14 +706,14 @@
 			</div>
 		{/if}
 
-		{#if totalPages > 1 && products.items.length > 0}
+		{#if totalPages > 1 && rows.length > 0}
 			<DashboardPagination {currentPage} {totalPages} onPageChange={setPage} />
 		{/if}
 		</div>
 
 		{#if !isEmptyAccount}
 			<aside class="min-w-0">
-				<ActivityFeed products={products.items} />
+				<ActivityFeed products={rows} />
 			</aside>
 		{/if}
 		</div>

@@ -474,6 +474,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   store's `set` outside an effect either: a module-level `$state` is shared by every request on the
   server, so one user's rows would render into another user's page. `list-pages.ssr.test.ts` renders
   pages with `svelte/server` (a `// @vitest-environment node` file) to catch the empty flash.
+- **`/products/[id]` is one component for every product.** A handler takes `productId` before its first
+  `await` and writes `product` only if it is still that id (`reload(id)`), or a slow answer shows the
+  product the user has left.
 - **`$derived.by()`** for function-based derived values; no colons or slashes in `class:` directives.
 - **`liveRefresh()`** (`#lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
   The SSE URL is `${API_BASE}/events` — `API_BASE` already contains `/api/v1` (`liveUpdates.test.ts`
