@@ -82,7 +82,7 @@ describe('alerts loader', () => {
 describe('Alerts page', () => {
 	it('should show each row with its thumbnail, current price and distance to the target', () => {
 		renderPage('http://localhost/alerts', [
-			makeAlert({ id: 'a1', productName: 'Zebra Lamp', productImageUrl: 'https://img.example/z.png', previousPrice: 120 })
+			makeAlert({ id: 'a1', productName: 'Zebra Lamp', productImageUrl: 'https://img.example/z.png' })
 		]);
 
 		const row = screen.getByTestId('alert-row');

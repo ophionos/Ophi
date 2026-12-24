@@ -6,7 +6,6 @@
 		alerts: ProductAlert[];
 		productCurrency: string;
 		productCurrentPrice?: number;
-		productPreviousPrice?: number;
 		onDelete: (alertId: string) => Promise<void>;
 		onRedenominate: (alertId: string, targetPrice: number) => Promise<void>;
 		onToggleActive?: (alertId: string) => Promise<void>;
@@ -16,7 +15,6 @@
 		alerts,
 		productCurrency,
 		productCurrentPrice,
-		productPreviousPrice,
 		onDelete,
 		onRedenominate,
 		onToggleActive
@@ -37,7 +35,6 @@
 				{alert}
 				{productCurrency}
 				{productCurrentPrice}
-				{productPreviousPrice}
 				onDelete={() => onDelete(alert.id)}
 				onRedenominate={(targetPrice) => onRedenominate(alert.id, targetPrice)}
 				onToggleActive={onToggleActive ? () => onToggleActive(alert.id) : undefined}

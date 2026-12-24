@@ -105,7 +105,7 @@ public static class CreateAlert
                 ProductId = request.ProductId,
                 UserId = request.UserId,
                 TargetPrice = request.TargetPrice,
-                ReferencePrice = product.CurrentPrice ?? request.TargetPrice,
+                ReferencePrice = product.CurrentPrice ?? 0,
                 // The user picked this number while looking at the product priced in this currency,
                 // so that is what the target means. Pinning it here is what lets a later re-anchor
                 // be detected as a mismatch instead of silently re-denominating the target.
@@ -152,7 +152,7 @@ public static class CreateAlert
         .WithName("CreateAlert")
         .WithTags("Alerts")
         .WithSummary("Create an alert")
-        .WithDescription("Creates a price alert for a product. Conditions: 'below' (price drops below target), 'above' (price rises above target), or 'percentDrop' (price drops by a percentage). Each user can have at most Alerts:MaxAlertsPerUser active alerts (default 100); over the cap the request fails with 422. Notifications go to the user's enabled channels, with a cooldown to prevent spam.")
+        .WithDescription("Creates a price alert for a product. Conditions: 'below' (price drops below target), 'above' (price rises above target), or 'percentDrop' (price drops by a percentage from its highest since the alert was set, resumed or last fired). Each user can have at most Alerts:MaxAlertsPerUser active alerts (default 100); over the cap the request fails with 422. Notifications go to the user's enabled channels, with a cooldown to prevent spam.")
         .Produces<Response>(201)
         .RequireAuthorization()
         .RequireRateLimiting(Common.RateLimitPolicies.AlertCreation);

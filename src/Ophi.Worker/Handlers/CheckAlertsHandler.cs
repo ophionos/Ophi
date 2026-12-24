@@ -37,14 +37,21 @@ public static class CheckAlertsHandler
         }
 
         var triggeredEvents = new List<AlertTriggeredEvent>();
-        var adoptedCurrency = false;
+        var changed = false;
 
         foreach (var alert in alerts)
         {
-            if (alert.Product.CurrentPrice is not null)
-                adoptedCurrency |= alert.AdoptCurrency(alert.Product.Currency, priced: true);
+            var inCooldown = alert.IsInCooldown(cooldownPeriod, now);
+            if (alert.Product.CurrentPrice is { } seen)
+            {
+                changed |= alert.AdoptCurrency(alert.Product.Currency, priced: true);
+                // Followed during the cooldown too, or a drop in it would be measured from too low a price.
+                // An event still queued from before the firing must not bring the old price back.
+                changed |= alert.TrackReference(
+                    seen, alert.Product.Currency, inCooldown ? null : @event.OldPrice, @event.OldCurrency);
+            }
 
-            if (alert.IsInCooldown(cooldownPeriod, now))
+            if (inCooldown)
                 continue;
 
             // Use product-level CurrentPrice (minimum across all URLs) rather than
@@ -67,8 +74,7 @@ public static class CheckAlertsHandler
                 continue;
             }
 
-            if (!alert.ShouldTrigger(
-                    currentPrice.Value, alert.Product.Currency, @event.OldPrice, @event.OldCurrency))
+            if (!alert.ShouldTrigger(currentPrice.Value, alert.Product.Currency))
                 continue;
 
             logger.LogInformation("Alert {AlertId} triggered for product {ProductId}",
@@ -76,7 +82,7 @@ public static class CheckAlertsHandler
 
             // Stamp LastTriggeredAt here (not TriggerCount — that increments in SendAlertNotificationHandler
             // once the in-app notification commits, so a cooldown race doesn't double-count).
-            alert.ClaimFiring(now);
+            alert.ClaimFiring(now, currentPrice.Value);
 
             triggeredEvents.Add(new AlertTriggeredEvent(
                 alert.Id,
@@ -93,7 +99,7 @@ public static class CheckAlertsHandler
         // and throws. We then emit nothing — the winner loaded the same eligible alert set and will
         // fire all of them, so dropping the whole batch here double-covers nothing and avoids a
         // duplicate notification. (On SQLite there's no xmin; the serial "events" queue is the guard.)
-        if (triggeredEvents.Count > 0 || adoptedCurrency)
+        if (triggeredEvents.Count > 0 || changed)
         {
             try
             {

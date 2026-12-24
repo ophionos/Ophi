@@ -7,6 +7,7 @@ public class Alert : BaseEntity
     // State changes only through the methods below; the init accessors serve construction (and test
     // arrange) only. EF Core maps each property through its _camelCase backing field by convention.
     private decimal _targetPrice;
+    private decimal _referencePrice;
     private string _currency = "USD";
     private bool _currencyIsAssumed;
     private bool _isActive = true;
@@ -18,7 +19,12 @@ public class Alert : BaseEntity
     /// </summary>
     public decimal TargetPrice { get => _targetPrice; init => _targetPrice = value; }
 
-    public decimal ReferencePrice { get; init; }
+    /// <summary>
+    /// What an <see cref="AlertCondition.PercentDrop"/> measures its drop from: the highest price seen, in
+    /// <see cref="Currency"/>, since the alert was set, resumed or last fired. 0 means not known yet.
+    /// Kept by <see cref="TrackReference"/>. The other conditions do not read it.
+    /// </summary>
+    public decimal ReferencePrice { get => _referencePrice; init => _referencePrice = value; }
 
     /// <summary>
     /// Denomination of <see cref="TargetPrice"/>, stamped from the product's currency when the
@@ -26,8 +32,8 @@ public class Alert : BaseEntity
     /// silently starts being compared against EUR prices the moment a product re-anchors to
     /// another currency (see <see cref="Services.ProductPriceAggregator"/>), and fires on a
     /// number that never meant what the user asked for.
-    /// Carries no meaning for <see cref="AlertCondition.PercentDrop"/>, whose target is a percentage.
-    /// Changes only through <see cref="Redenominate"/>, together with <see cref="TargetPrice"/>, or
+    /// For <see cref="AlertCondition.PercentDrop"/>, whose target is a percentage, it is the denomination of
+    /// <see cref="ReferencePrice"/> and follows the product. Otherwise it changes only through <see cref="Redenominate"/>, together with <see cref="TargetPrice"/>, or
     /// through <see cref="AdoptCurrency"/> while <see cref="CurrencyIsAssumed"/>.
     /// </summary>
     public string Currency { get => _currency; init => _currency = value; }
@@ -65,9 +71,55 @@ public class Alert : BaseEntity
     /// The alert checker's claim on a firing: stamps <see cref="LastTriggeredAt"/> only. Saving it is
     /// the xmin race that decides which worker emits the event (see <c>CheckAlertsHandler</c>);
     /// <see cref="TriggerCount"/> moves later, through <see cref="Trigger"/>, once the notification
-    /// commits. Caller persists.
+    /// commits. The next percentage drop is measured from <paramref name="currentPrice"/>, the price it
+    /// fires at. Caller persists.
     /// </summary>
-    public void ClaimFiring(DateTime now) => _lastTriggeredAt = now;
+    public void ClaimFiring(DateTime now, decimal currentPrice)
+    {
+        _lastTriggeredAt = now;
+        if (Condition == AlertCondition.PercentDrop) _referencePrice = currentPrice;
+    }
+
+    /// <summary>
+    /// Raises <see cref="ReferencePrice"/> to <paramref name="currentPrice"/>, or starts it again when the
+    /// product is now priced in another currency. Does nothing unless the alert is a
+    /// <see cref="AlertCondition.PercentDrop"/>. Returns whether anything changed; caller persists.
+    /// </summary>
+    /// <param name="oldPrice">
+    /// The price before the current one, so that a drop on the first check after the alert was set or resumed
+    /// counts. Null when unknown, or when the alert may have fired since that price.
+    /// </param>
+    /// <param name="oldCurrency">
+    /// Denomination of <paramref name="oldPrice"/>. Null means unknown, and is treated as unchanged.
+    /// </param>
+    public bool TrackReference(decimal currentPrice, string currentCurrency, decimal? oldPrice, string? oldCurrency)
+    {
+        if (Condition != AlertCondition.PercentDrop) return false;
+
+        bool IsCurrent(string currency) => string.Equals(currency, currentCurrency, StringComparison.OrdinalIgnoreCase);
+
+        var reference = currentPrice;
+        if (oldPrice is { } old && (oldCurrency is null || IsCurrent(oldCurrency)))
+            reference = Math.Max(reference, old);
+        if (IsCurrent(_currency))
+            reference = Math.Max(reference, _referencePrice);
+        else
+            _currency = currentCurrency;
+
+        if (reference == _referencePrice) return false;
+        _referencePrice = reference;
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="ReferencePrice"/> for display, or null when there is none to show in the product's currency.
+    /// Static for the same reason as <see cref="IsCurrencyMismatch"/>.
+    /// </summary>
+    public static decimal? ShownReference(
+        AlertCondition condition, decimal referencePrice, string alertCurrency, string productCurrency) =>
+        condition == AlertCondition.PercentDrop && referencePrice > 0 &&
+        string.Equals(alertCurrency, productCurrency, StringComparison.OrdinalIgnoreCase)
+            ? referencePrice : null;
 
     /// <summary>
     /// Stops the alert firing without deleting it. Trigger history is kept. Caller persists.
@@ -76,9 +128,14 @@ public class Alert : BaseEntity
 
     /// <summary>
     /// Lets a paused alert fire again. The per-user active-alert cap is the caller's to enforce —
-    /// it needs a count this entity cannot see. Caller persists.
+    /// it needs a count this entity cannot see. A percentage drop is measured anew, because prices were not
+    /// followed while it was paused. Caller persists.
     /// </summary>
-    public void Resume() => _isActive = true;
+    public void Resume()
+    {
+        if (!_isActive && Condition == AlertCondition.PercentDrop) _referencePrice = 0;
+        _isActive = true;
+    }
 
     /// <summary>
     /// Returns true when the alert last fired within the cooldown window and should not re-fire.
@@ -162,55 +219,27 @@ public class Alert : BaseEntity
     /// optional currency would let a call site silently opt out of the check and reintroduce the
     /// bug this guards, so the compiler forces each caller to say what the number is denominated in.
     /// </para>
-    /// Returns false when the alert is inactive, when the currencies are incomparable, or when the
-    /// percent-drop reference price is missing/zero.
+    /// Returns false when the alert is inactive, when the currencies are incomparable, or when a percentage
+    /// drop has no reference price yet. Call <see cref="TrackReference"/> first.
     /// </summary>
     /// <param name="currentPrice">The product's current headline price.</param>
     /// <param name="currentCurrency">Denomination of <paramref name="currentPrice"/>.</param>
-    /// <param name="oldPrice">Prior price, used only for <see cref="AlertCondition.PercentDrop"/>.</param>
-    /// <param name="oldCurrency">
-    /// Denomination of <paramref name="oldPrice"/>. Null means "unknown" — see
-    /// <see cref="EvaluatePercentDrop"/> for why that is treated as unchanged rather than as a mismatch.
-    /// </param>
-    public bool ShouldTrigger(
-        decimal currentPrice,
-        string currentCurrency,
-        decimal? oldPrice = null,
-        string? oldCurrency = null)
+    public bool ShouldTrigger(decimal currentPrice, string currentCurrency)
     {
         if (!IsActive) return false;
 
         // Below/Above compare an amount against an amount, so they need the denominations to agree.
-        // PercentDrop is exempt: its target is a percentage, meaningful in any currency.
+        // PercentDrop is exempt here: its target is a percentage, and its reference is checked below.
         if (HasCurrencyMismatch(currentCurrency)) return false;
 
         return Condition switch
         {
             AlertCondition.Below => currentPrice <= TargetPrice,
             AlertCondition.Above => currentPrice >= TargetPrice,
-            AlertCondition.PercentDrop => EvaluatePercentDrop(oldPrice, oldCurrency, currentPrice, currentCurrency),
+            AlertCondition.PercentDrop =>
+                ShownReference(Condition, ReferencePrice, Currency, currentCurrency) is { } reference &&
+                (reference - currentPrice) / reference * 100 >= TargetPrice,
             _ => false
         };
-    }
-
-    private bool EvaluatePercentDrop(
-        decimal? oldPrice, string? oldCurrency, decimal currentPrice, string currentCurrency)
-    {
-        if (oldPrice is null or 0)
-            return false;
-
-        // (old - new) / old is only a percentage if both sides are the same denomination. A product
-        // that re-anchored mid-scrape (USD 100 -> EUR 75) would otherwise read as a 25% drop that
-        // never happened. A null oldCurrency means the event predates the field — in-flight durable
-        // messages during a deploy only — and the alert-vs-product guard above already blocks the
-        // persistent-flip case, so assume it held rather than suppress a genuine drop.
-        if (oldCurrency is not null &&
-            !string.Equals(oldCurrency, currentCurrency, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var percentChange = (oldPrice.Value - currentPrice) / oldPrice.Value * 100;
-        return percentChange >= TargetPrice;
     }
 }

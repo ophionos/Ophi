@@ -71,7 +71,8 @@ public static class SetAlertActive
                 product.Currency,
                 alert.HasCurrencyMismatch(product.Currency),
                 product.PreviousPrice,
-                product.ImageUrl);
+                product.ImageUrl,
+                Alert.ShownReference(alert.Condition, alert.ReferencePrice, alert.Currency, product.Currency));
         }
 
         /// <summary>

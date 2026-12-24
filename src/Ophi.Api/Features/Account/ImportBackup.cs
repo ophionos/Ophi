@@ -279,7 +279,9 @@ public static class ImportBackup
                         ProductId = product.Id,
                         UserId = userId,
                         TargetPrice = a.TargetPrice,
-                        ReferencePrice = a.ReferencePrice,
+                        // A percentage drop starts again from the next price: the file may be old, and
+                        // one written before the reference was followed holds the price at creation.
+                        ReferencePrice = condition == AlertCondition.PercentDrop ? 0 : a.ReferencePrice,
                         Currency = NormalizeCurrency(a.Currency),
                         Condition = condition,
                         IsActive = active,

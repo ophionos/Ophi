@@ -38,7 +38,7 @@ public class AlertTests
         var alert = new Alert { TargetPrice = 50m, TriggerCount = 2 };
         var now = new DateTime(2026, 5, 17, 10, 0, 0, DateTimeKind.Utc);
 
-        alert.ClaimFiring(now);
+        alert.ClaimFiring(now, 45m);
 
         alert.LastTriggeredAt.Should().Be(now);
         alert.TriggerCount.Should().Be(2);
@@ -102,26 +102,111 @@ public class AlertTests
         alert.ShouldTrigger(currentPrice, "USD").Should().Be(expected);
     }
 
+    private static Alert PercentDrop(decimal target = 20m, decimal reference = 0, bool active = true) => new()
+    {
+        TargetPrice = target, ReferencePrice = reference, Currency = "USD", Condition = AlertCondition.PercentDrop, IsActive = active
+    };
+
+    private static bool Check(Alert alert, decimal price, decimal? old = null, string currency = "USD", string? oldCurrency = "USD")
+    {
+        alert.TrackReference(price, currency, old, oldCurrency);
+        return alert.ShouldTrigger(price, currency);
+    }
+
     [Theory]
     [InlineData(100, 80, true)]    // 20% drop hits the 20% target
     [InlineData(100, 70, true)]    // 30% drop exceeds the 20% target
     [InlineData(100, 90, false)]   // 10% drop doesn't reach the 20% target
-    public void ShouldTrigger_PercentDropCondition(decimal oldPrice, decimal currentPrice, bool expected)
+    public void PercentDrop_OneDrop_FiresAtTheTarget(decimal oldPrice, decimal currentPrice, bool expected)
     {
-        var alert = new Alert { TargetPrice = 20m, Currency = "USD", Condition = AlertCondition.PercentDrop };
-
-        alert.ShouldTrigger(currentPrice, "USD", oldPrice, "USD").Should().Be(expected);
+        Check(PercentDrop(), currentPrice, oldPrice).Should().Be(expected);
+        Check(PercentDrop(reference: oldPrice), currentPrice).Should().Be(expected);
     }
 
     [Fact]
-    public void ShouldTrigger_PercentDropWithoutOldPrice_DoesNotFire()
+    public void PercentDrop_ManySmallDrops_FireOnceTheyAddUp()
     {
-        // Percent-drop needs a reference price; missing or zero refs return false (avoid divide-by-zero
-        // and avoid firing on the very first scrape when no history exists yet).
-        var alert = new Alert { TargetPrice = 20m, Currency = "USD", Condition = AlertCondition.PercentDrop };
+        var alert = PercentDrop(reference: 100m);
 
-        alert.ShouldTrigger(80m, "USD", oldPrice: null).Should().BeFalse();
-        alert.ShouldTrigger(80m, "USD", oldPrice: 0m).Should().BeFalse();
+        Check(alert, 92m, 100m).Should().BeFalse();
+        Check(alert, 85m, 92m).Should().BeFalse();
+        Check(alert, 80m, 85m).Should().BeTrue();
+    }
+
+    [Fact]
+    public void PercentDrop_AfterARise_IsMeasuredFromTheHighestPrice()
+    {
+        var alert = PercentDrop(reference: 100m);
+
+        Check(alert, 200m, 100m).Should().BeFalse();
+        Check(alert, 170m, 200m).Should().BeFalse();
+        Check(alert, 160m, 170m).Should().BeTrue();
+    }
+
+    [Fact]
+    public void PercentDrop_AfterFiring_NeedsAnotherFullDrop()
+    {
+        var alert = PercentDrop(reference: 100m);
+        Check(alert, 80m, 100m).Should().BeTrue();
+        alert.ClaimFiring(DateTime.UtcNow, 80m);
+
+        Check(alert, 80m, 80m).Should().BeFalse();
+        Check(alert, 70m, 80m).Should().BeFalse();
+        Check(alert, 64m, 70m).Should().BeTrue();
+    }
+
+    [Fact]
+    public void PercentDrop_WithNoEarlierPrice_StartsFromTheFirstOne()
+    {
+        var alert = PercentDrop();
+
+        alert.ShouldTrigger(80m, "USD").Should().BeFalse("nothing to compare with, and no division by zero");
+        Check(alert, 80m).Should().BeFalse();
+        alert.ReferencePrice.Should().Be(80m);
+    }
+
+    [Fact]
+    public void PercentDrop_WhenTheProductChangesCurrency_StartsAgain()
+    {
+        var alert = PercentDrop(reference: 100m);
+
+        // USD 100 to EUR 75 is arithmetic on two denominations, not a 25% drop.
+        Check(alert, 75m, 100m, "EUR", "USD").Should().BeFalse();
+        alert.ReferencePrice.Should().Be(75m);
+        alert.Currency.Should().Be("EUR");
+        Check(alert, 60m, 75m, "EUR", "EUR").Should().BeTrue();
+    }
+
+    [Fact]
+    public void PercentDrop_WithUnknownOldCurrency_AssumesUnchanged() =>
+        // Only messages queued before the field existed.
+        Check(PercentDrop(), 80m, 100m, oldCurrency: null).Should().BeTrue();
+
+    [Fact]
+    public void PercentDrop_Resumed_IsMeasuredAnew()
+    {
+        var alert = PercentDrop(reference: 100m);
+        alert.Resume();
+        alert.ReferencePrice.Should().Be(100m, "it was not paused");
+
+        alert.Pause();
+        alert.Resume();
+
+        Check(alert, 70m, 70m).Should().BeFalse("the price fell while the alert was paused");
+        Check(alert, 56m, 70m).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TrackReference_OnAPriceTarget_ChangesNothing()
+    {
+        var alert = new Alert { TargetPrice = 50m, ReferencePrice = 60m, Currency = "USD", Condition = AlertCondition.Below };
+
+        alert.TrackReference(90m, "EUR", 100m, "EUR").Should().BeFalse();
+        alert.Resume();
+        alert.ClaimFiring(DateTime.UtcNow, 90m);
+
+        alert.ReferencePrice.Should().Be(60m);
+        alert.Currency.Should().Be("USD");
     }
 
     [Fact]
@@ -159,28 +244,6 @@ public class AlertTests
         var alert = new Alert { TargetPrice = 80m, Currency = "USD", Condition = AlertCondition.Below };
 
         alert.ShouldTrigger(75m, "usd").Should().BeTrue();
-    }
-
-    [Fact]
-    public void ShouldTrigger_PercentDropAcrossCurrencyChange_DoesNotFire()
-    {
-        // Distinct from the guard above: here the alert and the product agree on EUR, so the
-        // headline check passes — but the *drop* is computed from a USD 100 old price against a
-        // EUR 75 new one. (100-75)/100 is arithmetic on two denominations and means nothing.
-        var alert = new Alert { TargetPrice = 20m, Currency = "EUR", Condition = AlertCondition.PercentDrop };
-
-        alert.ShouldTrigger(75m, "EUR", oldPrice: 100m, oldCurrency: "USD").Should().BeFalse();
-    }
-
-    [Fact]
-    public void ShouldTrigger_PercentDropWithUnknownOldCurrency_AssumesUnchanged()
-    {
-        // A null oldCurrency means the event predates the field — only in-flight durable messages
-        // during a deploy. The headline alert-vs-product guard already blocks the persistent-flip
-        // case, so assume the denomination held rather than silently suppressing a real drop.
-        var alert = new Alert { TargetPrice = 20m, Currency = "USD", Condition = AlertCondition.PercentDrop };
-
-        alert.ShouldTrigger(80m, "USD", oldPrice: 100m, oldCurrency: null).Should().BeTrue();
     }
 
     [Fact]

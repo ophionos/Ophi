@@ -84,6 +84,7 @@ public static class GetProduct
     /// True when the target can no longer be compared against the product's price because the two are
     /// in different currencies. Such an alert is dormant and will not fire until they agree again.
     /// </param>
+    /// <param name="ReferencePrice">See <see cref="Alerts.GetAlerts.Dto"/>.</param>
     public record AlertDto(
         Guid Id,
         decimal TargetPrice,
@@ -91,7 +92,8 @@ public static class GetProduct
         bool Active,
         DateTime? LastTriggered,
         string Currency,
-        bool HasCurrencyMismatch);
+        bool HasCurrencyMismatch,
+        decimal? ReferencePrice);
 
     public record TagDto( Guid Id, string Name, string Color);
 
@@ -125,7 +127,8 @@ public static class GetProduct
                     a.IsActive,
                     a.LastTriggeredAt,
                     a.Currency,
-                    a.HasCurrencyMismatch(product.Currency)
+                    a.HasCurrencyMismatch(product.Currency),
+                    Alert.ShownReference(a.Condition, a.ReferencePrice, a.Currency, product.Currency)
                 ))
                 .ToList();
 

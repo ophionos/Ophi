@@ -318,8 +318,6 @@ public class GetAlertsHandlerTests : IDisposable
     [Fact]
     public async Task Handle_ReturnsThePreviousPriceAndTheProductImage()
     {
-        // The alerts page shows a thumbnail and, for a percent-drop alert, the last price change.
-        // PreviousPrice is that change's baseline, in ProductCurrency like CurrentPrice.
         var product = TestEntityFactory.Product(_testUserId).Named("Widget")
             .Priced(90m, previous: 100m).WithImage("https://img.example/widget.png").Build();
         _dbContext.Products.Add(product);
@@ -331,6 +329,25 @@ public class GetAlertsHandlerTests : IDisposable
         var dto = result.Items.Should().ContainSingle().Subject;
         dto.PreviousPrice.Should().Be(100m);
         dto.ProductImageUrl.Should().Be("https://img.example/widget.png");
+    }
+
+    [Theory]
+    [InlineData(AlertCondition.PercentDrop, 120, "USD", 120)]
+    [InlineData(AlertCondition.PercentDrop, 0, "USD", null)]   // resumed, not checked since
+    [InlineData(AlertCondition.PercentDrop, 120, "EUR", null)] // not comparable with the USD price
+    [InlineData(AlertCondition.Below, 120, "USD", null)]
+    public async Task Handle_ReturnsTheReferencePrice_OnlyWhenADropIsMeasuredFromIt(
+        AlertCondition condition, int reference, string currency, int? expected)
+    {
+        var product = TestEntityFactory.Product(_testUserId).Priced(90m).Build();
+        _dbContext.Products.Add(product);
+        _dbContext.Alerts.Add(TestEntityFactory.Alert(product.Id, _testUserId).WithTarget(15m)
+            .WithCondition(condition).WithReference(reference).WithCurrency(currency).Build());
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetAlerts.Query(_testUserId), TestContext.Current.CancellationToken);
+
+        result.Items.Should().ContainSingle().Which.ReferencePrice.Should().Be(expected);
     }
 
     private Product CreateProduct(string name) =>

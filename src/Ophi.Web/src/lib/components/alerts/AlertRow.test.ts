@@ -114,17 +114,19 @@ describe('AlertRow', () => {
 			expect(screen.getByTestId('alert-distance')).toHaveTextContent('$120.00 now · $30.00 below target');
 		});
 
-		it('should show the last price change for a percentDrop alert', () => {
+		it('should show how far a percentDrop alert is below its reference price', () => {
 			renderRow({
-				alert: { ...baseAlert, condition: 'percentDrop', targetPrice: 15 },
-				productCurrentPrice: 90,
-				productPreviousPrice: 100
+				alert: { ...baseAlert, condition: 'percentDrop', targetPrice: 15, referencePrice: 100 },
+				productCurrentPrice: 90
 			});
-			expect(screen.getByTestId('alert-distance')).toHaveTextContent('$90.00 now · last change −10% from $100.00');
+			expect(screen.getByTestId('alert-distance')).toHaveTextContent('$90.00 now · 10% below $100.00');
 		});
 
-		it('should show only the current price for a percentDrop alert with no previous price', () => {
-			renderRow({ alert: { ...baseAlert, condition: 'percentDrop', targetPrice: 15 }, productCurrentPrice: 90 });
+		it.each([null, 90])('should show only the current price when a percentDrop alert has reference %s', (referencePrice) => {
+			renderRow({
+				alert: { ...baseAlert, condition: 'percentDrop', targetPrice: 15, referencePrice },
+				productCurrentPrice: 90
+			});
 			expect(screen.getByTestId('alert-distance')).toHaveTextContent(/^\$90\.00 now$/);
 		});
 

@@ -117,6 +117,39 @@ public class CheckAlertsHandlerTests : HandlerTestBase
     }
 
     [Fact]
+    public async Task HandleAsync_PercentDropInSmallSteps_FiresWhenTheyAddUp_AndCountsADropDuringTheCooldown()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var product = CreateProduct("Slowly cheaper", 100m, null);
+        DbContext.Products.Add(product);
+        DbContext.Alerts.Add(CreateAlert(product, 20m, AlertCondition.PercentDrop));
+        await DbContext.SaveChangesAsync(ct);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+
+        async Task<bool> PriceBecomes(decimal price, int minutesLater)
+        {
+            clock.Advance(TimeSpan.FromMinutes(minutesLater));
+            // A context per check, as in the worker: the reference must come back from the database.
+            DbContext.ChangeTracker.Clear();
+            var row = await DbContext.Products.SingleAsync(p => p.Id == product.Id, ct);
+            var old = row.CurrentPrice;
+            row.CurrentPrice = price;
+            await DbContext.SaveChangesAsync(ct);
+            var fired = await CheckAlertsHandler.HandleAsync(
+                new CheckAlertsRequested(new PriceUpdatedEvent(product.Id, old, price, "USD", OldCurrency: "USD")),
+                DbContext, _alertSettings, clock, LoggerMock.Object, ct);
+            return fired.Any();
+        }
+
+        (await PriceBecomes(100m, 0)).Should().BeFalse();
+        (await PriceBecomes(90m, 120)).Should().BeFalse();
+        (await PriceBecomes(80m, 120)).Should().BeTrue("100 to 80 is 20%");
+        (await PriceBecomes(60m, 30)).Should().BeFalse("the alert is in its cooldown");
+        (await PriceBecomes(60m, 60)).Should().BeTrue("80 to 60 is 25%, and the cooldown is over");
+        (await PriceBecomes(60m, 120)).Should().BeFalse("nothing changed since it fired");
+    }
+
+    [Fact]
     public async Task HandleAsync_WithPercentDropWhenPriceIncreased_ReturnsEmpty()
     {
         // Arrange — price went UP, so percentChange is negative; alert should not fire
