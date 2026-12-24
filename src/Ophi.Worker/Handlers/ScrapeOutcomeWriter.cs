@@ -28,14 +28,15 @@ internal static class ScrapeOutcomeWriter
     /// <summary>
     /// When the scraped currency shows that this URL's USD label was wrong all along
     /// (<see cref="MislabelledCurrency"/>), corrects the label on its price, its history and the product's
-    /// alerts: their targets were set against that same number. Call it before the price is recorded.
+    /// alerts: their targets were set against that same number. Call it before the price is recorded, and when it
+    /// returns true (the label was corrected) call <see cref="CorrectBasketAlertsAsync"/> after the save.
     /// </summary>
-    public static async Task CorrectCurrencyLabelAsync(
+    public static async Task<bool> CorrectCurrencyLabelAsync(
         OphiDbContext dbContext, ProductUrl productUrl, Product product, decimal price, string? currency,
         CancellationToken cancellationToken)
     {
         if (!MislabelledCurrency.IsCorrection(productUrl.Currency, productUrl.CurrentPrice, currency, price))
-            return;
+            return false;
 
         productUrl.Currency = currency!;
         await dbContext.PricePoints
@@ -46,13 +47,60 @@ internal static class ScrapeOutcomeWriter
         if (await dbContext.ProductUrls.AnyAsync(
                 u => u.ProductId == product.Id && u.Id != productUrl.Id && u.CurrentPrice != null && u.Currency == "USD",
                 cancellationToken))
-            return;
+            return true;
 
         if (product.Currency == "USD")
             product.Currency = currency!;
         await dbContext.Alerts
             .Where(a => a.ProductId == product.Id && a.Currency == "USD")
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.Currency, currency!), cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the USD basket alerts that watch a corrected URL (see <see cref="CorrectCurrencyLabelAsync"/>)
+    /// to its currency, once every priced URL they cover has it: the store's, or all of them for the best
+    /// store. Until then the target may mean dollars.
+    /// Call it after the corrected URL is saved: when two products of a basket are corrected at the same
+    /// time, the later one must see both.
+    /// </summary>
+    public static async Task CorrectBasketAlertsAsync(
+        OphiDbContext dbContext, ProductUrl productUrl, CancellationToken cancellationToken)
+    {
+        var currency = productUrl.Currency;
+        var correctedHost = SiteHost.Of(productUrl.Url);
+        var alerts = await dbContext.BasketAlerts
+            .Where(a => a.Currency == "USD" &&
+                        dbContext.BasketItems.Any(i => i.BasketId == a.BasketId && i.ProductId == productUrl.ProductId))
+            .Select(a => new { a.Id, a.BasketId, a.Host })
+            .ToListAsync(cancellationToken);
+
+        var corrected = new List<Guid>();
+        foreach (var basket in alerts.GroupBy(a => a.BasketId))
+        {
+            var urls = (await dbContext.ProductUrls
+                    .Where(u => u.CurrentPrice != null &&
+                                dbContext.BasketItems.Any(i => i.BasketId == basket.Key && i.ProductId == u.ProductId))
+                    .Select(u => new { u.Url, u.Currency })
+                    .ToListAsync(cancellationToken))
+                .Select(u => (Host: SiteHost.Of(u.Url), u.Currency))
+                .ToList();
+
+            corrected.AddRange(basket
+                .Where(a =>
+                {
+                    var host = a.Host is null ? null : SiteHost.Normalize(a.Host);
+                    return (host is null || host == correctedHost)
+                        && urls.Where(u => host is null || u.Host == host)
+                            .All(u => string.Equals(u.Currency, currency, StringComparison.OrdinalIgnoreCase));
+                })
+                .Select(a => a.Id));
+        }
+        if (corrected.Count == 0) return;
+
+        await dbContext.BasketAlerts
+            .Where(a => corrected.Contains(a.Id) && a.Currency == "USD")
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Currency, currency), cancellationToken);
     }
 
     public static ScrapeLog BuildSuccessLog(

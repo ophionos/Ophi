@@ -162,6 +162,9 @@ other kind of fact. Link to owners; don't restate them here.
   currency was known are stored as USD. `ScrapeOutcomeWriter.CorrectCurrencyLabelAsync` relabels the URL, its
   history and the alerts, but only when `MislabelledCurrency` proves the label wrong (same number, currency far
   from the dollar). EUR, GBP, CHF, CAD and AUD cannot be proven, so those alerts go dormant as usual.
+  Basket alerts follow in `CorrectBasketAlertsAsync`, only when every priced URL they cover (the store's,
+  or all for the best store) has the new currency. It runs after the save, so that of two products corrected
+  at the same time the later one sees both.
 - **JSON-LD stock is judged per product: out of stock only when every offer is** (`JsonPathExtractor.IsOutOfStock`).
   One sold-out size used to block the price. Do not scan every `availability` on the page for "any in stock":
   a related product would then hide that this one is sold out.

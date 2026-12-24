@@ -1657,4 +1657,92 @@ public class CheckProductPriceHandlerTests : IDisposable
         _dbContext.ChangeTracker.Clear();
         (await _dbContext.Alerts.SingleAsync(ct)).Currency.Should().Be("USD");
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("shop.example.in")]
+    public async Task HandleAsync_CorrectedLabels_MoveTheBasketAlertOnceItsWholeTotalIsCorrected(string? host)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tent = AddUsdUrl("Tent", "https://www.shop.example.in/tent", 4999m);
+        var lamp = AddUsdUrl("Lamp", "https://shop.example.in/lamp", 999m);
+        var alert = AddUsdBasketAlert(5500m, host, tent, lamp);
+        await _dbContext.SaveChangesAsync(ct);
+
+        await ScrapeAsRupeesAsync(tent, 4999m);
+        (await BasketAlertAsync(alert)).Currency.Should().Be("USD", "the lamp's price still says USD");
+
+        await ScrapeAsRupeesAsync(lamp, 999m);
+        var corrected = await BasketAlertAsync(alert);
+        corrected.Currency.Should().Be("INR");
+        corrected.TargetTotal.Should().Be(5500m);
+    }
+
+    [Theory]
+    // The best store may be the one that really sells in dollars, so the target may mean it.
+    [InlineData(null, "USD")]
+    // Another store's target says nothing about this one.
+    [InlineData("us.example", "USD")]
+    [InlineData("shop.example.in", "INR")]
+    public async Task HandleAsync_CorrectedLabelBesideAUsdStore_MovesOnlyTheBasketAlertOnThatStore(string? host, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tent = AddUsdUrl("Tent", "https://shop.example.in/tent", 4999m);
+        _dbContext.ProductUrls.Add(new ProductUrl
+        {
+            Id = Guid.NewGuid(), ProductId = tent.ProductId, Url = "https://us.example/tent", Currency = "USD", CurrentPrice = 60m
+        });
+        var alert = AddUsdBasketAlert(50m, host, tent);
+        await _dbContext.SaveChangesAsync(ct);
+
+        await ScrapeAsRupeesAsync(tent, 4999m);
+
+        (await BasketAlertAsync(alert)).Currency.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RealChangeOfCurrency_LeavesTheBasketAlertInUsd()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tent = AddUsdUrl("Tent", "https://shop.example.in/tent", 60m);
+        var alert = AddUsdBasketAlert(50m, null, tent);
+        await _dbContext.SaveChangesAsync(ct);
+
+        await ScrapeAsRupeesAsync(tent, 4999m);
+
+        (await BasketAlertAsync(alert)).Currency.Should().Be("USD");
+    }
+
+    private ProductUrl AddUsdUrl(string name, string address, decimal price)
+    {
+        var (product, url) = CreateProduct(name, address);
+        product.CurrentPrice = url.CurrentPrice = price;
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        return url;
+    }
+
+    private Guid AddUsdBasketAlert(decimal target, string? host, params ProductUrl[] urls)
+    {
+        var basket = new Basket { Id = Guid.NewGuid(), UserId = _testUserId, Name = "Camping" };
+        foreach (var url in urls) basket.AddItem(url.ProductId);
+        _dbContext.Baskets.Add(basket);
+        var alert = new BasketAlert { Id = Guid.NewGuid(), BasketId = basket.Id, UserId = _testUserId, TargetTotal = target, Host = host };
+        _dbContext.BasketAlerts.Add(alert);
+        return alert.Id;
+    }
+
+    private async Task ScrapeAsRupeesAsync(ProductUrl url, decimal price)
+    {
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Price = price, Currency = "INR" });
+        await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object,
+            _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+    }
+
+    private Task<BasketAlert> BasketAlertAsync(Guid id) =>
+        _dbContext.BasketAlerts.AsNoTracking().SingleAsync(a => a.Id == id, TestContext.Current.CancellationToken);
 }

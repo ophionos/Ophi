@@ -21,6 +21,10 @@ public class BasketAlert : BaseEntity
     private int _triggerCount;
 
     public decimal TargetTotal { get; init; }
+    /// <summary>
+    /// Taken from the watched total at create. Only the scraper's correction of a wrong USD label
+    /// changes it, directly in the database (<c>ScrapeOutcomeWriter.CorrectBasketAlertsAsync</c>).
+    /// </summary>
     public string Currency { get; init; } = "USD";
 
     /// <summary>The watched site, normalized (<see cref="SiteHost"/>); null for the best store.</summary>
