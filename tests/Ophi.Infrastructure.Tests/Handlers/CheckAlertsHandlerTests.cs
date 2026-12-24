@@ -733,4 +733,33 @@ public class CheckAlertsHandlerTests : HandlerTestBase
     }
 
     #endregion
+
+    [Theory]
+    [InlineData(true, 45, true)]
+    [InlineData(true, 80, false)]
+    [InlineData(false, 45, false)]
+    public async Task HandleAsync_FirstPriceInAnotherCurrency_IsAdoptedOnlyByAnAlertWhoseCurrencyNobodyChose(
+        bool assumed, int price, bool fires)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var product = CreateProduct("Euro store", price, null);
+        product.Currency = "EUR";
+        DbContext.Products.Add(product);
+        DbContext.Alerts.Add(new Alert
+        {
+            Id = Guid.NewGuid(), ProductId = product.Id, UserId = product.UserId,
+            TargetPrice = 50m, Condition = AlertCondition.Below, CurrencyIsAssumed = assumed
+        });
+        await DbContext.SaveChangesAsync(ct);
+
+        var triggered = await CheckAlertsHandler.HandleAsync(
+            new CheckAlertsRequested(new PriceUpdatedEvent(product.Id, null, price, "EUR")),
+            DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, ct);
+
+        triggered.Any().Should().Be(fires);
+        DbContext.ChangeTracker.Clear();
+        var alert = await DbContext.Alerts.SingleAsync(a => a.ProductId == product.Id, ct);
+        alert.Currency.Should().Be(assumed ? "EUR" : "USD");
+        alert.CurrencyIsAssumed.Should().BeFalse();
+    }
 }

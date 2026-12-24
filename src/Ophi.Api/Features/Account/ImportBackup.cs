@@ -283,7 +283,8 @@ public static class ImportBackup
                         Condition = condition,
                         IsActive = active,
                         LastTriggeredAt = AsUtc(a.LastTriggeredAt),
-                        TriggerCount = a.TriggerCount
+                        TriggerCount = a.TriggerCount,
+                        CurrencyIsAssumed = a.CurrencyIsAssumed
                     });
                     alertsAdded++;
                 }

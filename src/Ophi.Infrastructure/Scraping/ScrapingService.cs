@@ -54,7 +54,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             var priceLocale = storeConfig?.PriceLocale ?? "en-US";
             var currencyOverride = storeConfig?.CurrencyOverride;
             var jsonLdContents = JsonPathExtractor.GetJsonLdContents(document);
-            var price = ExtractPrice(document, selector, config, priceLocale, currencyOverride, jsonLdContents);
+            var price = ExtractPrice(document, selector, config, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
             var name = ExtractName(document, config, jsonLdContents);
             var imageUrl = ExtractImageUrl(document, url, config, jsonLdContents);
             var pageTitle = document.Title;
@@ -65,7 +65,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             {
                 logger.LogDebug("Store-specific extraction failed for {Url}, trying generic fallback", url);
                 var genericConfig = configProvider.GetGenericConfig().Selectors;
-                price = ExtractPrice(document, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents);
+                price = ExtractPrice(document, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
                 name ??= ExtractName(document, genericConfig, jsonLdContents);
                 imageUrl ??= ExtractImageUrl(document, url, genericConfig, jsonLdContents);
             }
@@ -219,7 +219,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         }
 
         var jsonLdContents = JsonPathExtractor.GetJsonLdContents(document);
-        var price = ExtractPrice(document, null, selectorConfig, priceLocale, currencyOverride, jsonLdContents);
+        var price = ExtractPrice(document, null, selectorConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
         var name = ExtractName(document, selectorConfig, jsonLdContents);
         var imageUrl = ExtractImageUrl(document, url, selectorConfig, jsonLdContents);
         var pageTitle = document.Title;
@@ -383,9 +383,10 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         StoreSelectorConfig config,
         string priceLocale = "en-US",
         string? currencyOverride = null,
-        string[]? jsonLdContents = null)
+        string[]? jsonLdContents = null,
+        string? siteCurrency = null)
     {
-        // Currency priority: store config override > metadata > symbol detection
+        // Currency priority: store config override > metadata > symbol and country domain
         var metadataCurrency = currencyOverride ?? ExtractCurrency(document);
         var selectors = ScrapeHelpers.PriceSelectorsWith(customSelector, config);
 
@@ -406,7 +407,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                 {
                     if (string.IsNullOrWhiteSpace(priceText)) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                     if (parsed != null)
                     {
                         // Use metadata currency if available, otherwise use detected currency
@@ -432,7 +433,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                     var priceText = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
                     if (priceText == null) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                     if (parsed != null)
                     {
                         var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -455,7 +456,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                     if (match is { Success: true, Groups.Count: > 1 })
                     {
                         var priceText = match.Groups[1].Value;
-                        var parsed = PriceParser.Parse(priceText, priceLocale);
+                        var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                         if (parsed != null)
                         {
                             // Use metadata currency if available, otherwise use detected currency
@@ -503,14 +504,9 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
     internal static bool DetectOutOfStock(IDocument document, StoreSelectorConfig? config, string[]? jsonLdContents = null)
     {
         // 1. Check JSON-LD Schema.org availability (highest confidence, machine-readable).
-        // Scan ALL availability matches so an OOS value anywhere in any block trips the flag.
         jsonLdContents ??= JsonPathExtractor.GetJsonLdContents(document);
-        foreach (var availability in JsonPathExtractor.ExtractAvailability(jsonLdContents))
-        {
-            if (CommonSelectors.OutOfStockSchemaValues.Any(v =>
-                    availability.Contains(v, StringComparison.OrdinalIgnoreCase)))
-                return true;
-        }
+        if (JsonPathExtractor.IsOutOfStock(jsonLdContents))
+            return true;
 
         // 2. Check CSS selectors with text pattern matching
         var selectors = config?.OutOfStockSelectors ?? CommonSelectors.OutOfStockSelectors;

@@ -219,6 +219,8 @@ public static class CheckProductPriceHandler
 
         // Back-in-stock transition: was OOS, now has price
         var wasOutOfStock = productUrl.IsOutOfStock;
+        await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
+            dbContext, productUrl, product, result.Price.Value, result.Currency, cancellationToken);
         var oldProductPrice = product.CurrentPrice;
         // Captured with the old price, before ApplyAggregate can re-anchor the product onto a
         // different currency. Without it the two halves of a percent-drop can silently be in

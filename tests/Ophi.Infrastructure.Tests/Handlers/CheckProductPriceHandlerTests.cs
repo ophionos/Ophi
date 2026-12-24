@@ -1602,4 +1602,59 @@ public class CheckProductPriceHandlerTests : IDisposable
 
         product.ImageUrl.Should().Be("https://a.example/i.jpg");
     }
+
+    [Theory]
+    // Rupees that were stored as dollars: the number stayed, so the label was wrong.
+    [InlineData("INR", 4899, true)]
+    // A real change of currency has another number.
+    [InlineData("INR", 415000, false)]
+    // Euros and dollars are too close to tell the two cases apart.
+    [InlineData("EUR", 4899, false)]
+    public async Task HandleAsync_UsdPriceTurnsOutToBeAnotherCurrency_CorrectsHistoryAndAlertsOnlyWhenTheLabelWasWrong(
+        string scraped, int price, bool corrected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (product, url) = CreateProduct("Rupees", "https://shop.example.in/p");
+        product.CurrentPrice = url.CurrentPrice = 4999m;
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        _dbContext.PricePoints.Add(new PricePoint { ProductId = product.Id, ProductUrlId = url.Id, Price = 4999m, RecordedAt = DateTime.UtcNow.AddDays(-3) });
+        _dbContext.Alerts.Add(new Alert { ProductId = product.Id, UserId = _testUserId, TargetPrice = 4900m, Condition = AlertCondition.Below });
+        await _dbContext.SaveChangesAsync(ct);
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Price = price, Currency = scraped });
+
+        await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object, _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, ct);
+
+        _dbContext.ChangeTracker.Clear();
+        var expected = corrected ? scraped : "USD";
+        (await _dbContext.PricePoints.SingleAsync(ct)).Currency.Should().Be(expected);
+        (await _dbContext.Alerts.SingleAsync(ct)).Currency.Should().Be(expected);
+        (await _dbContext.Products.SingleAsync(p => p.Id == product.Id, ct)).Currency.Should().Be(scraped);
+    }
+
+    [Fact]
+    public async Task HandleAsync_CorrectedLabelBesideAnotherUsdStore_LeavesTheAlertInUsd()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (product, url) = CreateProduct("Two stores", "https://shop.example.in/p");
+        product.CurrentPrice = 60m;
+        url.CurrentPrice = 4999m;
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.AddRange(url,
+            new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://us.example/p", Currency = "USD", CurrentPrice = 60m });
+        _dbContext.Alerts.Add(new Alert { ProductId = product.Id, UserId = _testUserId, TargetPrice = 50m, Condition = AlertCondition.Below });
+        await _dbContext.SaveChangesAsync(ct);
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Price = 4999m, Currency = "INR" });
+
+        await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object, _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, ct);
+
+        _dbContext.ChangeTracker.Clear();
+        (await _dbContext.Alerts.SingleAsync(ct)).Currency.Should().Be("USD");
+    }
 }

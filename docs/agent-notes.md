@@ -46,6 +46,9 @@ other kind of fact. Link to owners; don't restate them here.
     rate and overrides a user decision. It refuses non-dormant alerts (422 `AlertNotDormant`) so it is
     not a back-door `UpdateAlert`, and it rejects a request whose shown currency is stale (422
     `CurrencyChanged`). Go through `Alert.Redenominate`.
+  - **An alert set before the product has a price adopts the first price's currency**
+    (`Alert.CurrencyIsAssumed`, cleared in `CheckAlertsHandler`): nobody chose that "USD". A CSV row with
+    a `currency` did choose, so it does not adopt.
   - The only other alert writer is `SetAlertActive` (the `active` flag). Resume re-checks
     `MaxAlertsPerUser` (the cap counts active alerts, so pause → create → resume would bypass it), and
     on a concurrency conflict with the checker's xmin claim it reloads and reapplies once, then 409s
@@ -154,6 +157,14 @@ other kind of fact. Link to owners; don't restate them here.
   detector is no backstop: at `SuspiciousCount == 1` it warns but persists. The imports bypass the
   parser, so they check it themselves: a CSV `target_price` ≤ 0 is a line error, and a backup price
   ≤ 0 is restored as null.
+- **`CurrencyDetector`: "$", "kr", "¥", "Rs" and a bare number take the currency of the site's country domain**;
+  an unambiguous symbol or ISO code, page metadata and `CurrencyOverride` win over it. Prices from before a
+  currency was known are stored as USD. `ScrapeOutcomeWriter.CorrectCurrencyLabelAsync` relabels the URL, its
+  history and the alerts, but only when `MislabelledCurrency` proves the label wrong (same number, currency far
+  from the dollar). EUR, GBP, CHF, CAD and AUD cannot be proven, so those alerts go dormant as usual.
+- **JSON-LD stock is judged per product: out of stock only when every offer is** (`JsonPathExtractor.IsOutOfStock`).
+  One sold-out size used to block the price. Do not scan every `availability` on the page for "any in stock":
+  a related product would then hide that this one is sold out.
 - **An element with several different amounts has no price.** `PriceParser` reads each amount as a token and
   returns null when they differ ("$35 $25"), so the next selector is tried. Stripping everything but digits
   and separators joined them into 3525, and read "Rs. 499" as 0.499.

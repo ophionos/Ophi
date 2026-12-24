@@ -37,9 +37,13 @@ public static class CheckAlertsHandler
         }
 
         var triggeredEvents = new List<AlertTriggeredEvent>();
+        var adoptedCurrency = false;
 
         foreach (var alert in alerts)
         {
+            if (alert.Product.CurrentPrice is not null)
+                adoptedCurrency |= alert.AdoptCurrency(alert.Product.Currency, priced: true);
+
             if (alert.IsInCooldown(cooldownPeriod, now))
                 continue;
 
@@ -89,7 +93,7 @@ public static class CheckAlertsHandler
         // and throws. We then emit nothing — the winner loaded the same eligible alert set and will
         // fire all of them, so dropping the whole batch here double-covers nothing and avoids a
         // duplicate notification. (On SQLite there's no xmin; the serial "events" queue is the guard.)
-        if (triggeredEvents.Count > 0)
+        if (triggeredEvents.Count > 0 || adoptedCurrency)
         {
             try
             {

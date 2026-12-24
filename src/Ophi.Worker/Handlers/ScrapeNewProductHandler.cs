@@ -122,6 +122,8 @@ public static class ScrapeNewProductHandler
                 ApplyDetails(product, result);
                 product.MarkActive();
 
+                await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
+                    dbContext, productUrl, product, result.Price.Value, result.Currency, cancellationToken);
                 productUrl.RecordSuccessfulScrape(result.Price.Value, result.Currency, now);
                 productUrl.Selector = result.DetectedSelector ?? productUrl.Selector;
 
@@ -186,6 +188,12 @@ public static class ScrapeNewProductHandler
                 ApplyDetails(product, result);
                 // The forced retry reaches already-priced products; a kept price keeps its currency.
                 product.AdoptCurrencyWhileUnpriced(result.Currency);
+                if (product.CurrentPrice is null)
+                {
+                    foreach (var alert in await dbContext.Alerts
+                                 .Where(a => a.ProductId == product.Id && a.CurrencyIsAssumed).ToListAsync(cancellationToken))
+                        alert.AdoptCurrency(product.Currency, priced: false);
+                }
                 product.MarkActive(); // Product exists, just OOS
 
                 productUrl.MarkOutOfStock(now, result.Currency);

@@ -8,6 +8,7 @@ public class Alert : BaseEntity
     // arrange) only. EF Core maps each property through its _camelCase backing field by convention.
     private decimal _targetPrice;
     private string _currency = "USD";
+    private bool _currencyIsAssumed;
     private bool _isActive = true;
     private DateTime? _lastTriggeredAt;
     private int _triggerCount;
@@ -26,9 +27,16 @@ public class Alert : BaseEntity
     /// another currency (see <see cref="Services.ProductPriceAggregator"/>), and fires on a
     /// number that never meant what the user asked for.
     /// Carries no meaning for <see cref="AlertCondition.PercentDrop"/>, whose target is a percentage.
-    /// Changes only through <see cref="Redenominate"/>, together with <see cref="TargetPrice"/>.
+    /// Changes only through <see cref="Redenominate"/>, together with <see cref="TargetPrice"/>, or
+    /// through <see cref="AdoptCurrency"/> while <see cref="CurrencyIsAssumed"/>.
     /// </summary>
     public string Currency { get => _currency; init => _currency = value; }
+
+    /// <summary>
+    /// The product had no price when the target was set, so nobody chose <see cref="Currency"/>; it is
+    /// only the product's default until the first price arrives.
+    /// </summary>
+    public bool CurrencyIsAssumed { get => _currencyIsAssumed; init => _currencyIsAssumed = value; }
 
     public AlertCondition Condition { get; init; }
     public bool IsActive { get => _isActive; init => _isActive = value; }
@@ -91,7 +99,7 @@ public class Alert : BaseEntity
 
     /// <summary>
     /// Moves a dormant alert onto <paramref name="productCurrency"/> with a new target, ending its
-    /// dormancy. This is the only way an alert's denomination changes after creation.
+    /// dormancy. This is the only way a chosen denomination changes.
     /// <para>
     /// <paramref name="newTargetPrice"/> is required rather than optional because the existing
     /// target cannot be carried over: it is an amount in the old currency, and reusing the number
@@ -119,6 +127,21 @@ public class Alert : BaseEntity
 
         _targetPrice = newTargetPrice;
         _currency = productCurrency;
+        _currencyIsAssumed = false;
+    }
+
+    /// <summary>
+    /// Takes the currency the store turned out to use, if nobody chose the alert's own. It stays open to
+    /// change until the product is <paramref name="priced"/>. Returns whether anything changed.
+    /// </summary>
+    public bool AdoptCurrency(string productCurrency, bool priced)
+    {
+        if (!_currencyIsAssumed) return false;
+
+        var changed = priced || _currency != productCurrency;
+        _currency = productCurrency;
+        _currencyIsAssumed = !priced;
+        return changed;
     }
 
     /// <summary>

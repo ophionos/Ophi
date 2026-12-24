@@ -163,7 +163,9 @@ public class ImportProductsHandlerTests : IDisposable
         (await _dbContext.Products.SingleAsync(TestContext.Current.CancellationToken)).Currency.Should().Be("EUR");
         (await _dbContext.ProductUrls.ToListAsync(TestContext.Current.CancellationToken))
             .Should().HaveCount(2).And.OnlyContain(u => u.Currency == "EUR");
-        (await _dbContext.Alerts.SingleAsync(TestContext.Current.CancellationToken)).Currency.Should().Be("EUR");
+        var alert = await _dbContext.Alerts.SingleAsync(TestContext.Current.CancellationToken);
+        alert.Currency.Should().Be("EUR");
+        alert.CurrencyIsAssumed.Should().BeFalse("the file states the currency");
     }
 
     [Theory]

@@ -265,6 +265,7 @@ public static class ImportProducts
                         Condition = AlertCondition.Below,
                         TargetPrice = row.TargetPrice.Value,
                         Currency = currency,
+                        CurrencyIsAssumed = string.IsNullOrEmpty(row.Currency),
                         IsActive = active
                     });
                 }

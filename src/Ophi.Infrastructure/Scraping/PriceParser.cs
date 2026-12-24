@@ -17,13 +17,15 @@ public static partial class PriceParser
     /// </summary>
     /// <param name="priceText">Raw price text (e.g., "1.299,99 €", "$649.00")</param>
     /// <param name="priceLocale">BCP 47 locale string (e.g., "pt-PT", "en-US"). Defaults to "en-US".</param>
+    /// <param name="siteCurrency">What the site's country uses (<see cref="CurrencyDetector.ForSite"/>), for a text that does not say.</param>
     /// <returns>Parsed amount and detected currency, or null if parsing fails.</returns>
-    public static (decimal Amount, string Currency)? Parse(string? priceText, string? priceLocale = "en-US")
+    public static (decimal Amount, string Currency)? Parse(string? priceText, string? priceLocale = "en-US",
+        string? siteCurrency = null)
     {
         if (string.IsNullOrWhiteSpace(priceText))
             return null;
 
-        var currency = DetectCurrency(priceText);
+        var currency = CurrencyDetector.Detect(priceText, siteCurrency);
 
         // An element can hold the same price twice (once for screen readers) or several prices ("was $35 now
         // $25"). Which of several is the price is unknown, so the caller must try its next selector.
@@ -128,11 +130,6 @@ public static partial class PriceParser
         format == NumberFormat.European
             ? digits.Replace(".", "").Replace(",", ".")
             : digits.Replace(",", "");
-
-    private static string DetectCurrency(string priceText) =>
-        priceText.Contains('£') ? "GBP" :
-        priceText.Contains('€') ? "EUR" :
-        priceText.Contains('¥') ? "JPY" : "USD";
 
     private static CultureInfo GetCulture(string? priceLocale)
     {
