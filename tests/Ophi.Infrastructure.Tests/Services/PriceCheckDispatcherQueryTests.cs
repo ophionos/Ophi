@@ -244,4 +244,24 @@ public class PriceCheckDispatcherQueryTests : IDisposable
         _dbContext.Dispose();
         _connection.Dispose();
     }
+
+    [Fact]
+    public async Task SelectDueProductUrlIds_ManyOlderUrlsThatAreNotDue_StillFindsTheDueOne()
+    {
+        // Daily URLs checked hours ago are older than a due hourly one. They must not fill the scan window.
+        const int batchSize = 2;
+        var daily = new Product { Id = Guid.NewGuid(), Name = "Daily", UserId = _userId, Status = ProductStatus.Active, CheckIntervalMinutes = 1440 };
+        _dbContext.Products.Add(daily);
+        for (var i = 0; i < batchSize * 6; i++)
+        {
+            _dbContext.ProductUrls.Add(TestEntityFactory.ProductUrl(daily.Id).LastCheckedAt(DateTime.UtcNow.AddHours(-10)).Build());
+        }
+        _dbContext.ProductUrls.First(pu => pu.Id == _productUrlId).MarkChecked(DateTime.UtcNow.AddMinutes(-90));
+        _dbContext.SaveChanges();
+
+        var result = await PriceCheckDispatcher.SelectDueProductUrlIdsAsync(
+            _dbContext.ProductUrls, DateTime.UtcNow, batchSize, TestContext.Current.CancellationToken);
+
+        result.Should().Equal(_productUrlId);
+    }
 }

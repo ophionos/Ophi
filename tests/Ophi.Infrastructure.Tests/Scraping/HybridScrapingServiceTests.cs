@@ -711,4 +711,39 @@ public class HybridScrapingServiceTests
             x => x.ScrapeWithConfigAsync(It.IsAny<string>(), It.IsAny<StoreConfig>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task ScrapeProductAsync_WhenBrowserFallbackHitsAChallenge_ReturnsTheAntiBotResult()
+    {
+        const string url = "https://example.com/product";
+        _httpServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("HTTP 403", ScrapeErrorCategory.Forbidden, 403));
+        _playwrightServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("Blocked by anti-bot protection", ScrapeErrorCategory.AntiBot));
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.AntiBot);
+    }
+
+    [Fact]
+    public async Task ScrapeWithConfigAsync_WhenBrowserFallbackHitsAChallenge_ReturnsTheAntiBotResult()
+    {
+        const string url = "https://example.com/product";
+        var config = new StoreConfig
+        {
+            Id = "custom-store",
+            Name = "Custom Store",
+            DomainPatterns = ["example.com"],
+            Selectors = new StoreSelectorConfig { PriceSelectors = [".price"], NameSelectors = ["h1"], ImageSelectors = ["img"] }
+        };
+        _httpServiceMock.Setup(x => x.ScrapeWithConfigAsync(url, config, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("HTTP 403", ScrapeErrorCategory.Forbidden, 403));
+        _playwrightServiceMock.Setup(x => x.ScrapeWithConfigAsync(url, config, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("Blocked by anti-bot protection", ScrapeErrorCategory.AntiBot));
+
+        var result = await _service.ScrapeWithConfigAsync(url, config, TestContext.Current.CancellationToken);
+
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.AntiBot);
+    }
 }

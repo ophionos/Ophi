@@ -77,4 +77,19 @@ public class UpdateProductValidatorTests
         var result = _validator.TestValidate(command);
         result.ShouldNotHaveAnyValidationErrors();
     }
+    [Fact]
+    public void Validate_WithEmptyImageUrl_Passes()
+    {
+        var command = new UpdateProduct.Command(Guid.NewGuid(), null, "", null, null);
+
+        _validator.TestValidate(command).ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Fact]
+    public void Validate_WithInvalidImageUrl_Fails()
+    {
+        var command = new UpdateProduct.Command(Guid.NewGuid(), null, "not-a-url", null, null);
+
+        _validator.TestValidate(command).ShouldHaveValidationErrorFor(x => x.ImageUrl);
+    }
 }

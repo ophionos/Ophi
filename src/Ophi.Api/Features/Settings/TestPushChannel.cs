@@ -100,6 +100,11 @@ public static class TestPushChannel
             {
                 return new Response(false, $"{command.Channel} returned an error: {ex.Message}");
             }
+            // HttpClient.Timeout surfaces as a cancellation the caller did not ask for.
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new Response(false, $"{command.Channel} did not answer in time.");
+            }
         }
     }
 }

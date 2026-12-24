@@ -13,6 +13,20 @@ const CLIENT_FORWARDING_HEADERS = [
 	'x-real-ip'
 ];
 
+// Headers about the client's connection to us, not ours to the API. fetch() rejects some of them
+// (a request with "Expect" or "Upgrade" became a 500) and sets the length of the body itself.
+const CONNECTION_HEADERS = [
+	'connection',
+	'content-length',
+	'expect',
+	'keep-alive',
+	'proxy-connection',
+	'te',
+	'trailer',
+	'transfer-encoding',
+	'upgrade'
+];
+
 // Page responses only; API responses carry the API's own SecurityHeadersMiddleware set. No CSP
 // here: Chart.js and inline styles need work before one can be enforced.
 const PAGE_SECURITY_HEADERS: Record<string, string> = {
@@ -41,7 +55,7 @@ export function createHandle(apiUrl: string): Handle {
 
 			const headers = new Headers(event.request.headers);
 			headers.delete('host');
-			for (const name of CLIENT_FORWARDING_HEADERS) headers.delete(name);
+			for (const name of [...CLIENT_FORWARDING_HEADERS, ...CONNECTION_HEADERS]) headers.delete(name);
 			const clientAddress = tryGetClientAddress(event);
 			if (clientAddress) headers.set('x-forwarded-for', clientAddress);
 

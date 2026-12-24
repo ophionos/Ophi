@@ -1,3 +1,4 @@
+using Ophi.Worker.Handlers;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -135,10 +136,36 @@ public class ProviderSensitiveTests(PostgresFixture fixture)
         await using (var ctx = fixture.CreateContext())
         {
             var due = await PriceCheckDispatcher.SelectDueProductUrlIdsAsync(
-                ctx.ProductUrls, DateTime.UtcNow, batchSize: 50, TestContext.Current.CancellationToken);
+                // Only this test's rows: never-checked URLs of other tests come first and can fill the batch.
+                ctx.ProductUrls.Where(u => u.Product.UserId == userId), DateTime.UtcNow, batchSize: 50, TestContext.Current.CancellationToken);
 
             due.Should().Contain(dueUrlId);
         }
+    }
+
+    [Fact]
+    public async Task CorrectCurrencyLabel_RelabelsHistoryAndAlerts_OnPostgres()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        await using var ctx = fixture.CreateContext();
+        ctx.Users.Add(TestEntityFactory.User(userId).Build());
+        var product = TestEntityFactory.Product(userId).Priced(4999m).Build();
+        var url = TestEntityFactory.ProductUrl(product.Id).Build();
+        url.CurrentPrice = 4999m;
+        ctx.Products.Add(product);
+        ctx.ProductUrls.Add(url);
+        ctx.PricePoints.Add(new PricePoint { ProductId = product.Id, ProductUrlId = url.Id, Price = 4999m, RecordedAt = DateTime.UtcNow });
+        ctx.Alerts.Add(new Alert { ProductId = product.Id, UserId = userId, TargetPrice = 4500m });
+        await ctx.SaveChangesAsync(ct);
+
+        await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(ctx, url, product, 4899m, "INR", ct);
+        await ctx.SaveChangesAsync(ct);
+
+        await using var fresh = fixture.CreateContext();
+        (await fresh.PricePoints.SingleAsync(p => p.ProductId == product.Id, ct)).Currency.Should().Be("INR");
+        (await fresh.Alerts.SingleAsync(a => a.ProductId == product.Id, ct)).Currency.Should().Be("INR");
+        (await fresh.Products.SingleAsync(p => p.Id == product.Id, ct)).Currency.Should().Be("INR");
     }
 
     [Fact]

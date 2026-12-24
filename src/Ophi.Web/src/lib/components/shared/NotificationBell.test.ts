@@ -165,6 +165,34 @@ describe('NotificationBell', () => {
 			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/baskets/b1'));
 		});
 
+		it('should navigate without marking again when the notification is already read', async () => {
+			const { api } = await import('#lib/api/client.ts');
+			const { goto } = await import('$app/navigation');
+			vi.mocked(api.getNotifications).mockResolvedValueOnce({
+				items: [
+					{
+						id: '1',
+						title: 'Price dropped',
+						message: 'Widget is now $45',
+						type: 'priceAlert' as const,
+						isRead: true,
+						productId: 'p1',
+						createdAt: new Date().toISOString()
+					}
+				],
+				total: 1,
+				page: 1,
+				pageSize: 20
+			});
+
+			render(NotificationBell);
+			await fireEvent.click(screen.getByLabelText('Notifications'));
+			await fireEvent.click(await screen.findByText('Price dropped'));
+
+			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/products/p1'));
+			expect(api.markNotificationRead).not.toHaveBeenCalled();
+		});
+
 		it('should show mark all as read button when there are unread notifications', async () => {
 			const { api } = await import('#lib/api/client.ts');
 			vi.mocked(api.getNotificationCount).mockResolvedValue({ unread: 2 });

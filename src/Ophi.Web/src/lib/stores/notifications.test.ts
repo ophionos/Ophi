@@ -60,6 +60,23 @@ describe('notifications store', () => {
 		expect(notifications.unreadCount).toBe(0);
 	});
 
+	it('should keep the unread count when the clicked notification is already read', () => {
+		notifications.set([mockNotification({ id: 'n1', isRead: true })]);
+		notifications.setUnreadCount(2);
+
+		notifications.markRead('n1');
+
+		expect(notifications.unreadCount).toBe(2);
+	});
+
+	it('should keep the unread count when the id is not in the list', () => {
+		notifications.setUnreadCount(2);
+
+		notifications.markRead('nonexistent');
+
+		expect(notifications.unreadCount).toBe(2);
+	});
+
 	it('should mark all notifications as read', () => {
 		notifications.set([
 			mockNotification({ id: 'n1', isRead: false }),

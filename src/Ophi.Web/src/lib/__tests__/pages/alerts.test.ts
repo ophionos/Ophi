@@ -47,6 +47,7 @@ const alerts: Alert[] = [
 
 function renderPage(url = 'http://localhost/alerts', items: Alert[] = alerts) {
 	page.url = new URL(url) as unknown as typeof page.url;
+	page.shallow = null;
 	return render(AlertsPage, {
 		props: { data: { user: { id: '1', email: 'a@b.com', name: 'A' }, alerts: items } as never }
 	});
@@ -175,5 +176,22 @@ describe('Alerts page', () => {
 
 		await waitFor(() => expect(screen.getAllByTestId('alert-row')).toHaveLength(2));
 		expect(api.deleteAlert).toHaveBeenCalledWith('a2');
+	});
+});
+
+describe('Alerts Page — Back from a product', () => {
+	it('should restore the filter and sort from the shallow URL', () => {
+		page.url = new URL('http://localhost/alerts') as unknown as typeof page.url;
+		page.shallow = {
+			url: new URL('http://localhost/alerts?status=paused&sort=product')
+		} as unknown as typeof page.shallow;
+		render(AlertsPage, {
+			props: { data: { user: { id: '1', email: 'a@b.com', name: 'A' }, alerts } as never }
+		});
+
+		expect(screen.getByRole('button', { name: /^Paused/ })).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('product');
+		expect(rowNames()).toEqual(['Alpha Mouse']);
+		page.shallow = null;
 	});
 });

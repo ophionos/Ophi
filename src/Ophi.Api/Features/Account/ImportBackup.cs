@@ -96,8 +96,13 @@ public static class ImportBackup
 
             // --- Tags and comparison groups: reuse by name (case-insensitive), else create ---
             var tagIds = new Dictionary<Guid, Guid>();
-            var tagsByName = await dbContext.Tags.Where(t => t.UserId == userId)
-                .ToDictionaryAsync(t => t.Name.ToLowerInvariant(), t => t.Id, cancellationToken);
+            // TryAdd, not ToDictionary: names are unique case-sensitively, so "Sale" and "sale" can both exist.
+            var tagsByName = new Dictionary<string, Guid>();
+            foreach (var existing in await dbContext.Tags.Where(t => t.UserId == userId)
+                         .Select(t => new { t.Id, t.Name }).ToListAsync(cancellationToken))
+            {
+                tagsByName.TryAdd(existing.Name.ToLowerInvariant(), existing.Id);
+            }
             var tagsAdded = 0;
             foreach (var t in bundle.Tags)
             {
@@ -113,8 +118,13 @@ public static class ImportBackup
             }
 
             var groupIds = new Dictionary<Guid, Guid>();
-            var groupsByName = await dbContext.ComparisonGroups.Where(g => g.UserId == userId)
-                .ToDictionaryAsync(g => g.Name.ToLowerInvariant(), g => g.Id, cancellationToken);
+            // TryAdd, not ToDictionary: names are unique case-sensitively, so "Sale" and "sale" can both exist.
+            var groupsByName = new Dictionary<string, Guid>();
+            foreach (var existing in await dbContext.ComparisonGroups.Where(g => g.UserId == userId)
+                         .Select(g => new { g.Id, g.Name }).ToListAsync(cancellationToken))
+            {
+                groupsByName.TryAdd(existing.Name.ToLowerInvariant(), existing.Id);
+            }
             var groupsAdded = 0;
             foreach (var g in bundle.ComparisonGroups)
             {
@@ -154,7 +164,8 @@ public static class ImportBackup
                     DomainPatternsJson = s.DomainPatternsJson, SelectorsJson = s.SelectorsJson,
                     PriceLocale = s.PriceLocale, RequiresJavaScript = s.RequiresJavaScript,
                     CurrencyOverride = s.CurrencyOverride, AffiliateParamName = s.AffiliateParamName,
-                    AffiliateTag = s.AffiliateTag, CustomUserAgent = s.CustomUserAgent
+                    AffiliateTag = s.AffiliateTag, CustomUserAgent = s.CustomUserAgent,
+                    IsAutoCreated = s.IsAutoCreated
                 });
                 knownStores.Add(s.StoreId);
                 storesAdded++;
@@ -218,7 +229,8 @@ public static class ImportBackup
                         CurrentPrice = PositiveOrNull(u.CurrentPrice),
                         Currency = NormalizeCurrency(u.Currency),
                         // Kept so the dispatcher schedules these normally instead of all at once.
-                        LastCheckedAt = u.LastCheckedAt,
+                        LastCheckedAt = AsUtc(u.LastCheckedAt),
+                        LastSucceededAt = AsUtc(u.LastSucceededAt),
                         Status = ParseEnum(u.Status, ProductUrlStatus.Active),
                         IsOutOfStock = u.IsOutOfStock,
                         Selector = u.Selector is { Length: <= 500 } sel ? sel : null,
@@ -226,11 +238,9 @@ public static class ImportBackup
                     });
                 }
 
-                foreach (var tagRef in p.TagRefs.Distinct())
-                {
-                    if (tagIds.TryGetValue(tagRef, out var tagId))
-                        dbContext.ProductTags.Add(new ProductTag { ProductId = product.Id, TagId = tagId });
-                }
+                // Distinct on the mapped ids: two refs ("Sale", "sale") can resolve to the same tag.
+                foreach (var tagId in p.TagRefs.Where(tagIds.ContainsKey).Select(r => tagIds[r]).Distinct())
+                    dbContext.ProductTags.Add(new ProductTag { ProductId = product.Id, TagId = tagId });
 
                 foreach (var pp in p.PriceHistory)
                 {
@@ -272,8 +282,9 @@ public static class ImportBackup
                         Currency = NormalizeCurrency(a.Currency),
                         Condition = condition,
                         IsActive = active,
-                        LastTriggeredAt = a.LastTriggeredAt,
-                        TriggerCount = a.TriggerCount
+                        LastTriggeredAt = AsUtc(a.LastTriggeredAt),
+                        TriggerCount = a.TriggerCount,
+                        CurrencyIsAssumed = a.CurrencyIsAssumed
                     });
                     alertsAdded++;
                 }
@@ -391,7 +402,8 @@ public static class ImportBackup
                         dbContext.BasketAlerts.Add(new BasketAlert
                         {
                             Id = Guid.NewGuid(), BasketId = basket.Id, UserId = userId,
-                            TargetTotal = a.TargetTotal, Currency = currency, Host = host, IsActive = active
+                            TargetTotal = a.TargetTotal, Currency = currency, Host = host, IsActive = active,
+                            LastTriggeredAt = AsUtc(a.LastTriggeredAt), TriggerCount = a.TriggerCount
                         });
                         basketAlertsAdded++;
                     }
@@ -456,6 +468,10 @@ public static class ImportBackup
             user.ShowLandedPrices = s.ShowLandedPrices;
             return true;
         }
+
+        // A hand-edited file can drop the zone, and Npgsql refuses a DateTime of Kind Unspecified.
+        private static DateTime? AsUtc(DateTime? value) =>
+            value is { } v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null;
 
         private static string NormalizeCurrency(string? code) =>
             code is { Length: 3 } ? code.ToUpperInvariant() : "USD";

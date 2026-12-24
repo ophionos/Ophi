@@ -68,4 +68,13 @@ public class WebhookTargetValidatorTests
 
         new AddProduct.Validator().TestValidate(command).ShouldHaveValidationErrorFor(x => x.Url);
     }
+    [Fact]
+    public void Validate_MissingEvents_ReportsAnErrorInsteadOfThrowing()
+    {
+        var create = new CreateWebhookTarget.Command("Hook", "https://hooks.example.com/x", null!, true);
+        var update = new UpdateWebhookTarget.Command(Guid.NewGuid(), "Hook", "https://hooks.example.com/x", null!, true);
+
+        new CreateWebhookTarget.Validator(NoAllowlist).TestValidate(create).ShouldHaveValidationErrorFor(x => x.Events);
+        new UpdateWebhookTarget.Validator(NoAllowlist).TestValidate(update).ShouldHaveValidationErrorFor(x => x.Events);
+    }
 }

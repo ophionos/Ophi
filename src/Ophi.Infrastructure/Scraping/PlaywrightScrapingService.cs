@@ -106,7 +106,7 @@ public class PlaywrightScrapingService(
                 var selectorConfig = config.Selectors;
                 var priceLocale = config.PriceLocale;
                 var jsonLdContents = await GetJsonLdContentsAsync(page);
-                var price = await ExtractPriceAsync(page, null, selectorConfig, priceLocale, config.CurrencyOverride, jsonLdContents);
+                var price = await ExtractPriceAsync(page, null, selectorConfig, priceLocale, config.CurrencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
                 var name = await ExtractNameAsync(page, selectorConfig, jsonLdContents);
                 var imageUrl = await ExtractImageUrlAsync(page, url, selectorConfig, jsonLdContents);
                 var pageTitle = await page.TitleAsync();
@@ -248,7 +248,7 @@ public class PlaywrightScrapingService(
                 var priceLocale = storeConfig?.PriceLocale ?? "en-US";
                 var currencyOverride = storeConfig?.CurrencyOverride;
                 var jsonLdContents = await GetJsonLdContentsAsync(page);
-                var price = await ExtractPriceAsync(page, selector, config, priceLocale, currencyOverride, jsonLdContents);
+                var price = await ExtractPriceAsync(page, selector, config, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
                 var name = await ExtractNameAsync(page, config, jsonLdContents);
                 var imageUrl = await ExtractImageUrlAsync(page, url, config, jsonLdContents);
 
@@ -258,7 +258,7 @@ public class PlaywrightScrapingService(
                 {
                     logger.LogDebug("Store-specific extraction failed for {Url}, trying generic fallback", url);
                     var genericConfig = configProvider.GetGenericConfig().Selectors;
-                    price = await ExtractPriceAsync(page, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents);
+                    price = await ExtractPriceAsync(page, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
                     name ??= await ExtractNameAsync(page, genericConfig, jsonLdContents);
                     imageUrl ??= await ExtractImageUrlAsync(page, url, genericConfig, jsonLdContents);
                 }
@@ -349,14 +349,9 @@ public class PlaywrightScrapingService(
     private async Task<bool> DetectOutOfStockAsync(IPage page, StoreSelectorConfig? config, string[]? jsonLdContents = null)
     {
         // 1. Check JSON-LD Schema.org availability via shared JsonPathExtractor.
-        // Scan ALL availability matches so an OOS value anywhere in any block trips the flag.
         jsonLdContents ??= await GetJsonLdContentsAsync(page);
-        foreach (var availability in JsonPathExtractor.ExtractAvailability(jsonLdContents))
-        {
-            if (CommonSelectors.OutOfStockSchemaValues.Any(v =>
-                    availability.Contains(v, StringComparison.OrdinalIgnoreCase)))
-                return true;
-        }
+        if (JsonPathExtractor.IsOutOfStock(jsonLdContents))
+            return true;
 
         // 2. Check CSS selectors with text pattern matching
         var selectors = config?.OutOfStockSelectors ?? CommonSelectors.OutOfStockSelectors;
@@ -401,9 +396,10 @@ public class PlaywrightScrapingService(
         StoreSelectorConfig config,
         string priceLocale = "en-US",
         string? currencyOverride = null,
-        string[]? jsonLdContents = null)
+        string[]? jsonLdContents = null,
+        string? siteCurrency = null)
     {
-        // Currency priority: store config override > metadata > symbol detection
+        // Currency priority: store config override > metadata > symbol and country domain
         var metadataCurrency = currencyOverride ?? await ExtractCurrencyAsync(page, jsonLdContents);
         var selectors = ScrapeHelpers.PriceSelectorsWith(customSelector, config);
 
@@ -417,7 +413,7 @@ public class PlaywrightScrapingService(
                     jsonLdContents ??= await GetJsonLdContentsAsync(page);
                     foreach (var jsonLdPrice in JsonPathExtractor.ExtractProductOfferPrices(jsonLdContents))
                     {
-                        var parsedJsonLd = PriceParser.Parse(jsonLdPrice, priceLocale);
+                        var parsedJsonLd = PriceParser.Parse(jsonLdPrice, priceLocale, siteCurrency);
                         if (parsedJsonLd != null)
                             return (parsedJsonLd.Value.Amount, metadataCurrency ?? parsedJsonLd.Value.Currency, selectorSpec);
                     }
@@ -454,7 +450,7 @@ public class PlaywrightScrapingService(
 
                     if (string.IsNullOrWhiteSpace(priceText)) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                     if (parsed != null)
                     {
                         var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -479,7 +475,7 @@ public class PlaywrightScrapingService(
                     var priceText = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
                     if (priceText == null) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                     if (parsed != null)
                     {
                         var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -502,7 +498,7 @@ public class PlaywrightScrapingService(
                     if (match is { Success: true, Groups.Count: > 1 })
                     {
                         var priceText = match.Groups[1].Value;
-                        var parsed = PriceParser.Parse(priceText, priceLocale);
+                        var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
                         if (parsed != null)
                         {
                             var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -587,9 +583,9 @@ public class PlaywrightScrapingService(
                         ?? await element.GetAttributeAsync("content");
                 }
 
-                if (!string.IsNullOrEmpty(src))
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                 {
-                    return NormalizeImageUrl(src, baseUrl);
+                    return imageUrl;
                 }
             }
             catch (Exception ex)
@@ -602,9 +598,12 @@ public class PlaywrightScrapingService(
         if (config.ImageJsonPaths is { Length: > 0 })
         {
             jsonLdContents ??= await GetJsonLdContentsAsync(page);
-            var src = JsonPathExtractor.ExtractFirst(jsonLdContents, config.ImageJsonPaths);
-            if (!string.IsNullOrEmpty(src))
-                return NormalizeImageUrl(src, baseUrl);
+            foreach (var jsonPath in config.ImageJsonPaths)
+            {
+                var src = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
+                    return imageUrl;
+            }
         }
 
         // Fall back to regex patterns
@@ -620,9 +619,9 @@ public class PlaywrightScrapingService(
                     if (match is { Success: true, Groups.Count: > 1 })
                     {
                         var src = match.Groups[1].Value;
-                        if (!string.IsNullOrEmpty(src))
+                        if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                         {
-                            return NormalizeImageUrl(src, baseUrl);
+                            return imageUrl;
                         }
                     }
                 }
@@ -675,7 +674,7 @@ public class PlaywrightScrapingService(
     private static (string Selector, string? AttributeName) ParseSelectorSpec(string selectorSpec) =>
         ScrapeHelpers.ParseSelectorSpec(selectorSpec);
 
-    private static string NormalizeImageUrl(string src, string baseUrl) =>
+    private static string? NormalizeImageUrl(string src, string baseUrl) =>
         ScrapeHelpers.NormalizeImageUrl(src, baseUrl);
 
     /// <summary>

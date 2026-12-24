@@ -150,7 +150,7 @@ public class AccountEndpointsTests(OphiWebApplicationFactory factory) : Isolated
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // /auth/me reads from cookie claims — the re-issued ticket must carry the new name.
+        // The same browser must see the new name at once.
         var me = await _client.GetFromJsonAsync<MeResponse>("/api/v1/auth/me", cancellationToken: TestContext.Current.CancellationToken);
         me!.Name.Should().Be("Renamed User");
         me.Email.Should().Be("renamer@example.com");
@@ -286,6 +286,22 @@ public class AccountEndpointsTests(OphiWebApplicationFactory factory) : Isolated
         var login = await anonymous.PostAsJsonAsync("/api/v1/auth/login", new { Email = "anon-new@example.com", Password },
             cancellationToken: TestContext.Current.CancellationToken);
         login.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ConfirmEmailChange_InAnotherBrowser_MeShowsTheNewEmailInTheFirst()
+    {
+        // The link usually opens in the mail app's browser, which cannot refresh this session's cookie.
+        var userId = await RegisterAsync(_client, "two-browsers@example.com");
+        await SeedPendingEmailChangeAsync(userId, "two-browsers-new@example.com", "two-browsers-token");
+        using var otherBrowser = _factory.CreateClient();
+
+        var response = await otherBrowser.PostAsJsonAsync("/api/v1/account/email/confirm",
+            new { Token = "two-browsers-token" }, cancellationToken: TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var me = await _client.GetFromJsonAsync<MeResponse>("/api/v1/auth/me", cancellationToken: TestContext.Current.CancellationToken);
+        me!.Email.Should().Be("two-browsers-new@example.com");
     }
 
     [Fact]

@@ -7,6 +7,7 @@ namespace Ophi.Infrastructure.Persistence.Configurations;
 public class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
     public const int NameMaxLength = 500;
+    public const int ImageUrlMaxLength = 2048;
 
     public void Configure(EntityTypeBuilder<Product> builder)
     {
@@ -17,7 +18,7 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasMaxLength(NameMaxLength);
 
         builder.Property(p => p.ImageUrl)
-            .HasMaxLength(2048);
+            .HasMaxLength(ImageUrlMaxLength);
 
         builder.Property(p => p.CurrentPrice)
             .HasPrecision(18, 2);

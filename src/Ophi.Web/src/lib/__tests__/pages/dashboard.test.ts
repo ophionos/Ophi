@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { onMount } from 'svelte';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import DashboardPage from '../../../routes/dashboard/+page.svelte';
 import { page } from '$app/state';
-import { replaceState } from '$app/navigation';
+import { afterNavigate, replaceState } from '$app/navigation';
 import { api } from '#lib/api/client.ts';
 import type { Product, ProductListResponse } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/dashboard/$types';
@@ -63,9 +64,11 @@ const emptyPage: ProductListResponse = {
 function renderDashboard(
 	url = 'http://localhost/dashboard',
 	products: Partial<typeof emptyPage> = {},
-	extra: { actionProducts?: ProductListResponse; challengeAvailable?: boolean } = {}
+	extra: { actionProducts?: ProductListResponse; challengeAvailable?: boolean } = {},
+	shallowUrl?: string
 ) {
 	page.url = new URL(url) as unknown as typeof page.url;
+	page.shallow = shallowUrl ? ({ url: new URL(shallowUrl) } as unknown as typeof page.shallow) : null;
 	return render(DashboardPage, {
 		props: {
 			data: {
@@ -94,9 +97,26 @@ function renderDashboard(
 	});
 }
 
+type AfterNavigate = Parameters<typeof afterNavigate>[0];
+
+function runAfterNavigate(url: string | URL, type = 'link', shallow = false) {
+	const callback = vi.mocked(afterNavigate).mock.calls.at(-1)![0] as AfterNavigate;
+	callback({ type, shallow, to: { url: new URL(url) } } as never);
+}
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	vi.mocked(api.getProducts).mockResolvedValue(emptyPage);
+	// SvelteKit runs afterNavigate on mount too: with the shallow URL after Back.
+	vi.mocked(afterNavigate).mockImplementation((callback) => {
+		onMount(() =>
+			callback({
+				type: page.shallow ? 'popstate' : 'enter',
+				shallow: !!page.shallow,
+				to: { url: (page.shallow as unknown as { url: URL } | null)?.url ?? page.url }
+			} as never)
+		);
+	});
 });
 
 describe('Dashboard Page — header', () => {
@@ -520,5 +540,158 @@ describe('Dashboard Page — URL state', () => {
 		});
 		const url = vi.mocked(replaceState).mock.calls.at(-1)![0] as URL;
 		expect(url.toString()).not.toContain('filter=');
+	});
+});
+
+const onePage = (over: Partial<ProductListResponse> = {}): ProductListResponse => ({
+	...emptyPage,
+	items: [mockProduct],
+	total: 1,
+	productCount: 1,
+	...over
+});
+
+const listCalls = () =>
+	vi
+		.mocked(api.getProducts)
+		.mock.calls.map((c) => c[0])
+		.filter((p) => p?.includeSparkline);
+
+describe('Dashboard Page — navigation', () => {
+	it('should restore the filters and refetch when Back lands on a shallow-filtered URL', async () => {
+		renderDashboard('http://localhost/dashboard', {}, {}, 'http://localhost/dashboard?status=paused&sortBy=name&page=2');
+
+		expect(screen.getByText('Status: Paused')).toBeInTheDocument();
+		await waitFor(() =>
+			expect(listCalls().at(-1)).toMatchObject({ status: 'paused', sortBy: 'name', page: 2 })
+		);
+	});
+
+	it('should not refetch on a plain mount', () => {
+		renderDashboard('http://localhost/dashboard?status=paused', { productCount: 1 });
+		expect(api.getProducts).not.toHaveBeenCalled();
+	});
+
+	it('should apply the new params when navigating to the dashboard while on it', async () => {
+		vi.mocked(api.getProducts).mockResolvedValue(onePage());
+		renderDashboard('http://localhost/dashboard', { productCount: 1 });
+		page.url = new URL('http://localhost/dashboard?tag=t1') as unknown as typeof page.url;
+
+		runAfterNavigate('http://localhost/dashboard?tag=t1');
+
+		expect(await screen.findByText('Tag: unknown')).toBeInTheDocument();
+		await waitFor(() => expect(listCalls().at(-1)).toMatchObject({ tagId: 't1' }));
+	});
+
+	it('should drop shallow filters and refetch when the Dashboard link is followed', async () => {
+		vi.mocked(api.getProducts).mockResolvedValue(onePage());
+		renderDashboard('http://localhost/dashboard', { productCount: 1 });
+		await fireEvent.click(screen.getByTestId('opportunity-drop'));
+		expect(screen.getByTestId('active-filter-opportunity')).toBeInTheDocument();
+		vi.mocked(api.getProducts).mockClear();
+
+		runAfterNavigate('http://localhost/dashboard');
+
+		await waitFor(() => expect(screen.queryByTestId('active-filter-opportunity')).not.toBeInTheDocument());
+		expect(listCalls().at(-1)?.priceDrop).toBeUndefined();
+		expect(listCalls()).toHaveLength(1);
+	});
+
+	it('should ignore a shallow goto', () => {
+		renderDashboard('http://localhost/dashboard', { productCount: 1 });
+
+		runAfterNavigate('http://localhost/dashboard?tag=t1', 'goto', true);
+
+		expect(api.getProducts).not.toHaveBeenCalled();
+	});
+});
+
+describe('Dashboard Page — page beyond the last one', () => {
+	it('should go to the last page when the loaded page is empty', async () => {
+		vi.mocked(api.getProducts).mockResolvedValue(onePage({ total: 30, page: 2 }));
+		renderDashboard('http://localhost/dashboard?page=5', { items: [], total: 30, productCount: 30 });
+
+		expect(screen.queryByText('Start tracking prices')).not.toBeInTheDocument();
+		await waitFor(() => expect(screen.getAllByText('Test Headphones').length).toBeGreaterThan(0));
+		expect(listCalls().map((p) => p?.page)).toEqual([2]);
+		const url = vi.mocked(replaceState).mock.calls.at(-1)![0] as URL;
+		expect(url.searchParams.get('page')).toBe('2');
+	});
+
+	it('should go to the last page when a refresh empties the current one', async () => {
+		vi.mocked(api.deleteProduct).mockResolvedValue(undefined as unknown as void);
+		vi.mocked(api.getProducts).mockImplementation(async (params) => {
+			if (!params?.includeSparkline) return emptyPage;
+			return params.page === 2
+				? { ...emptyPage, total: 24, page: 2, productCount: 24 }
+				: onePage({ total: 24, productCount: 24, items: [{ ...mockProduct, name: 'Earlier item' }] });
+		});
+		renderDashboard('http://localhost/dashboard?page=2', { total: 25, page: 2, productCount: 25 });
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Actions for Test Headphones' })[0]);
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+
+		await waitFor(() => expect(screen.getAllByText('Earlier item').length).toBeGreaterThan(0));
+		expect(listCalls().map((p) => p?.page)).toEqual([2, 1]);
+		expect(screen.queryByText('Start tracking prices')).not.toBeInTheDocument();
+	});
+});
+
+describe('Dashboard Page — load errors', () => {
+	it('should show an error when a filter refresh fails and clear it on retry', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		renderDashboard('http://localhost/dashboard', { productCount: 1 });
+		vi.mocked(api.getProducts).mockRejectedValue(new Error('Server unreachable'));
+
+		await fireEvent.click(screen.getByTestId('opportunity-drop'));
+		expect(await screen.findByTestId('load-error')).toHaveTextContent('Server unreachable');
+
+		vi.mocked(api.getProducts).mockResolvedValue(onePage());
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		await waitFor(() => expect(screen.queryByTestId('load-error')).not.toBeInTheDocument());
+	});
+
+	it('should stay quiet when a background refresh fails', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(api.deleteProduct).mockResolvedValue(undefined as unknown as void);
+		vi.mocked(api.getProducts).mockRejectedValue(new Error('Server unreachable'));
+		renderDashboard('http://localhost/dashboard', { productCount: 2 });
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Actions for Test Headphones' })[0]);
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+
+		await waitFor(() => expect(log).toHaveBeenCalled());
+		expect(screen.queryByTestId('load-error')).not.toBeInTheDocument();
+	});
+});
+
+describe('Dashboard Page — selection and filters', () => {
+	async function selectOne() {
+		vi.mocked(api.getProducts).mockResolvedValue(onePage({ total: 30 }));
+		renderDashboard('http://localhost/dashboard', { productCount: 30, total: 30 });
+		await fireEvent.click(screen.getByTestId('bulk-select-toggle'));
+		await fireEvent.click(screen.getByTestId('bulk-select-page'));
+		expect(screen.getByTestId('bulk-bar')).toHaveTextContent('1 selected');
+	}
+
+	it('should clear the selection when a filter changes', async () => {
+		await selectOne();
+		await fireEvent.click(screen.getByTestId('opportunity-drop'));
+		expect(screen.getByTestId('bulk-bar')).toHaveTextContent('0 selected');
+	});
+
+	it('should clear the selection when the search changes', async () => {
+		await selectOne();
+		await fireEvent.input(screen.getByPlaceholderText('Filter by name or URL'), { target: { value: 'abc' } });
+		await waitFor(() => expect(screen.getByTestId('bulk-bar')).toHaveTextContent('0 selected'));
+	});
+
+	it('should keep the selection across pages', async () => {
+		await selectOne();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Next' })[0]);
+		await waitFor(() => expect(listCalls().at(-1)).toMatchObject({ page: 2 }));
+		expect(screen.getByTestId('bulk-bar')).toHaveTextContent('1 selected');
 	});
 });

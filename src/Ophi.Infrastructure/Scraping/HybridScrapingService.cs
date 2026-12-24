@@ -60,6 +60,10 @@ public class HybridScrapingService : IScrapingService
                 {
                     result = playwrightResult;
                 }
+                else if (IsHiddenChallenge(result, playwrightResult))
+                {
+                    result = playwrightResult;
+                }
             }
         }
 
@@ -106,11 +110,19 @@ public class HybridScrapingService : IScrapingService
                 {
                     result = playwrightResult;
                 }
+                else if (IsHiddenChallenge(result, playwrightResult))
+                {
+                    result = playwrightResult;
+                }
             }
         }
 
         return ApplyCurrencyOverride(result, storeConfig);
     }
+
+    // Both failed: the browser saw a challenge, which must reach the anti-bot pause and "Solve challenge".
+    private static bool IsHiddenChallenge(ScrapingResult http, ScrapingResult browser) =>
+        !http.Success && browser.ErrorCategory == ScrapeErrorCategory.AntiBot;
 
     private static ScrapingResult ApplyCurrencyOverride(ScrapingResult result, StoreConfig? config) =>
         config?.CurrencyOverride is { } currencyOverride ? result with { Currency = currencyOverride } : result;

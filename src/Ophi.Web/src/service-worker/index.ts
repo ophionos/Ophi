@@ -12,9 +12,9 @@ import {
 	isFresh,
 	isOfflineApi,
 	precacheList,
-	stamp,
 	type DataSourceMessage
 } from '#lib/offline/cache-policy.ts';
+import { fetchAndSave } from '#lib/offline/network-first.ts';
 
 const CACHE = `cache-${version}`;
 const OFFLINE_PAGE = '/offline.html';
@@ -71,13 +71,12 @@ async function savedCopy(cacheName: string, request: Request): Promise<Response 
 /** Network first. A 200 is saved with a time stamp; a network failure falls back to a fresh copy. */
 async function networkFirst(event: FetchEvent, cacheName: string): Promise<Response> {
 	try {
-		const response = await fetch(event.request);
-		if (response.status === 401) {
-			await clearAccountData();
-		} else if (response.status === 200) {
-			const copy = await stamp(response.clone(), Date.now());
-			await caches.open(cacheName).then((cache) => cache.put(event.request, copy));
-		}
+		const response = await fetchAndSave(event.request, {
+			fetch: (request) => fetch(request),
+			open: () => caches.open(cacheName),
+			clearAccountData,
+			now: () => Date.now()
+		});
 		if (cacheName === API_CACHE) {
 			void notify(event.clientId, { type: DATA_SOURCE_MESSAGE, offline: false });
 		}

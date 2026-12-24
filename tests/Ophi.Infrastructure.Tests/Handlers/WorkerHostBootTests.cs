@@ -12,6 +12,7 @@ using Ophi.Infrastructure.Scraping.Adapters;
 using Ophi.Worker.Configuration;
 using Wolverine;
 using Wolverine.Runtime;
+using Wolverine.Runtime.Handlers;
 
 namespace Ophi.Infrastructure.Tests.Handlers;
 
@@ -54,7 +55,12 @@ public class WorkerHostBootTests : IDisposable
     public static TheoryData<Type> WorkerMessages() =>
     [
         typeof(ScrapeProductUrlCommand),
+        typeof(CheckProductUrlPriceCommand),
         typeof(PriceUpdatedEvent),
+        typeof(CheckAlertsRequested),
+        typeof(CheckBasketAlertsRequested),
+        typeof(RecordPriceHistoryRequested),
+        typeof(DispatchPriceChangedWebhookRequested),
         typeof(AlertTriggeredEvent),
         typeof(SendAlertEmailRequested),
         typeof(SendAlertDiscordRequested),
@@ -93,6 +99,25 @@ public class WorkerHostBootTests : IDisposable
         act.Should().NotThrow(
             $"Wolverine must be able to generate and compile an executor for {messageType.Name}");
         IsRealHandler(act()).Should().BeTrue($"{messageType.Name} must be handled by the worker");
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(typeof(ScrapeProductUrlCommand))]
+    [InlineData(typeof(CheckProductUrlPriceCommand))]
+    public async Task WorkerHost_GivesAScrapeLongerThanItsSlowestPath(Type messageType)
+    {
+        // Playwright alone may wait 110 s; Wolverine cancels a handler after 60 s by default. The lease
+        // must still outlast it, or the dispatcher starts a second scrape beside a running one.
+        using var host = BuildWorkerHost();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var chain = host.Services.GetRequiredService<HandlerGraph>().ChainFor(messageType);
+
+        TimeSpan.FromSeconds(chain!.ExecutionTimeoutInSeconds!.Value).Should()
+            .BeGreaterThan(TimeSpan.FromMinutes(3))
+            .And.BeLessThan(Ophi.Worker.Handlers.ScrapeNewProductHandler.InitialScrapeLease);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }

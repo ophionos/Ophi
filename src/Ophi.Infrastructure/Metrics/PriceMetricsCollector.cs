@@ -17,6 +17,11 @@ public class PriceMetricsCollector(
 {
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
 
+    // Label sets set by the previous refresh. Unpublish() only touches a gauge's unlabelled child, so
+    // the series of a deleted, renamed or paused product must be removed by its labels.
+    private HashSet<(string Id, string Store)> _publishedPrices = [];
+    private HashSet<(string Id, string Name)> _publishedInfo = [];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("PriceMetricsCollector started — refreshing gauges every {Interval}s",
@@ -39,11 +44,6 @@ public class PriceMetricsCollector(
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
 
-            // Clear previous gauge values to avoid stale series from deleted/renamed products
-            AppMetrics.ProductPriceCurrent.Unpublish();
-            AppMetrics.ProductPriceLowest.Unpublish();
-            AppMetrics.ProductInfo.Unpublish();
-
             var products = await db.Products
                 .AsNoTracking()
                 .Where(p => p.Status == ProductStatus.Active && p.CurrentPrice != null)
@@ -52,15 +52,19 @@ public class PriceMetricsCollector(
                     p.Id,
                     p.Name,
                     p.CurrentPrice,
-                    LowestPrice = p.PriceHistory.Count != 0
-                        ? p.PriceHistory.Min(pp => pp.Price)
-                        : p.CurrentPrice,
+                    // History keeps points from before a currency change; they are not comparable
+                    LowestPrice = p.PriceHistory
+                        .Where(pp => pp.Currency == p.Currency)
+                        .Min(pp => (decimal?)pp.Price) ?? p.CurrentPrice,
                     Store = p.ProductUrls
                         .OrderBy(u => u.CreatedAt)
                         .Select(u => u.Url)
                         .FirstOrDefault()
                 })
                 .ToListAsync(ct);
+
+            var prices = new HashSet<(string Id, string Store)>();
+            var info = new HashSet<(string Id, string Name)>();
 
             foreach (var p in products)
             {
@@ -75,7 +79,22 @@ public class PriceMetricsCollector(
                     AppMetrics.ProductPriceLowest.WithLabels(id, store).Set((double)p.LowestPrice.Value);
 
                 AppMetrics.ProductInfo.WithLabels(id, name).Set(1);
+
+                prices.Add((id, store));
+                info.Add((id, name));
             }
+
+            foreach (var (id, store) in _publishedPrices.Except(prices))
+            {
+                AppMetrics.ProductPriceCurrent.RemoveLabelled(id, store);
+                AppMetrics.ProductPriceLowest.RemoveLabelled(id, store);
+            }
+
+            foreach (var (id, name) in _publishedInfo.Except(info))
+                AppMetrics.ProductInfo.RemoveLabelled(id, name);
+
+            _publishedPrices = prices;
+            _publishedInfo = info;
 
             logger.LogDebug("Refreshed price gauges for {Count} products", products.Count);
         }

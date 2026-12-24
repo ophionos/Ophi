@@ -199,4 +199,36 @@ public class PushServicesTests
         var text = PushMessage.Body(Alert with { TargetPrice = 20m, Condition = AlertCondition.PercentDrop });
         text.Should().Contain("20%").And.NotContain("USD 20.00");
     }
+
+
+    [Fact]
+    public async Task Pushover_OverlongFields_AreCutAndALongUrlIsOmitted()
+    {
+        Respond(HttpStatusCode.OK);
+        var alert = Alert with
+        {
+            ProductName = new string('n', 500),
+            ProductUrl = "https://example.com/" + new string('u', 600),
+            Store = new string('s', 1100)
+        };
+
+        await Pushover().SendPriceAlertAsync(alert, "userkey", TestContext.Current.CancellationToken);
+
+        var fields = System.Web.HttpUtility.ParseQueryString(_sentBody!);
+        fields["title"].Should().HaveLength(250).And.EndWith("\u2026");
+        fields["message"].Should().HaveLength(1024).And.EndWith("\u2026");
+        fields["url"].Should().BeNull();
+        fields["url_title"].Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Pushover_UrlAtTheLimit_IsSentWhole()
+    {
+        Respond(HttpStatusCode.OK);
+        var url = "https://example.com/" + new string('u', 512 - "https://example.com/".Length);
+
+        await Pushover().SendPriceAlertAsync(Alert with { ProductUrl = url }, "userkey", TestContext.Current.CancellationToken);
+
+        System.Web.HttpUtility.ParseQueryString(_sentBody!)["url"].Should().Be(url);
+    }
 }

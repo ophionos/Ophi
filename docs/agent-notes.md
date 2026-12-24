@@ -46,6 +46,9 @@ other kind of fact. Link to owners; don't restate them here.
     rate and overrides a user decision. It refuses non-dormant alerts (422 `AlertNotDormant`) so it is
     not a back-door `UpdateAlert`, and it rejects a request whose shown currency is stale (422
     `CurrencyChanged`). Go through `Alert.Redenominate`.
+  - **An alert set before the product has a price adopts the first price's currency**
+    (`Alert.CurrencyIsAssumed`, cleared in `CheckAlertsHandler`): nobody chose that "USD". A CSV row with
+    a `currency` did choose, so it does not adopt.
   - The only other alert writer is `SetAlertActive` (the `active` flag). Resume re-checks
     `MaxAlertsPerUser` (the cap counts active alerts, so pause → create → resume would bypass it), and
     on a concurrency conflict with the checker's xmin claim it reloads and reapplies once, then 409s
@@ -54,8 +57,16 @@ other kind of fact. Link to owners; don't restate them here.
   alert state, then returns one message per channel: email (if the user's email switch is on),
   Discord / Telegram / Pushover / ntfy (switch on **and** recipient set), webhook (always), plus a
   `LiveUpdate` for the bell. Channel handlers retry independently. `AlertCascadePipelineTests` guards it.
+  The product link in a message is `Product.GetBestPricedUrl()`, the store that has the announced price,
+  not the primary (first-added) URL.
+- **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).
+  Several handlers of one message share a chain and its retries: when history recording failed after the
+  alert claim had committed, the retry found the alert in cooldown and it was never sent. Do not use
+  `MultipleHandlerBehavior.Separated` instead; it gives each handler its own queue and loses the serial
+  `events` queue. The `price_changed` webhook has its own `webhooks` queue, so a hanging target does not
+  hold back alert checks. Guard: `CrossProcessDeliveryTests`.
 - **Basket alerts reuse that shape, not the product rows.** `CheckBasketAlertsHandler` runs on the
-  same `PriceUpdatedEvent` (serial `events` queue), computes totals through `BasketTotalsReader` (the
+  same price update (serial `events` queue), computes totals through `BasketTotalsReader` (the
   one place that loads a basket for `BasketTotals`), and claims under the `BasketAlert` xmin token like
   `CheckAlertsHandler`. `BasketAlert.Check` picks the watched store: its `Host`, or the best complete
   store. The alert takes the watched total's currency at create (no total → 422 `NoWatchedTotal`) and
@@ -96,6 +107,14 @@ other kind of fact. Link to owners; don't restate them here.
     class: handlers are static methods that tests call directly.
   - `FindInvoker` returns a `NoHandlerExecutor` sentinel, not null, for an unhandled message. Assert
     against the sentinel; "not null" is vacuous.
+- **Retry rules sit on the worker's handler chains (`WorkerHandlerPolicy`), never on `opts.Policies`.**
+  Cooldown retries also run inside `InvokeAsync`, so in embedded mode a global rule held a failing API
+  request (a wrong password) for minutes. The same policy raises the scrape messages' execution timeout:
+  Wolverine's 60 s default is shorter than one slow Playwright scrape. Keep it below `InitialScrapeLease`.
+- **A scrape handler reloads the product and URL after the scrape** (`ScrapeOutcomeWriter.ReloadAsync`).
+  The scrape takes up to minutes; two URLs of one product run in parallel, and with the values read before
+  it both reported the same drop. A forced retry keeps the user's product name and sets `Error` only when
+  no other URL still works, because the dispatcher checks only `Active` products.
 - **Cancellation deliberately escapes the scrape handlers into the catch-all retry rule — do not give
   it a `Requeue()` policy.** A host shutdown surfaces as `OperationCanceledException`, not a scrape
   failure (which would count toward auto-pause). `Requeue()` retries immediately, burning every attempt
@@ -130,7 +149,7 @@ other kind of fact. Link to owners; don't restate them here.
   The basket history (`BasketHistory`) does not copy these rules: at each price change it rebuilds
   the URLs with their held prices and calls `BasketTotals`. It uses the current shipping rate,
   because rates are not versioned.
-- **A price must be > 0, enforced at the parser boundary.** `PriceParser` keeps the ASCII hyphen, so
+- **A price must be > 0, enforced at the parser boundary.** `PriceParser` keeps a leading minus, so
   `-$15.00` (a discount element) parses to `-15.00` and `$0.00` placeholders to zero; downstream, a
   non-positive value won the MIN, became history, and fired every "below" alert. Every
   `ScrapingResult.Price` originates in `PriceParser`, so the single `AsPrice` guard covers all routes,
@@ -138,6 +157,17 @@ other kind of fact. Link to owners; don't restate them here.
   detector is no backstop: at `SuspiciousCount == 1` it warns but persists. The imports bypass the
   parser, so they check it themselves: a CSV `target_price` ≤ 0 is a line error, and a backup price
   ≤ 0 is restored as null.
+- **`CurrencyDetector`: "$", "kr", "¥", "Rs" and a bare number take the currency of the site's country domain**;
+  an unambiguous symbol or ISO code, page metadata and `CurrencyOverride` win over it. Prices from before a
+  currency was known are stored as USD. `ScrapeOutcomeWriter.CorrectCurrencyLabelAsync` relabels the URL, its
+  history and the alerts, but only when `MislabelledCurrency` proves the label wrong (same number, currency far
+  from the dollar). EUR, GBP, CHF, CAD and AUD cannot be proven, so those alerts go dormant as usual.
+- **JSON-LD stock is judged per product: out of stock only when every offer is** (`JsonPathExtractor.IsOutOfStock`).
+  One sold-out size used to block the price. Do not scan every `availability` on the page for "any in stock":
+  a related product would then hide that this one is sold out.
+- **An element with several different amounts has no price.** `PriceParser` reads each amount as a token and
+  returns null when they differ ("$35 $25"), so the next selector is tried. Stripping everything but digits
+  and separators joined them into 3525, and read "Rs. 499" as 0.499.
 - **Never turn a `double` into a money `decimal`.** From .NET 11, `(decimal)499.9` is the exact binary
   value `499.8999999999999772…`, not `499.9`. Prices reach `decimal` only through strings
   (`PriceParser`, `JsonValue.ToString()`). Test data from `[InlineData]` doubles goes through a
@@ -154,11 +184,14 @@ other kind of fact. Link to owners; don't restate them here.
   a group can be a wishlist of different products, where the cheapest saves nothing on the others.
   - **Read paths obey the same rule.** History may hold other currencies (a URL that changed
     currency, a re-anchor), so the at-lowest flag, the product statistics, the sparklines and the
-    comparison history filter price points to the product's (or URL's) currency. A sparkline point is the day's MIN, not the last scrape.
+    comparison history filter price points to the product's (or URL's) currency. A sparkline point is the price at the end of the day.
     The product page's best-price highlight (`#lib/utils/bestPrice.ts`) also skips paused URLs.
   - **A re-anchor clears `PreviousPrice`.** It has no currency of its own, so a USD baseline next to a
     EUR price showed USD 100 → EUR 92 as an 8 % drop (dashboard, price-drop filter, webhook `OldPrice`).
     The frontend already renders a null `previousPrice` as "no change".
+- **Every read of price history goes through `PriceSeriesLoader`** (or `GetPriceHistory`, for the product
+  chart). It adds the price each URL held when the window opened; the rows inside the window alone showed a
+  product with a stable price as having no history, and a rise as the lowest price.
 - **A history series covers only the time its price is known** (`GetPriceHistory`). History is
   change-only (`RecordPriceHistoryHandler` skips an unchanged price), so a series is: the price held
   before the window, drawn from the window start; the changes in the window; and the last price at
@@ -233,8 +266,8 @@ other kind of fact. Link to owners; don't restate them here.
 - **A failing URL backs off: `ProductUrl.BackoffUntil`** (2h from the second failure in a row,
   doubling, capped at 24h). `ConsecutiveFailures` drives it, not `FailureCount`, because 429s never
   spend the auto-pause budget and were otherwise retried at the normal interval forever. The
-  dispatcher filters it **in the stage-1 SQL, never in `IsDue`**: a backed-off URL is not re-stamped,
-  stays the oldest candidate, and would fill the over-fetch window. Every streak end clears it
+  dispatcher filters it, the check interval and the cache TTL **in SQL, before the `Take`**: a URL that is
+  not due is not re-stamped, stays the oldest, and enough of them starve every due URL. Every streak end clears it
   (success, out-of-stock, `Resume()`, so also the manual retry).
 - **`ProductAttention` owns "does this product need the user"; `AlertProximity` owns "near target".**
   The list row (`attention`, `closestAlert`), the `needsAction`/`nearTarget` filters and their counts
@@ -281,6 +314,7 @@ missing Postgres can't silently drop provider coverage. Known classes:
   `ProductConfiguration`, `ProductUrlConfiguration`, `TagConfiguration`) and validators read those. A
   JSON column is measured on the exact serialized string (`StoreValidationHelper.Serialize*`), not
   field by field. A batch save (`ImportProducts`) rejects the oversized row, not the whole file.
+- **NULL sorts first on `DESC` in Postgres, last in SQLite.** Order by `value == null` first.
 - **The trigram index must match EF's emitted cast.** EF emits `lower(("Url")::text)`; an index on
   `lower("Url")` is ignored. `IX_ProductUrls_Url_trgm` is raw SQL kept out of the EF model (SQLite has
   no pg_trgm). Verify with `query.ToQueryString()`, never a hand-written predicate.
@@ -314,7 +348,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **API keys cannot manage API keys.** Create and delete use `AuthPolicies.SessionOnly`; otherwise a
   leaked write key mints a non-expiring key that outlives its own expiry and revocation. Apply the
   policy to any new credential-management endpoint. (`ChangePassword` and `DeleteAccount` are safe for
-  a key: both re-verify the current password.)
+  a key: both re-verify the current password.) An endpoint that re-issues the session cookie needs the policy
+  too, or a key is exchanged for a session: `UpdateProfile` has it, and the anonymous `ConfirmEmailChange`
+  skips the cookie for a key.
 - **Scraped text is attacker-controlled.** The merchant page sets the product name; HTML-encode it in
   any HTML output (`EmailService.Html`). Discord, Telegram, Pushover, and ntfy (JSON body, not headers) send it as plain text.
 - **SecurityStamp rules for new endpoints:** any credential/identity mutation re-issues the cookie via
@@ -322,8 +358,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   `stampGuard.Refresh(id, newStamp)`; after deleting a user call `stampGuard.Evict(id)`. Response records
   carry the stamp with `[property: JsonIgnore]`.
 - **`ApiKeyScopeMiddleware` is middleware, not per-endpoint authorization**, so it can't be forgotten
-  on a new slice. It must run after `UseAuthentication()` and after `UseHttpMetrics()` /
-  `RequestLoggingMiddleware` (its 403s must be logged and counted). Unlike CSRF and rate limiting it is
+  on a new slice. It must run after `UseAuthentication()`. `UseHttpMetrics()` and `RequestLoggingMiddleware`
+  come before everything that can answer a request, `ExceptionMiddleware` included, or a rejection is not
+  counted and an exception is counted as a 200. Unlike CSRF and rate limiting it is
   NOT skipped in Testing.
 - **Cookie `Secure` policy is gated on `IsProduction()`**, not `!IsDevelopment()`, which would break Testing.
 - **`Login` verifies a decoy hash for an unknown email** so response time doesn't reveal accounts. The
@@ -370,6 +407,10 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **Enum → API strings:** `Enum.ToApiString()` lowercases the first letter only (`PercentDrop → "percentDrop"`).
 - **CSV import:** CsvHelper with trim+lowercase header matching and silenced
   `HeaderValidated`/`MissingFieldFound`/`BadDataFound`, so optional columns are forgiving.
+  An export must import again: several URLs of a product share the `url` cell (` | `), and a text cell that a
+  spreadsheet would run as a formula gets a leading `'`, which the import removes.
+- **Do not parse fetched HTML with AngleSharp's `OpenAsync(req => req.Content(html))`.** It decodes the string
+  again by its `meta charset` ("CafÃ©"). `HtmlCharset` picks the encoding once and parses the string.
 - **A client that fetches a user-chosen URL uses `.UsePublicAddressesOnly()`** (`PublicAddressHandler`):
   today the scraper, the webhook dispatcher, and ntfy. Fixed-host clients (Telegram, Pushover, ECB, Discord's
   prefix-validated URL) do not need it. `DependencyInjectionTests.UserUrlClient_UsesThePublicAddressHandler`
@@ -424,6 +465,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **Never read back a `$state`/store in the same `$effect` that writes it** — proxies make
   `current !== newValue` re-fire forever (`effect_update_depth_exceeded`), often only on a rare path.
   For one-shot loader logic use `onMount` + the raw `data` prop.
+- **After Back, filters mirrored with `replaceState` are in `page.shallow?.url`**, while `page.url` is the
+  address from before it. A page that is navigated to from itself is reused, so read the URL in
+  `afterNavigate`, not only at init (dashboard).
 - **A page renders its list from `data`, not from a `#lib/stores/*` module.** Copying `data` into a
   store inside `$effect` means the server HTML (effects do not run there) shows the empty state until
   hydration. Use a writable `$derived(data.x)` for local edits; a new load replaces it. Never call a
@@ -434,7 +478,7 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **`liveRefresh()`** (`#lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
   The SSE URL is `${API_BASE}/events` — `API_BASE` already contains `/api/v1` (`liveUpdates.test.ts`
   guards the doubled prefix). `liveUpdates` closes the `EventSource` on every error and reconnects
-  on its own backoff (2 s doubling to 60 s, jittered, none while the tab is hidden); the browser's
+  on its own backoff (2 s doubling to 60 s, jittered, none while the tab is hidden), then refreshes once for the missed pushes; the browser's
   built-in retry hit a down server every few seconds from every tab (#86).
 - **The service worker's account caches** (`ophi-pages`, `ophi-api`; rules in
   `#lib/offline/cache-policy.ts`) hold one account's data. They survive app updates, so they must be

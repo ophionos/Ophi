@@ -323,7 +323,8 @@ public class GetProductHandlerTests : IDisposable
         // Add price points - some within 90 days, some outside
         var pricePoints = new[]
         {
-            new PricePoint { ProductId = product.Id, Price = 50.00m, RecordedAt = DateTime.UtcNow.AddDays(-100) }, // Outside 90 days
+            new PricePoint { ProductId = product.Id, Price = 50.00m, RecordedAt = DateTime.UtcNow.AddDays(-100) }, // Outside 90 days, and
+            new PricePoint { ProductId = product.Id, Price = 90.00m, RecordedAt = DateTime.UtcNow.AddDays(-95) },  // replaced before the window opened
             new PricePoint { ProductId = product.Id, Price = 80.00m, RecordedAt = DateTime.UtcNow.AddDays(-30) },  // Within 90 days
             new PricePoint { ProductId = product.Id, Price = 100.00m, RecordedAt = DateTime.UtcNow.AddDays(-1) }   // Within 90 days
         };
@@ -335,10 +336,10 @@ public class GetProductHandlerTests : IDisposable
         // Act
         var result = await _handler.Handle(query, TestContext.Current.CancellationToken);
 
-        // Assert - should only include the last 90 days prices (80 and 100)
+        // Assert - the price held when the window opened (90) and the changes in it (80 and 100)
         result.Statistics.Min.Should().Be(80.00m);
         result.Statistics.Max.Should().Be(100.00m);
-        result.Statistics.Average.Should().Be(90.00m); // (80 + 100) / 2
+        result.Statistics.Average.Should().Be(90.00m); // (90 + 80 + 100) / 3
     }
 
     [Fact]
@@ -548,5 +549,38 @@ public class GetProductHandlerTests : IDisposable
         _dbContext.Dispose();
         _connection.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public async Task Handle_PriceUnchangedForLongerThanTheWindow_StatisticsUseTheHeldPrice()
+    {
+        // History is change-only: a price set 200 days ago is still the price of every day since.
+        var product = CreateProduct("Stable", "https://example.com/stable");
+        product.CurrentPrice = 100m;
+        _dbContext.Products.Add(product);
+        _dbContext.PricePoints.Add(new PricePoint { ProductId = product.Id, ProductUrlId = product.ProductUrls.Single().Id, Price = 100m, RecordedAt = DateTime.UtcNow.AddDays(-200) });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var stats = (await _handler.Handle(new GetProduct.Query(product.Id, _testUserId), TestContext.Current.CancellationToken)).Statistics;
+
+        stats.Should().Be(new GetProduct.StatisticsDto(100m, 100m, 100m, 100m));
+    }
+
+    [Fact]
+    public async Task Handle_PriceRoseYesterday_LowestIsThePriceHeldBefore()
+    {
+        var product = CreateProduct("Rose", "https://example.com/rose");
+        product.CurrentPrice = 120m;
+        _dbContext.Products.Add(product);
+        var urlId = product.ProductUrls.Single().Id;
+        _dbContext.PricePoints.AddRange(
+            new PricePoint { ProductId = product.Id, ProductUrlId = urlId, Price = 100m, RecordedAt = DateTime.UtcNow.AddDays(-300) },
+            new PricePoint { ProductId = product.Id, ProductUrlId = urlId, Price = 120m, RecordedAt = DateTime.UtcNow.AddDays(-1) });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var stats = (await _handler.Handle(new GetProduct.Query(product.Id, _testUserId), TestContext.Current.CancellationToken)).Statistics;
+
+        stats.Min.Should().Be(100m);
+        stats.Max.Should().Be(120m);
     }
 }

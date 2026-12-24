@@ -47,7 +47,7 @@ public static class SendAlertNotificationHandler
             return outgoing;
         }
 
-        var productUrl = alert.Product.GetPrimaryUrl()?.Url ?? "";
+        var productUrl = (alert.Product.GetBestPricedUrl() ?? alert.Product.GetPrimaryUrl())?.Url ?? "";
 
         // The sentence structure differs per condition, but the target itself goes through the same
         // formatter the email and Discord templates use — that is the piece that drifted before.

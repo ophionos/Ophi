@@ -1,5 +1,6 @@
 import type { PageLoad } from './$types';
 import { api, type Basket, type BasketAlert, type BasketHistory, type ShippingRate } from '#lib/api/client.ts';
+import { rethrowNotFound } from '#lib/utils/notFound.ts';
 
 export const load: PageLoad = async ({ fetch, parent, params }) => {
 	const { user } = await parent();
@@ -12,11 +13,11 @@ export const load: PageLoad = async ({ fetch, parent, params }) => {
 		};
 
 	const client = api.withFetch(fetch);
-	// A missing basket throws (404) like the comparison detail loader. The rates only tell
+	// A missing basket renders the 404 page like the comparison detail loader. The rates only tell
 	// "free" from "no shipping cost set", so a failed call leaves them empty. A failed history
 	// call only hides the chart, and a failed alerts call only hides the alerts.
 	const [basket, rates, history, alerts] = await Promise.all([
-		client.getBasket(params.id),
+		client.getBasket(params.id).catch(rethrowNotFound('Basket')),
 		client.listShippingRates().catch(() => ({ items: [] as ShippingRate[] })),
 		client.getBasketHistory(params.id).catch(() => null),
 		client.listBasketAlerts(params.id).catch(() => null)

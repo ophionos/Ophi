@@ -92,6 +92,9 @@ public static class AddProductUrl
             };
 
             dbContext.ProductUrls.Add(productUrl);
+            // The dispatcher checks only Active products, so on an errored one the new URL would never be scraped.
+            if (product.Status == ProductStatus.Error)
+                product.MarkActive();
             try
             {
                 await dbContext.SaveChangesAsync(cancellationToken);

@@ -57,7 +57,7 @@ public class ScrapeNewProductLiveUpdateTests : IDisposable
 
     private Task InvokeAsync(Guid productUrlId) => ScrapeNewProductHandler.HandleAsync(
         new ScrapeProductUrlCommand(productUrlId), _dbContext, _scrapingServiceMock.Object,
-        _autoCreateStoreServiceMock.Object, _configProviderMock.Object, TimeProvider.System,
+        _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()), TimeProvider.System,
         _busMock.Object, _loggerMock.Object, TestContext.Current.CancellationToken);
 
     private void VerifyScrapeCompletedPublished(Guid productId, Times times) =>

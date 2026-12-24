@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using AngleSharp.Dom;
 using Json.Path;
+using Ophi.Infrastructure.Scraping.Adapters;
 
 namespace Ophi.Infrastructure.Scraping;
 
@@ -108,15 +109,45 @@ internal static class JsonPathExtractor
         }
     }
 
+    private sealed record Offer(string? Price, string? Availability)
+    {
+        public bool IsOutOfStock => Availability is not null && IsOutOfStockValue(Availability);
+    }
+
     /// <summary>
     /// Enumerates the offer prices of every JSON-LD <c>Product</c> node, in document order: at any
     /// depth (so inside <c>@graph</c> or an array), with <c>@type</c> as a string or an array, and
     /// <c>offers</c> as an object or an array. Per offer it takes <c>price</c>, then <c>lowPrice</c>
-    /// (AggregateOffer), then <c>priceSpecification.price</c>.
+    /// (AggregateOffer), then <c>priceSpecification.price</c> (of the first entry that has one).
+    /// Offers of one product that are sold out come after the ones that can be bought.
     /// Anchored on the Product node because a plain <c>$..offers.price</c> also matches offers in an
     /// <c>ItemList</c> of related products, which some themes emit ahead of the product (#136).
     /// </summary>
-    public static IEnumerable<string> ExtractProductOfferPrices(IEnumerable<string> jsonLdContents)
+    public static IEnumerable<string> ExtractProductOfferPrices(IEnumerable<string> jsonLdContents) =>
+        ProductOffers(jsonLdContents, includeLists: true)
+            .SelectMany(offers => offers.OrderBy(o => o.IsOutOfStock))
+            .Select(o => o.Price)
+            .OfType<string>();
+
+    /// <summary>
+    /// True when the page's product cannot be bought in any variant. The first product that states an
+    /// availability decides; related products (in an <c>ItemList</c>, or after it) do not. Without a
+    /// product, any out-of-stock value counts.
+    /// </summary>
+    public static bool IsOutOfStock(string[] jsonLdContents)
+    {
+        var product = ProductOffers(jsonLdContents, includeLists: false)
+            .FirstOrDefault(offers => offers.Any(o => o.Availability != null));
+        return product != null
+            ? product.Where(o => o.Availability != null).All(o => o.IsOutOfStock)
+            : ExtractAvailability(jsonLdContents).Any(IsOutOfStockValue);
+    }
+
+    private static bool IsOutOfStockValue(string availability) =>
+        CommonSelectors.OutOfStockSchemaValues.Any(v => availability.Contains(v, StringComparison.OrdinalIgnoreCase));
+
+    // One list per product. The variants of a ProductGroup are one product.
+    private static IEnumerable<List<Offer>> ProductOffers(IEnumerable<string> jsonLdContents, bool includeLists)
     {
         foreach (var content in jsonLdContents)
         {
@@ -130,48 +161,71 @@ internal static class JsonPathExtractor
                 continue;
             }
 
-            var prices = new List<string>();
-            CollectProductOfferPrices(root, prices);
-            foreach (var price in prices)
-                yield return price;
+            var products = new List<List<Offer>>();
+            CollectProducts(root, products, includeLists);
+            foreach (var offers in products)
+                yield return offers;
         }
     }
 
-    private static void CollectProductOfferPrices(JsonNode? node, List<string> prices)
+    private static void CollectProducts(JsonNode? node, List<List<Offer>> products, bool includeLists)
     {
         switch (node)
         {
             case JsonArray array:
                 foreach (var item in array)
-                    CollectProductOfferPrices(item, prices);
+                    CollectProducts(item, products, includeLists);
                 break;
 
-            case JsonObject obj when IsProduct(obj["@type"]):
-                var offers = obj["offers"];
-                // Not `cond ? array : [offers]`: that types the literal as a JsonArray, and adding a
-                // node that already has a parent throws.
-                IEnumerable<JsonNode?> offerList = offers is JsonArray offerArray ? offerArray : new[] { offers };
-                foreach (var offer in offerList)
-                {
-                    if (offer is not JsonObject offerObj) continue;
-                    var price = ScalarOrNull(offerObj["price"])
-                        ?? ScalarOrNull(offerObj["lowPrice"])
-                        ?? ScalarOrNull(offerObj["priceSpecification"]?["price"]);
-                    if (price != null) prices.Add(price);
-                }
+            case JsonObject obj when HasType(obj, "Product", "IndividualProduct"):
+                products.Add(ReadOffers(obj["offers"]).ToList());
+                break;
+
+            case JsonObject obj when HasType(obj, "ProductGroup"):
+                var variants = new List<List<Offer>>();
+                CollectProducts(obj["hasVariant"], variants, includeLists);
+                products.Add([.. ReadOffers(obj["offers"]), .. variants.SelectMany(v => v)]);
+                break;
+
+            case JsonObject obj when !includeLists && HasType(obj, "ItemList"):
                 break;
 
             case JsonObject obj:
                 foreach (var (_, child) in obj)
-                    CollectProductOfferPrices(child, prices);
+                    CollectProducts(child, products, includeLists);
                 break;
         }
     }
 
-    private static bool IsProduct(JsonNode? type) => type switch
+    private static IEnumerable<Offer> ReadOffers(JsonNode? offers)
     {
-        JsonValue value => value.ToString() is "Product" or "IndividualProduct",
-        JsonArray array => array.Any(t => t is JsonValue v && v.ToString() is "Product" or "IndividualProduct"),
+        // Not `cond ? array : [offers]`: that types the literal as a JsonArray, and adding a
+        // node that already has a parent throws.
+        IEnumerable<JsonNode?> offerList = offers is JsonArray offerArray ? offerArray : new[] { offers };
+        foreach (var offer in offerList.OfType<JsonObject>())
+        {
+            yield return new Offer(
+                ScalarOrNull(offer["price"]) ?? ScalarOrNull(offer["lowPrice"]) ?? SpecificationPrice(offer["priceSpecification"]),
+                ScalarOrNull(offer["availability"]));
+
+            // An AggregateOffer can list the offers it sums up.
+            foreach (var inner in ReadOffers(offer["offers"]))
+                yield return inner;
+        }
+    }
+
+    // An object, or an array of them (unit price, list price...): the first scalar price.
+    private static string? SpecificationPrice(JsonNode? specification) => specification switch
+    {
+        JsonObject obj => ScalarOrNull(obj["price"]),
+        JsonArray array => array.OfType<JsonObject>().Select(o => ScalarOrNull(o["price"])).FirstOrDefault(p => p != null),
+        _ => null
+    };
+
+    private static bool HasType(JsonObject node, params string[] types) => node["@type"] switch
+    {
+        JsonValue value => types.Contains(value.ToString()),
+        JsonArray array => array.Any(t => t is JsonValue v && types.Contains(v.ToString())),
         _ => false
     };
 
@@ -181,8 +235,7 @@ internal static class JsonPathExtractor
 
     /// <summary>
     /// Enumerates every Schema.org availability value found in JSON-LD blocks (recursive descent).
-    /// Returns *all* matches across *all* blocks so callers can flag OOS when any single match
-    /// indicates unavailability — mirrors the old per-block regex semantics that this helper replaced.
+    /// Only for pages without a Product node; see <see cref="IsOutOfStock"/>.
     /// </summary>
     public static IEnumerable<string> ExtractAvailability(IEnumerable<string> jsonLdContents) =>
         ExtractAll(jsonLdContents, "$..availability");

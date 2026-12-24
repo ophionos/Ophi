@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import {
 		api,
 		type Store,
@@ -40,21 +39,19 @@
 		stores.set(pageData.stores);
 	});
 
-	// Auto-open the edit modal once on mount when arrived at via ?edit=<domain> (e.g. the
-	// store-config gear on a product page). Deliberately NOT inside the data-sync $effect
-	// above: that effect writes `stores`, and reading `stores.items` back in the same effect
-	// created a write→read cycle that looped forever (effect_update_depth_exceeded).
-	onMount(() => {
-		openStoreFromQueryParam();
+	// Open the edit modal when arriving via ?edit=<domain> (e.g. the store-config gear on a product
+	// page, or the command palette while already here). Runs on mount and on each navigation.
+	// Deliberately NOT inside the data-sync $effect above: that effect writes `stores`, and reading
+	// `stores.items` back in the same effect looped forever (effect_update_depth_exceeded).
+	afterNavigate((navigation) => {
+		if (navigation.to) openStoreFromQueryParam(navigation.to.url);
 	});
 
-	function openStoreFromQueryParam() {
-		const editDomain = page.url.searchParams.get('edit');
+	function openStoreFromQueryParam(url: URL) {
+		const editDomain = url.searchParams.get('edit');
 		if (!editDomain) return;
 
-		// Match against the loader data directly (not the reactive `stores` store) to keep this
-		// fully decoupled from the data-sync effect.
-		const match = findStoreForDomain(pageData.stores, editDomain);
+		const match = findStoreForDomain(stores.items, editDomain);
 
 		// Built-in stores are not editable (they have no DB row to update), so never auto-open
 		// the editor for them — this enforces the invariant regardless of how the ?edit link was
@@ -90,21 +87,18 @@
 		clearEditQueryParam();
 	}
 
+	// Errors propagate: the form shows them, with the field messages.
 	async function handleSave(data: CreateStoreRequest | UpdateStoreRequest) {
-		try {
-			if (editingStore) {
-				const updated = await api.updateStore(editingStore.id!, data as UpdateStoreRequest);
-				stores.update(editingStore.storeId, updated);
-				toast.success(`Store "${updated.name}" updated`);
-			} else {
-				const created = await api.createStore(data as CreateStoreRequest);
-				stores.add(created);
-				toast.success(`Store "${created.name}" created`);
-			}
-			handleCloseModal();
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : 'Failed to save store');
+		if (editingStore) {
+			const updated = await api.updateStore(editingStore.id!, data as UpdateStoreRequest);
+			stores.update(editingStore.storeId, updated);
+			toast.success(`Store "${updated.name}" updated`);
+		} else {
+			const created = await api.createStore(data as CreateStoreRequest);
+			stores.add(created);
+			toast.success(`Store "${created.name}" created`);
 		}
+		handleCloseModal();
 	}
 
 	function handleOpenTest(store: Store) {
@@ -157,17 +151,17 @@
 		}
 	}
 
+	// An import error propagates: the modal shows it.
 	async function handleImport(data: StoreImportRequest) {
+		await api.importStore(data);
+		importModalOpen = false;
+		toast.success('Store configuration imported');
+		// importStore returns only a partial store; re-fetch the full list so the
+		// imported store renders with all fields.
 		try {
-			await api.importStore(data);
-			importModalOpen = false;
-			// importStore returns only a partial store; re-fetch the full list so the
-			// imported store renders with all fields.
-			const refreshed = await api.getStores();
-			stores.set(refreshed.items);
-			toast.success('Store configuration imported');
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : 'Failed to import store');
+			stores.set((await api.getStores()).items);
+		} catch {
+			toast.error('Reload the page to see the imported store');
 		}
 	}
 

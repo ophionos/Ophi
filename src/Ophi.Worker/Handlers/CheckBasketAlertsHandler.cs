@@ -17,13 +17,14 @@ namespace Ophi.Worker.Handlers;
 public static class CheckBasketAlertsHandler
 {
     public static async Task<IEnumerable<BasketAlertTriggeredEvent>> HandleAsync(
-        PriceUpdatedEvent @event,
+        CheckBasketAlertsRequested request,
         OphiDbContext dbContext,
         IOptions<AlertSettings> alertSettings,
         TimeProvider timeProvider,
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var @event = request.Update;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var cooldown = TimeSpan.FromMinutes(alertSettings.Value.CooldownMinutes);
 
@@ -71,6 +72,8 @@ public static class CheckBasketAlertsHandler
             {
                 logger.LogInformation(ex,
                     "Concurrent worker already claimed basket alerts for product {ProductId}; skipping this batch", @event.ProductId);
+                // The claims are still tracked as modified, and Wolverine saves this context after the handler.
+                dbContext.ChangeTracker.Clear();
                 return [];
             }
         }

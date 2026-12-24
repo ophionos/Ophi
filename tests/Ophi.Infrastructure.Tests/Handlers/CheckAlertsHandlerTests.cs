@@ -32,7 +32,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         var triggered = result.ToList();
@@ -57,7 +57,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -82,7 +82,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         var triggered = result.ToList();
@@ -110,7 +110,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().HaveCount(1);
@@ -131,7 +131,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -152,7 +152,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -175,7 +175,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert — LastTriggeredAt should be saved to DB to prevent double-trigger race
         var savedAlert = await DbContext.Alerts.FindAsync([alert.Id], TestContext.Current.CancellationToken);
@@ -200,7 +200,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -221,7 +221,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().HaveCount(1);
@@ -247,7 +247,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -273,7 +273,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert — both alerts should trigger
         result.Should().HaveCount(2);
@@ -296,7 +296,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert — only below should trigger
         result.Should().HaveCount(1);
@@ -322,7 +322,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert — only alert2 should trigger
         result.Should().HaveCount(1);
@@ -348,7 +348,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().HaveCount(1);
@@ -369,7 +369,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().HaveCount(1);
@@ -394,7 +394,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -416,7 +416,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeEmpty();
@@ -441,10 +441,10 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act — Call handler twice with the same event
         var result1 = (await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         var result2 = (await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         // Assert
         result1.Should().HaveCount(1, "First call should trigger the alert");
@@ -466,7 +466,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act — Call handler once
         var result1 = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert — Immediately after first call, check the DB state
         result1.Should().HaveCount(1, "First call should trigger the alert");
@@ -476,7 +476,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
         // Act — Second call immediately after
         var result2 = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         result2.Should().BeEmpty("Second call should not trigger because alert.LastTriggeredAt prevents it within cooldown window");
@@ -510,11 +510,11 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         // Without LastTriggeredAt being persisted before the first call returns, the second
         // context's fresh query would still see LastTriggeredAt == null and re-fire.
         var firstResult = (await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         await using var secondContext = TestDbContextFactory.Attach(Connection);
         var secondResult = (await CheckAlertsHandler.HandleAsync(
-            @event, secondContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(@event), secondContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         // Assert
         firstResult.Should().HaveCount(1, "first call fires the alert");
@@ -544,9 +544,9 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         await using var ctxB = TestDbContextFactory.Attach(Connection);
 
         var taskA = CheckAlertsHandler.HandleAsync(
-            @event, ctxA, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), ctxA, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
         var taskB = CheckAlertsHandler.HandleAsync(
-            @event, ctxB, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), ctxB, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Act
         var results = await Task.WhenAll(taskA, taskB);
@@ -576,7 +576,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         // Act — invoke through a fresh context that has never seen the alert before.
         await using var freshContext = TestDbContextFactory.Attach(Connection);
         var result = (await CheckAlertsHandler.HandleAsync(
-            @event, freshContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(@event), freshContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         // Assert
         result.Should().HaveCount(1, "fresh context still re-evaluates cooldown from the DB-persisted timestamp");
@@ -603,7 +603,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
             product.Id, 100m, 75m, "EUR", OldCurrency: "USD");
 
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         result.Should().BeEmpty();
     }
@@ -624,7 +624,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         var @event = new PriceUpdatedEvent(product.Id, 100m, 75m, "EUR", OldCurrency: "USD");
 
         await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         var reloaded = await DbContext.Alerts.AsNoTracking()
             .FirstAsync(a => a.Id == alert.Id, TestContext.Current.CancellationToken);
@@ -647,7 +647,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         var @event = new PriceUpdatedEvent(product.Id, 100m, 75m, "USD", OldCurrency: "USD");
 
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
     }
@@ -668,7 +668,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         var @event = new PriceUpdatedEvent(product.Id, 100m, 75m, "EUR", OldCurrency: "EUR");
 
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1, "a 25% drop from EUR 100 to EUR 75 is a real 25% drop");
     }
@@ -688,7 +688,7 @@ public class CheckAlertsHandlerTests : HandlerTestBase
         var @event = new PriceUpdatedEvent(product.Id, 100m, 75m, "EUR", OldCurrency: "USD");
 
         var result = await CheckAlertsHandler.HandleAsync(
-            @event, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new CheckAlertsRequested(@event), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         result.Should().BeEmpty();
     }
@@ -733,4 +733,33 @@ public class CheckAlertsHandlerTests : HandlerTestBase
     }
 
     #endregion
+
+    [Theory]
+    [InlineData(true, 45, true)]
+    [InlineData(true, 80, false)]
+    [InlineData(false, 45, false)]
+    public async Task HandleAsync_FirstPriceInAnotherCurrency_IsAdoptedOnlyByAnAlertWhoseCurrencyNobodyChose(
+        bool assumed, int price, bool fires)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var product = CreateProduct("Euro store", price, null);
+        product.Currency = "EUR";
+        DbContext.Products.Add(product);
+        DbContext.Alerts.Add(new Alert
+        {
+            Id = Guid.NewGuid(), ProductId = product.Id, UserId = product.UserId,
+            TargetPrice = 50m, Condition = AlertCondition.Below, CurrencyIsAssumed = assumed
+        });
+        await DbContext.SaveChangesAsync(ct);
+
+        var triggered = await CheckAlertsHandler.HandleAsync(
+            new CheckAlertsRequested(new PriceUpdatedEvent(product.Id, null, price, "EUR")),
+            DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, ct);
+
+        triggered.Any().Should().Be(fires);
+        DbContext.ChangeTracker.Clear();
+        var alert = await DbContext.Alerts.SingleAsync(a => a.ProductId == product.Id, ct);
+        alert.Currency.Should().Be(assumed ? "EUR" : "USD");
+        alert.CurrencyIsAssumed.Should().BeFalse();
+    }
 }

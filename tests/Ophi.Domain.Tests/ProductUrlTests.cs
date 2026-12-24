@@ -328,7 +328,7 @@ public class ProductUrlTests
     public void RequestImmediateRescrape_MarksDueAndResumes()
     {
         // The manual retry path: the URL must be due now (LastCheckedAt null so the dispatcher's
-        // IsDue short-circuits true) and active with a clean budget so a previously paused/errored
+        // due query takes it) and active with a clean budget so a previously paused/errored
         // URL is picked up again.
         var url = new ProductUrl
         {

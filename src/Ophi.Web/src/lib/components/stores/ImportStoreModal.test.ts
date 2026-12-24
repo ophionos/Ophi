@@ -37,6 +37,20 @@ describe('ImportStoreModal', () => {
 	});
 
 	describe('JSON parsing', () => {
+		it('should import the currency override that the export writes', async () => {
+			const onImport = vi.fn().mockResolvedValue(undefined);
+			render(ImportStoreModal, { props: { ...defaultProps, onImport } });
+			await fireEvent.input(screen.getByPlaceholderText(/storeId/), {
+				target: {
+					value: '{"storeId":"x","name":"X","domainPatterns":["x.com"],"selectors":{},"currencyOverride":"EUR"}'
+				}
+			});
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+			expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ currencyOverride: 'EUR' }));
+		});
+
 		it('should show error for invalid JSON', async () => {
 			render(ImportStoreModal, { props: defaultProps });
 			const textarea = screen.getByPlaceholderText(/storeId/);

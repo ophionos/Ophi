@@ -7,7 +7,8 @@ namespace Ophi.Api.Features.Account;
 /// The account backup file (B-1). Shared by <see cref="ExportBackup"/> and <see cref="ImportBackup"/>.
 /// <para>
 /// Members added after version 1 (<c>ShippingRates</c>, <c>Baskets</c>, <c>Settings.ShowLandedPrices</c>,
-/// <c>BackupProduct.Ref</c>) default when
+/// <c>BackupProduct.Ref</c>, <c>BackupProductUrl.LastSucceededAt</c>,
+/// <c>BackupBasketAlert.LastTriggeredAt</c> / <c>TriggerCount</c>, <c>BackupStore.IsAutoCreated</c>) default when
 /// the file lacks them, so older backups still import without a version bump.
 /// </para>
 /// <para>
@@ -73,7 +74,8 @@ public record BackupBasket(string Name, string? Description, IReadOnlyList<Backu
     IReadOnlyList<BackupBasketAlert>? Alerts = null);
 
 /// <summary><paramref name="Host"/> null watches the best store.</summary>
-public record BackupBasketAlert(decimal TargetTotal, string Currency, string? Host, bool Active);
+public record BackupBasketAlert(decimal TargetTotal, string Currency, string? Host, bool Active,
+    DateTime? LastTriggeredAt = null, int TriggerCount = 0);
 
 /// <summary><paramref name="ProductRef"/> is the <see cref="BackupProduct.Ref"/> of a product in the same file.</summary>
 public record BackupBasketItem(Guid ProductRef, int Quantity);
@@ -92,7 +94,8 @@ public record BackupStore(
     string? CurrencyOverride,
     string? AffiliateParamName,
     string? AffiliateTag,
-    string? CustomUserAgent);
+    string? CustomUserAgent,
+    bool IsAutoCreated = false);
 
 public record BackupProduct(
     string Name,
@@ -123,7 +126,8 @@ public record BackupProductUrl(
     string Status,
     bool IsOutOfStock,
     string? Selector,
-    string SelectorType);
+    string SelectorType,
+    DateTime? LastSucceededAt = null);
 
 public record BackupPricePoint(Guid? UrlRef, decimal Price, string Currency, DateTime RecordedAt);
 
@@ -134,4 +138,5 @@ public record BackupAlert(
     string Currency,
     bool Active,
     DateTime? LastTriggeredAt,
-    int TriggerCount);
+    int TriggerCount,
+    bool CurrencyIsAssumed = false);

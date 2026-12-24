@@ -203,4 +203,20 @@ public class AddProductUrlHandlerTests : IDisposable
         _connection.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [Theory]
+    [InlineData(ProductStatus.Error, ProductStatus.Active)]
+    [InlineData(ProductStatus.Paused, ProductStatus.Paused)]
+    [InlineData(ProductStatus.Pending, ProductStatus.Pending)]
+    public async Task Handle_AddingAStore_ReactivatesOnlyAnErroredProduct(ProductStatus before, ProductStatus after)
+    {
+        // The worker skips every product that is not Active, so the replacement store was never scraped.
+        var product = TestEntityFactory.Product(_testUserId).WithStatus(before).Build();
+        _dbContext.Products.Add(product);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await _handler.Handle(new AddProductUrl.Command(product.Id, "https://new.example/p") { UserId = _testUserId }, TestContext.Current.CancellationToken);
+
+        product.Status.Should().Be(after);
+    }
 }

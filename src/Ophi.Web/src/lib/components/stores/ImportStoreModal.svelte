@@ -45,7 +45,8 @@
 				domainPatterns: data.domainPatterns,
 				selectors: data.selectors,
 				priceLocale: data.priceLocale,
-				requiresJavaScript: data.requiresJavaScript
+				requiresJavaScript: data.requiresJavaScript,
+				currencyOverride: data.currencyOverride
 			};
 		} catch {
 			error = 'Invalid JSON format';

@@ -13,7 +13,7 @@ internal static class WebhookValidation
     private static readonly string ValidEventsList = string.Join(", ", ValidEvents);
 
     internal static IRuleBuilderOptions<T, List<string>> MustContainValidEvents<T>(this IRuleBuilder<T, List<string>> rule) =>
-        rule.Must(events => events.All(e => ValidEvents.Contains(e, StringComparer.OrdinalIgnoreCase)))
+        rule.Must(events => events is null || events.All(e => ValidEvents.Contains(e, StringComparer.OrdinalIgnoreCase)))
             .WithMessage($"Events must be one of: {ValidEventsList}");
 
     /// <summary>

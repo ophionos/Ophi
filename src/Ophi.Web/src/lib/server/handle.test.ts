@@ -93,6 +93,28 @@ describe('createHandle', () => {
 		expect(forwardedHeaders().get('x-forwarded-for')).toBeNull();
 	});
 
+	it('should drop connection headers when proxying a request', async () => {
+		const event = makeEvent('/api/v1/products');
+		// Set after construction: a browser-like Request refuses some of these names.
+		const headers = new Headers({
+			Connection: 'keep-alive',
+			'Keep-Alive': 'timeout=5',
+			Expect: '100-continue',
+			Upgrade: 'h2c',
+			'Transfer-Encoding': 'chunked',
+			Accept: 'application/json'
+		});
+		Object.defineProperty(event, 'request', { value: { method: 'GET', headers } });
+
+		await runHandle(event);
+
+		const sent = forwardedHeaders();
+		for (const name of ['connection', 'keep-alive', 'expect', 'upgrade', 'transfer-encoding']) {
+			expect(sent.get(name)).toBeNull();
+		}
+		expect(sent.get('accept')).toBe('application/json');
+	});
+
 	it('should set security headers when serving a page', async () => {
 		const response = await runHandle(makeEvent('/dashboard'));
 

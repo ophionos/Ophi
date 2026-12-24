@@ -110,6 +110,8 @@ public static class CreateAlert
                 // so that is what the target means. Pinning it here is what lets a later re-anchor
                 // be detected as a mismatch instead of silently re-denominating the target.
                 Currency = product.Currency,
+                // Without a price the user saw no currency; the first price decides.
+                CurrencyIsAssumed = product.CurrentPrice is null,
                 Condition = condition,
                 IsActive = true
             };

@@ -9,6 +9,11 @@ public class DiscordWebhookService(
     TimeProvider timeProvider,
     ILogger<DiscordWebhookService> logger) : IDiscordService
 {
+    // Discord rejects the whole message when a field is over its limit
+    private const int MaxTitleLength = 256;
+    private const int MaxFieldNameLength = 256;
+    private const int MaxFieldValueLength = 1024;
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
@@ -33,13 +38,15 @@ public class DiscordWebhookService(
             {
                 new
                 {
-                    title = alert.Store is null ? $"Price Alert: {alert.ProductName}" : $"Basket Alert: {alert.ProductName}",
+                    title = TextTruncator.Truncate(
+                        alert.Store is null ? $"Price Alert: {alert.ProductName}" : $"Basket Alert: {alert.ProductName}",
+                        MaxTitleLength),
                     url = string.IsNullOrWhiteSpace(alert.ProductUrl) ? null : alert.ProductUrl,
                     color = 3066993, // Green
                     fields = new[]
                     {
-                        new { name = alert.Store is null ? "Current Price" : $"Total at {alert.Store}", value = $"{alert.Currency} {PriceFormatter.FormatPrice(alert.CurrentPrice)}", inline = true },
-                        new { name = "Target", value = AlertTargetFormatter.Describe(alert.TargetPrice, alert.Condition, alert.Currency), inline = true }
+                        new { name = TextTruncator.Truncate(alert.Store is null ? "Current Price" : $"Total at {alert.Store}", MaxFieldNameLength), value = TextTruncator.Truncate($"{alert.Currency} {PriceFormatter.FormatPrice(alert.CurrentPrice)}", MaxFieldValueLength), inline = true },
+                        new { name = "Target", value = TextTruncator.Truncate(AlertTargetFormatter.Describe(alert.TargetPrice, alert.Condition, alert.Currency), MaxFieldValueLength), inline = true }
                     },
                     footer = new { text = "Ophi Price Tracker" },
                     timestamp = timeProvider.GetUtcNow().UtcDateTime.ToString("o")

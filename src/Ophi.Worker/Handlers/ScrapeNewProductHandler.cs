@@ -1,15 +1,18 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Messages.Commands;
 using Ophi.Domain.Messages.Events;
 using Ophi.Domain.Services;
 using Ophi.Infrastructure.Persistence;
+using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Metrics;
 using Ophi.Infrastructure.Scraping;
 using Ophi.Infrastructure.Scraping.Adapters;
+using Ophi.Worker.Settings;
 using Wolverine;
 using Wolverine.Attributes;
 
@@ -32,6 +35,7 @@ public static class ScrapeNewProductHandler
         IScrapingService scrapingService,
         IAutoCreateStoreService autoCreateStoreService,
         IStoreConfigProvider configProvider,
+        IOptions<WorkerSettings> workerSettings,
         TimeProvider timeProvider,
         IMessageBus bus,
         ILogger logger,
@@ -105,13 +109,21 @@ public static class ScrapeNewProductHandler
                 cancellationToken: cancellationToken);
             stopwatch.Stop();
 
+            // A scrape takes up to minutes; apply its result to the rows as they are now.
+            if (!await ScrapeOutcomeWriter.ReloadAsync(dbContext, productUrl, product, cancellationToken))
+            {
+                logger.LogInformation("Product URL {ProductUrlId} was removed during its scrape", command.ProductUrlId);
+                return null;
+            }
+
             // Success with price and not out of stock
             if (result is { Success: true, Price: not null } && !result.IsOutOfStock)
             {
-                product.Name = result.Name ?? product.Name;
-                product.ImageUrl = result.ImageUrl;
+                ApplyDetails(product, result);
                 product.MarkActive();
 
+                await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
+                    dbContext, productUrl, product, result.Price.Value, result.Currency, cancellationToken);
                 productUrl.RecordSuccessfulScrape(result.Price.Value, result.Currency, now);
                 productUrl.Selector = result.DetectedSelector ?? productUrl.Selector;
 
@@ -141,14 +153,6 @@ public static class ScrapeNewProductHandler
 
                 ProductPriceAggregator.ApplyAggregate(product, allUrlPrices);
 
-                // Auto-create store config if scrape used generic adapter
-                if (result.StoreId is null or "generic" && result.FetchedHtml != null)
-                {
-                    await TryAutoCreateStoreAsync(
-                        productUrl.Url, result.FetchedHtml, product.UserId,
-                        dbContext, autoCreateStoreService, configProvider, logger, cancellationToken);
-                }
-
                 dbContext.ScrapeLogs.Add(ScrapeOutcomeWriter.BuildSuccessLog(
                     product.Id, productUrl.Id, result.Price.Value,
                     stopwatch.ElapsedMilliseconds, storeDomain));
@@ -157,6 +161,10 @@ public static class ScrapeNewProductHandler
 
                 logger.LogInformation("Successfully scraped product URL {ProductUrlId}: {Name} - {Price} {Currency}",
                     command.ProductUrlId, product.Name, result.Price, result.Currency);
+
+                await TryAutoCreateStoreAsync(
+                    productUrl.Url, result, product.UserId,
+                    dbContext, autoCreateStoreService, configProvider, logger, cancellationToken);
 
                 await PublishScrapeCompleted();
 
@@ -177,22 +185,19 @@ public static class ScrapeNewProductHandler
             // Out of stock on initial scrape — product exists but is unavailable
             if (result.IsOutOfStock)
             {
-                product.Name = result.Name ?? product.Name;
-                product.ImageUrl = result.ImageUrl;
+                ApplyDetails(product, result);
                 // The forced retry reaches already-priced products; a kept price keeps its currency.
                 product.AdoptCurrencyWhileUnpriced(result.Currency);
+                if (product.CurrentPrice is null)
+                {
+                    foreach (var alert in await dbContext.Alerts
+                                 .Where(a => a.ProductId == product.Id && a.CurrencyIsAssumed).ToListAsync(cancellationToken))
+                        alert.AdoptCurrency(product.Currency, priced: false);
+                }
                 product.MarkActive(); // Product exists, just OOS
 
                 productUrl.MarkOutOfStock(now, result.Currency);
                 productUrl.Selector = result.DetectedSelector ?? productUrl.Selector;
-
-                // Auto-create store config if applicable
-                if (result.StoreId is null or "generic" && result.FetchedHtml != null)
-                {
-                    await TryAutoCreateStoreAsync(
-                        productUrl.Url, result.FetchedHtml, product.UserId,
-                        dbContext, autoCreateStoreService, configProvider, logger, cancellationToken);
-                }
 
                 dbContext.ScrapeLogs.Add(ScrapeOutcomeWriter.BuildSuccessLog(
                     product.Id, productUrl.Id, result.Price,
@@ -213,12 +218,16 @@ public static class ScrapeNewProductHandler
                 logger.LogInformation("Product URL {ProductUrlId} scraped but out of stock: {Name}",
                     command.ProductUrlId, product.Name);
 
+                await TryAutoCreateStoreAsync(
+                    productUrl.Url, result, product.UserId,
+                    dbContext, autoCreateStoreService, configProvider, logger, cancellationToken);
+
                 await PublishScrapeCompleted();
                 return null;
             }
 
             // Failure
-            product.MarkAsError();
+            await MarkErrorIfNoOtherUrlWorksAsync(dbContext, product, productUrl, workerSettings.Value, cancellationToken);
             productUrl.RecordFailure(result.Error ?? "Failed to extract price", now, result.ErrorCategory);
 
             dbContext.ScrapeLogs.Add(ScrapeOutcomeWriter.BuildFailureLog(
@@ -238,17 +247,61 @@ public static class ScrapeNewProductHandler
         {
             logger.LogError(ex, "Error scraping product URL {ProductUrlId}", command.ProductUrlId);
 
-            product.MarkAsError();
-            productUrl.RecordFailure(ex.Message, now);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            // A failed save leaves its changes tracked, and saving them again would fail the same way.
+            dbContext.ChangeTracker.Clear();
+            var failedUrl = await dbContext.ProductUrls
+                .Include(pu => pu.Product)
+                    .ThenInclude(p => p.User)
+                .FirstOrDefaultAsync(pu => pu.Id == command.ProductUrlId, cancellationToken);
+            if (failedUrl != null)
+            {
+                await MarkErrorIfNoOtherUrlWorksAsync(dbContext, failedUrl.Product, failedUrl, workerSettings.Value, cancellationToken);
+                failedUrl.RecordFailure(ex.Message, now);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
 
             throw;
         }
     }
 
+    /// <summary>
+    /// The first scrape names the product. A forced retry also runs on products the user has renamed,
+    /// so there the name stays, and a page without an image does not remove the one we have.
+    /// </summary>
+    private static void ApplyDetails(Product product, ScrapingResult result)
+    {
+        if (product.Status == ProductStatus.Pending || string.IsNullOrWhiteSpace(product.Name))
+            product.Name = result.Name ?? product.Name;
+        product.ImageUrl = result.ImageUrl ?? product.ImageUrl;
+    }
+
+    /// <summary>
+    /// Error stops the whole product: the dispatcher checks only Active ones. So one failed URL sets it only
+    /// when no other URL can still deliver a price. While the product is Pending that is a URL not scraped
+    /// yet; later, one below the failure threshold (as in <see cref="CheckProductPriceHandler"/>).
+    /// </summary>
+    private static async Task MarkErrorIfNoOtherUrlWorksAsync(
+        OphiDbContext dbContext, Product product, ProductUrl failedUrl, WorkerSettings settings, CancellationToken cancellationToken)
+    {
+        var others = dbContext.ProductUrls.Where(pu =>
+            pu.ProductId == product.Id && pu.Id != failedUrl.Id && pu.Status != ProductUrlStatus.Paused);
+        var maxFailures = product.User.AutoPauseAfterFailures ?? settings.MaxFailuresBeforeError;
+
+        var anotherWorks = product.Status == ProductStatus.Pending
+            ? await others.AnyAsync(pu => pu.LastCheckedAt == null, cancellationToken)
+            : await others.AnyAsync(pu => pu.FailureCount < maxFailures, cancellationToken);
+
+        if (!anotherWorks)
+            product.MarkAsError();
+    }
+
+    /// <summary>
+    /// Creates a store config for a site the generic adapter handled. Runs after the scrape result is
+    /// committed and saves on its own, so nothing that goes wrong here can cost the product.
+    /// </summary>
     private static async Task TryAutoCreateStoreAsync(
         string url,
-        string html,
+        ScrapingResult result,
         Guid userId,
         OphiDbContext dbContext,
         IAutoCreateStoreService autoCreateStoreService,
@@ -256,9 +309,13 @@ public static class ScrapeNewProductHandler
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (result.StoreId is not (null or "generic") || result.FetchedHtml is null)
+            return;
+
+        StoreConfiguration? entity = null;
         try
         {
-            var analysisResult = await autoCreateStoreService.AnalyzeHtmlAsync(html, url, cancellationToken);
+            var analysisResult = await autoCreateStoreService.AnalyzeHtmlAsync(result.FetchedHtml, url, cancellationToken);
             if (analysisResult == null)
             {
                 logger.LogDebug("Auto-store analysis found no viable selectors for {Url}", url);
@@ -274,6 +331,11 @@ public static class ScrapeNewProductHandler
             }
 
             var storeId = $"auto-{analysisResult.Domain.Replace('.', '-')}";
+            if (storeId.Length > StoreConfigurationConfiguration.StoreIdMaxLength)
+            {
+                logger.LogDebug("Domain {Domain} is too long for an auto-created store ID", analysisResult.Domain);
+                return;
+            }
 
             // Skip if a store with this auto-generated ID already exists (e.g. from a prior auto-creation)
             var alreadyExists = await dbContext.StoreConfigurations
@@ -284,7 +346,7 @@ public static class ScrapeNewProductHandler
                 return;
             }
 
-            var entity = new StoreConfiguration
+            entity = new StoreConfiguration
             {
                 StoreId = storeId,
                 Name = analysisResult.StoreName,
@@ -295,6 +357,7 @@ public static class ScrapeNewProductHandler
             };
 
             dbContext.StoreConfigurations.Add(entity);
+            await dbContext.SaveChangesAsync(cancellationToken);
             configProvider.InvalidateCache(userId);
 
             logger.LogInformation("Auto-created store config '{StoreId}' for domain {Domain}",
@@ -302,6 +365,9 @@ public static class ScrapeNewProductHandler
         }
         catch (Exception ex)
         {
+            // Two URLs of one new site can get here together; the second insert loses.
+            if (entity != null)
+                dbContext.Entry(entity).State = EntityState.Detached;
             logger.LogWarning(ex, "Failed to auto-create store config for {Url}", url);
         }
     }

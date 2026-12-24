@@ -1,3 +1,4 @@
+using JasperFx;
 using JasperFx.CodeGeneration;
 using JasperFx.CodeGeneration.Model;
 using JasperFx.Resources;
@@ -5,9 +6,11 @@ using Ophi.Domain.Messages.Commands;
 using Ophi.Domain.Messages.Events;
 using Ophi.Worker.Handlers;
 using Wolverine;
+using Wolverine.Configuration;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
 using Wolverine.Postgresql;
+using Wolverine.Runtime.Handlers;
 
 namespace Ophi.Worker.Configuration;
 
@@ -117,20 +120,45 @@ public static class WolverineConfig
         opts.LocalQueue("events").MaximumParallelMessages(1);
         opts.LocalQueue("notifications").MaximumParallelMessages(2);
 
-        opts.Policies
-            .OnException<HttpRequestException>()
-            .RetryWithCooldown(
-                Jitter(TimeSpan.FromSeconds(5)),
-                Jitter(TimeSpan.FromSeconds(30)),
-                Jitter(TimeSpan.FromMinutes(2)));
+        opts.LocalQueue("webhooks").MaximumParallelMessages(2);
 
-        // Catch-all: retry twice then move to the error queue for later inspection/replay.
-        opts.Policies
-            .OnException<Exception>()
-            .RetryWithCooldown(
-                Jitter(TimeSpan.FromSeconds(30)),
-                Jitter(TimeSpan.FromMinutes(5)))
-            .Then.MoveToErrorQueue();
+        opts.Policies.Add(new WorkerHandlerPolicy());
+    }
+
+    /// <summary>
+    /// The longest a scrape message may run. Wolverine's default is 60 s, less than one Playwright scrape
+    /// (60 s + 15 s + 20 s + 15 s of waits, after the page-fetch delay and the HTTP attempts), so a slow page
+    /// was cancelled and retried from the start. Must stay below the initial-scrape lease.
+    /// </summary>
+    internal static readonly TimeSpan ScrapeTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Retries for the worker's handlers only. The rules also apply inside <c>InvokeAsync</c>, so as global
+    /// policies they held an API request in embedded mode for minutes before its exception came back.
+    /// </summary>
+    private sealed class WorkerHandlerPolicy : IHandlerPolicy
+    {
+        public void Apply(IReadOnlyList<HandlerChain> chains, GenerationRules rules, IServiceContainer container)
+        {
+            foreach (var chain in chains.Where(c => c.Handlers.Any(h => h.HandlerType.Assembly == typeof(WolverineConfig).Assembly)))
+            {
+                chain.OnException<HttpRequestException>()
+                    .RetryWithCooldown(
+                        Jitter(TimeSpan.FromSeconds(5)),
+                        Jitter(TimeSpan.FromSeconds(30)),
+                        Jitter(TimeSpan.FromMinutes(2)));
+
+                // Catch-all: retry twice then move to the error queue for later inspection/replay.
+                chain.OnException<Exception>()
+                    .RetryWithCooldown(
+                        Jitter(TimeSpan.FromSeconds(30)),
+                        Jitter(TimeSpan.FromMinutes(5)))
+                    .Then.MoveToErrorQueue();
+
+                if (chain.MessageType == typeof(ScrapeProductUrlCommand) || chain.MessageType == typeof(CheckProductUrlPriceCommand))
+                    chain.ExecutionTimeoutInSeconds = (int)ScrapeTimeout.TotalSeconds;
+            }
+        }
     }
 
     // ±20% jitter to prevent a thundering-herd of synchronized retries.

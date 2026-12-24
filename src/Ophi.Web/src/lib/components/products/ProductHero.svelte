@@ -18,7 +18,6 @@
 	const priceStory = $derived(
 		getPriceStory({
 			currentPrice: product.currentPrice,
-			previousPrice: product.previousPrice,
 			priceChange: product.priceChange,
 			priceMin: product.statistics.min > 0 ? product.statistics.min : undefined,
 			priceMax: product.statistics.max > 0 ? product.statistics.max : undefined

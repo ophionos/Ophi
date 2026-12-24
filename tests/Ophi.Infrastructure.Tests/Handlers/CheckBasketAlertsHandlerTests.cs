@@ -59,7 +59,7 @@ public class CheckBasketAlertsHandlerTests : HandlerTestBase
         await DbContext.SaveChangesAsync(Ct);
         DbContext.ChangeTracker.Clear();
         var result = await CheckBasketAlertsHandler.HandleAsync(
-            new PriceUpdatedEvent(changed.Id, 20m, 10m, "EUR"), DbContext, _alertSettings, _time, LoggerMock.Object, Ct);
+            new CheckBasketAlertsRequested(new PriceUpdatedEvent(changed.Id, 20m, 10m, "EUR")), DbContext, _alertSettings, _time, LoggerMock.Object, Ct);
         return result.ToList();
     }
 

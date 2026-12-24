@@ -1,5 +1,6 @@
 import type { PageLoad } from './$types';
 import { api } from '#lib/api/client.ts';
+import { rethrowNotFound } from '#lib/utils/notFound.ts';
 
 export const load: PageLoad = async ({ fetch, parent, params }) => {
 	const { user } = await parent();
@@ -18,8 +19,8 @@ export const load: PageLoad = async ({ fetch, parent, params }) => {
 
 	const client = api.withFetch(fetch);
 	const [product, priceHistory, groups, tagsResult, storesResult, challenge, settings, ratesResult] = await Promise.all([
-		client.getProduct(params.id),
-		client.getPriceHistory(params.id, 7),
+		client.getProduct(params.id).catch(rethrowNotFound('Product')),
+		client.getPriceHistory(params.id, 7).catch(rethrowNotFound('Product')),
 		client.getComparisonGroups(),
 		client.getTags(),
 		client.getStores(),

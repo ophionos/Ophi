@@ -780,4 +780,20 @@ public class PlaywrightScrapingServiceTests
                 .ReturnsAsync(imageUrl);
         }
     }
+
+
+    [Fact]
+    public async Task ScrapeProductAsync_FirstImageSelectorIsADataUri_TriesTheNext()
+    {
+        const string url = "https://example.com/product";
+        SetupPage(url, "$5.00", "Product", "data:image/gif;base64,R0lGODlhAQABAAAAACw=");
+        var meta = new Mock<IElementHandle>();
+        meta.Setup(x => x.GetAttributeAsync("content")).ReturnsAsync("https://example.com/real.jpg");
+        _pageMock.Setup(x => x.QuerySelectorAsync("[property='og:image']")).ReturnsAsync(meta.Object);
+        _configProviderMock.Setup(x => x.GetConfigForUrl(url)).Returns((StoreConfig?)null);
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ImageUrl.Should().Be("https://example.com/real.jpg");
+    }
 }

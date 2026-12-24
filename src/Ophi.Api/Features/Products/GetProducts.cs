@@ -94,7 +94,10 @@ public static class GetProducts
         Expression<Func<Product, IEnumerable<PricePoint>>> windowPrices = p => p.PriceHistory.Where(pp =>
             pp.Currency == p.Currency &&
             (pp.RecordedAt >= windowStart ||
-             !p.PriceHistory.Any(q => q.ProductUrlId == pp.ProductUrlId && q.RecordedAt > pp.RecordedAt && q.RecordedAt < windowStart)));
+             (!p.PriceHistory.Any(q => q.ProductUrlId == pp.ProductUrlId && q.RecordedAt > pp.RecordedAt && q.RecordedAt < windowStart) &&
+              // Held into the window: the URL is still scraped, or was until a later point (PriceSeries.UrlSeries.ReachesNow).
+              ((pp.ProductUrl != null && pp.ProductUrl.Status != ProductUrlStatus.Paused && !pp.ProductUrl.IsOutOfStock) ||
+               p.PriceHistory.Any(q => q.ProductUrlId == pp.ProductUrlId && q.RecordedAt >= windowStart)))));
         Expression<Func<Product, IEnumerable<PricePoint>, bool>> rule = (p, window) =>
             p.CurrentPrice != null &&
             p.PriceHistory.Any(pp => pp.RecordedAt <= matured) &&
@@ -208,6 +211,12 @@ public static class GetProducts
 
     public record SparklinePointDto(string Date, decimal Price);
 
+    /// <summary>The product price at the end of each of the last <see cref="SparklineDays"/> days.</summary>
+    internal static List<SparklinePointDto> Sparkline(IReadOnlyCollection<PriceSeries.UrlSeries> urls, string currency, DateTime now) =>
+        PriceSeries.Daily(urls, currency, now, SparklineDays)
+            .Select(d => new SparklinePointDto(d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), d.Price))
+            .ToList();
+
     public record TagDto( Guid Id, string Name, string Color);
 
     public class Validator : AbstractValidator<Query>
@@ -308,7 +317,8 @@ public static class GetProducts
             }
 
             // Favourites are first only when asked for: a silent pin made every other sort lie about
-            // its order.
+            // its order. Rows without a value come last in both directions: the providers disagree on
+            // where NULL sorts, and Postgres put them ahead of every real value on DESC.
             var sortDirection = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase)
                 ? "desc" : "asc";
 
@@ -320,17 +330,21 @@ public static class GetProducts
                 // Prices in different currencies are not comparable (no conversion, agent-notes
                 // § Pricing), so the currency groups them first.
                 "price" => sortDirection == "desc"
-                    ? query.OrderBy(p => p.Currency).ThenByDescending(p => (double?)p.CurrentPrice)
-                    : query.OrderBy(p => p.Currency).ThenBy(p => (double?)p.CurrentPrice),
+                    ? query.OrderBy(p => p.CurrentPrice == null).ThenBy(p => p.Currency).ThenByDescending(p => (double?)p.CurrentPrice)
+                    : query.OrderBy(p => p.CurrentPrice == null).ThenBy(p => p.Currency).ThenBy(p => (double?)p.CurrentPrice),
                 "dateadded" => sortDirection == "desc"
                     ? query.OrderByDescending(p => p.CreatedAt)
                     : query.OrderBy(p => p.CreatedAt),
                 "lastchecked" => sortDirection == "desc"
-                    ? query.OrderByDescending(p => p.ProductUrls.Max(pu => pu.LastCheckedAt))
-                    : query.OrderBy(p => p.ProductUrls.Max(pu => pu.LastCheckedAt)),
+                    ? query.OrderBy(p => p.ProductUrls.Max(pu => pu.LastCheckedAt) == null)
+                        .ThenByDescending(p => p.ProductUrls.Max(pu => pu.LastCheckedAt))
+                    : query.OrderBy(p => p.ProductUrls.Max(pu => pu.LastCheckedAt) == null)
+                        .ThenBy(p => p.ProductUrls.Max(pu => pu.LastCheckedAt)),
                 "pricechange" => sortDirection == "desc"
-                    ? query.OrderByDescending(With(change7d, (p, change) => (double?)change))
-                    : query.OrderBy(With(change7d, (p, change) => (double?)change)),
+                    ? query.OrderBy(With(change7d, (p, change) => change == null))
+                        .ThenByDescending(With(change7d, (p, change) => (double?)change))
+                    : query.OrderBy(With(change7d, (p, change) => change == null))
+                        .ThenBy(With(change7d, (p, change) => (double?)change)),
                 "favourites" => query.OrderByDescending(p => p.IsFavourite).ThenByDescending(p => p.UpdatedAt),
                 _ => query.OrderByDescending(p => p.UpdatedAt)
             };
@@ -448,40 +462,16 @@ public static class GetProducts
 
             if (request.IncludeSparkline == true && entities.Count > 0)
             {
-                var productIds = entities.Select(e => e.Id).ToList();
                 var rangeStart = now.AddDays(-RangeDays);
-
-                // Points are written only when a price changes. So the series needs the points in the
-                // window and the price each URL held when it opened: its latest point before.
-                var points = await dbContext.PricePoints
-                    .AsNoTracking()
-                    .Where(pp => productIds.Contains(pp.ProductId) &&
-                                 (pp.RecordedAt >= rangeStart ||
-                                  !dbContext.PricePoints.Any(q => q.ProductId == pp.ProductId &&
-                                      q.ProductUrlId == pp.ProductUrlId &&
-                                      q.RecordedAt > pp.RecordedAt && q.RecordedAt < rangeStart)))
-                    .Select(pp => new { pp.ProductId, pp.ProductUrlId, pp.RecordedAt, pp.Price, pp.Currency })
-                    .ToListAsync(cancellationToken);
-                var pointsByProduct = points.ToLookup(pp => pp.ProductId);
+                var series = await PriceSeriesLoader.LoadAsync(dbContext, entities, rangeStart, cancellationToken);
 
                 sparklineData = [];
                 priceStats = [];
                 foreach (var entity in entities)
                 {
-                    // A URL that is gone (null id) or no longer scraped does not hold its last price up to now.
-                    var urls = pointsByProduct[entity.Id]
-                        .GroupBy(pp => pp.ProductUrlId)
-                        .Select(g => new PriceSeries.UrlSeries(
-                            g.OrderBy(pp => pp.RecordedAt)
-                                .Select(pp => new PriceSeries.Point(pp.RecordedAt, pp.Price, pp.Currency))
-                                .ToList(),
-                            entity.ProductUrls.FirstOrDefault(u => u.Id == g.Key) is { } url &&
-                            url.Status != ProductUrlStatus.Paused && !url.IsOutOfStock))
-                        .ToList();
+                    var urls = series[entity.Id];
 
-                    sparklineData[entity.Id] = PriceSeries.Daily(urls, entity.Currency, now, SparklineDays)
-                        .Select(d => new SparklinePointDto(d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), d.Price))
-                        .ToList();
+                    sparklineData[entity.Id] = Sparkline(urls, entity.Currency, now);
 
                     // The live price always belongs in the range, even when no point says so yet.
                     if (PriceSeries.Range(urls, entity.Currency, rangeStart, now) is var (min, max))
@@ -512,13 +502,7 @@ public static class GetProducts
                     : (Count: 0, TargetAlerts: new List<Alert>());
                 var worst = ProductAttention.Worst(p.ProductUrls);
                 var closest = AlertProximity.Closest(alertSummary.TargetAlerts, p.CurrentPrice, p.Currency);
-                // The URL whose price is the product price (the MIN across live URLs in its currency).
-                var bestUrl = p.ProductUrls
-                    .Where(pu => pu.Status != ProductUrlStatus.Paused && pu.CurrentPrice != null &&
-                                 string.Equals(pu.Currency, p.Currency, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(pu => pu.CurrentPrice)
-                    .ThenBy(pu => pu.Id)
-                    .FirstOrDefault();
+                var bestUrl = p.GetBestPricedUrl();
                 var trackedSince = rowValues.GetValueOrDefault(p.Id)?.TrackedSince;
                 // The headline store is new: it had no price 7 days ago, while the product had one.
                 var newCheapestStore = bestUrl != null && trackedSince < changeCutoff &&

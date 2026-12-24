@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Ophi.Infrastructure.Formatting;
 
 namespace Ophi.Infrastructure.Push;
 
@@ -20,6 +21,11 @@ public class PushoverService(
     IOptions<PushoverSettings> settings,
     ILogger<PushoverService> logger) : IPushoverService
 {
+    // Pushover rejects the whole message when a field is over its limit
+    private const int MaxTitleLength = 250;
+    private const int MaxMessageLength = 1024;
+    private const int MaxUrlLength = 512;
+
     private readonly PushoverSettings _settings = settings.Value;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_settings.AppToken);
@@ -37,10 +43,11 @@ public class PushoverService(
         {
             ["token"] = _settings.AppToken,
             ["user"] = userKey,
-            ["title"] = PushMessage.Title(alert),
-            ["message"] = PushMessage.Body(alert)
+            ["title"] = TextTruncator.Truncate(PushMessage.Title(alert), MaxTitleLength),
+            ["message"] = TextTruncator.Truncate(PushMessage.Body(alert), MaxMessageLength)
         };
-        if (!string.IsNullOrWhiteSpace(alert.ProductUrl))
+        // A cut URL points somewhere else, so an over-long one is left out
+        if (!string.IsNullOrWhiteSpace(alert.ProductUrl) && alert.ProductUrl.Length <= MaxUrlLength)
         {
             fields["url"] = alert.ProductUrl;
             fields["url_title"] = "View product";

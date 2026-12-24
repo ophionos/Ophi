@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Bell } from 'lucide-svelte';
-	import { api } from '#lib/api/client.ts';
+	import { api, type Notification } from '#lib/api/client.ts';
 	import { notifications } from '#lib/stores/notifications.svelte.ts';
 	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import { goto } from '$app/navigation';
@@ -52,12 +52,14 @@
 		}
 	}
 
-	async function handleNotificationClick(id: string, productId?: string, basketId?: string) {
-		try {
-			await api.markNotificationRead(id);
-			notifications.markRead(id);
-		} catch {
-			// Mark-read is best-effort; don't block navigation
+	async function handleNotificationClick({ id, isRead, productId, basketId }: Notification) {
+		if (!isRead) {
+			try {
+				await api.markNotificationRead(id);
+				notifications.markRead(id);
+			} catch {
+				// Mark-read is best-effort; don't block navigation
+			}
 		}
 		if (productId) {
 			isOpen = false;
@@ -192,12 +194,7 @@
 					{:else}
 						{#each notifications.items as notification (notification.id)}
 							<button
-								onclick={() =>
-									handleNotificationClick(
-										notification.id,
-										notification.productId,
-										notification.basketId
-									)}
+								onclick={() => handleNotificationClick(notification)}
 								class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700 border-b border-gray-100 dark:border-gray-700 last:border-b-0 transition-colors {notification.isRead ? 'opacity-60' : ''}"
 							>
 								<div class="flex items-start gap-2">

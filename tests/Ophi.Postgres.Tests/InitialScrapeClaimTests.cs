@@ -71,7 +71,7 @@ public class InitialScrapeClaimTests(PostgresFixture fixture)
         Guid productUrlId, CancellationToken ct) =>
         ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrlId), dbContext, scraping,
-            Mock.Of<IAutoCreateStoreService>(), Mock.Of<IStoreConfigProvider>(),
+            Mock.Of<IAutoCreateStoreService>(), Mock.Of<IStoreConfigProvider>(), Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), NullLogger.Instance, ct);
 
     private async Task<Guid> SeedPendingProductUrlAsync()

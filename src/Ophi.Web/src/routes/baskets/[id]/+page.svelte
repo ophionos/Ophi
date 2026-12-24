@@ -29,6 +29,9 @@
 	let basket = $derived<Basket | null>(data.basket);
 	const shippingRates = $derived(data.shippingRates ?? []);
 	let history = $derived<BasketHistory | null>(data.history ?? null);
+	let historyDays = $derived<number>(data.history?.days ?? 30);
+	let historyError = $state<{ basketId: string; message: string } | null>(null);
+	let historyRequest = 0;
 	let alerts = $derived<BasketAlert[] | null>(data.alerts ?? null);
 
 	let renameOpen = $state(false);
@@ -37,8 +40,27 @@
 	let quantityError = $state<{ productId: string; message: string } | null>(null);
 
 	// A quantity or item change moves every past total, so the chart is fetched again.
+	// A failure keeps the chart; a response that a later request overtook is dropped.
 	async function refreshHistory(id: string) {
-		history = await api.getBasketHistory(id, history?.days ?? 30).catch(() => null);
+		const request = ++historyRequest;
+		try {
+			const result = await api.getBasketHistory(id, historyDays);
+			if (request !== historyRequest) return;
+			history = result;
+			historyError = null;
+		} catch (err) {
+			if (request !== historyRequest) return;
+			historyError = {
+				basketId: id,
+				message: err instanceof Error ? err.message : 'Failed to load the history'
+			};
+		}
+	}
+
+	function handleHistoryDaysChange(days: number) {
+		if (!basket) return;
+		historyDays = days;
+		void refreshHistory(basket.id);
 	}
 
 	// It also moves the total each alert watches.
@@ -211,6 +233,24 @@
 
 			<div class="mt-6">
 				<SectionCard title="Total over time" icon={ChartLine}>
+					{#snippet action()}
+						<div class="-my-2 flex gap-1">
+							{#each [7, 30, 90, 365] as days (days)}
+								<button
+									onclick={() => handleHistoryDaysChange(days)}
+									aria-pressed={historyDays === days}
+									class="min-h-11 min-w-11 px-3 text-sm rounded-md {historyDays === days
+										? 'bg-brand text-white'
+										: 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}"
+								>
+									{days === 365 ? '1y' : `${days}d`}
+								</button>
+							{/each}
+						</div>
+					{/snippet}
+					{#if historyError?.basketId === basket.id}
+						<FormError message={historyError.message} />
+					{/if}
 					{#if history}
 						<BasketHistoryChart series={history.series} />
 					{:else}

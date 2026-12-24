@@ -467,7 +467,23 @@ public class UpdateProductHandlerTests : IDisposable
         return product;
     }
 
-    public void Dispose()
+[Fact]
+    public async Task Handle_WithEmptyImageUrl_ClearsTheImage()
+    {
+        var product = CreateProduct("Name", ProductStatus.Active);
+        product.ImageUrl = "https://example.com/i.png";
+        _dbContext.Products.Add(product);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(
+            new UpdateProduct.Command(product.Id, null, "", null, null) { UserId = _testUserId },
+            TestContext.Current.CancellationToken);
+
+        result.ImageUrl.Should().BeNull();
+        product.ImageUrl.Should().BeNull();
+    }
+
+        public void Dispose()
     {
         _dbContext.Dispose();
         _connection.Dispose();

@@ -23,8 +23,11 @@ let active = false; // between connect() and disconnect()
 let failures = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let awaitingVisible = false;
+let dropped = false; // the stream failed since it last opened, so pushes may have been missed
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listener registry, never rendered
 const listeners = new Set<Listener>();
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- listener registry, never rendered
+const reconnectListeners = new Set<() => void>();
 
 function handleMessage(e: MessageEvent) {
 	try {
@@ -43,11 +46,16 @@ function open() {
 	source.onopen = () => {
 		connected = true;
 		failures = 0;
+		if (dropped) {
+			dropped = false;
+			for (const listener of reconnectListeners) listener();
+		}
 	};
 	source.onerror = () => {
 		// Close instead of letting the browser retry at its fixed rate, and reconnect on our own
 		// backoff. Surfaces poll while we're marked disconnected.
 		connected = false;
+		dropped = true;
 		source?.close();
 		source = null;
 		scheduleReconnect();
@@ -101,15 +109,21 @@ export const liveUpdates = {
 		reconnectTimer = null;
 		awaitingVisible = false;
 		failures = 0;
+		dropped = false;
 		source?.close();
 		source = null;
 		connected = false;
 	},
-	/** Register a listener; returns an unsubscribe to call from effect/onMount cleanup. */
-	subscribe(listener: Listener): () => void {
+	/**
+	 * Register a listener; returns an unsubscribe to call from effect/onMount cleanup.
+	 * `onReconnect` runs when the stream opens again after a drop, to catch up on missed pushes.
+	 */
+	subscribe(listener: Listener, onReconnect?: () => void): () => void {
 		listeners.add(listener);
+		if (onReconnect) reconnectListeners.add(onReconnect);
 		return () => {
 			listeners.delete(listener);
+			if (onReconnect) reconnectListeners.delete(onReconnect);
 		};
 	}
 };

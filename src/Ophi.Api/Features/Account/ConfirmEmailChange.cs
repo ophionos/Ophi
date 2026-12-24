@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Ophi.Api.Common.Exceptions;
+using Ophi.Api.Common.Middleware;
 using Ophi.Api.Features.Auth;
 using Ophi.Domain.Logging;
 using Ophi.Infrastructure.Persistence;
@@ -82,7 +83,9 @@ public static class ConfirmEmailChange
 
             // The email lives in the cookie claims. Re-issue it when this browser is signed in as the
             // same user; any other caller (often a different browser) just signs in with the new email.
-            if (context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value == result.Id.ToString())
+            // An API key must not be exchanged for a session.
+            if (context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value == result.Id.ToString()
+                && !context.User.HasClaim(c => c.Type == ApiKeyScopeMiddleware.ScopesClaim))
             {
                 await context.SignInUserAsync(result.Id, result.Email, result.Name, result.SecurityStamp);
             }

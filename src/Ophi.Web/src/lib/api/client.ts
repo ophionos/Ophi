@@ -5,11 +5,14 @@ export const API_BASE = VITE_API_URL;
 export class ApiError extends Error {
 	public readonly code: string;
 	public readonly details: Record<string, string[]>;
+	/** HTTP status of the response; 0 when no response exists (the offline guard). */
+	public readonly status: number;
 
-	constructor(code: string, message: string, details?: Record<string, string[]>) {
+	constructor(code: string, message: string, details?: Record<string, string[]>, status = 0) {
 		super(message);
 		this.name = 'ApiError';
 		this.code = code;
+		this.status = status;
 		// Normalize field names to lowercase for consistent frontend access
 		this.details = ApiError.normalizeDetails(details);
 	}
@@ -71,7 +74,8 @@ class ApiClient {
 			throw new ApiError(
 				error.error || 'UnknownError',
 				error.message || 'An error occurred',
-				error.details
+				error.details,
+				response.status
 			);
 		}
 
@@ -649,7 +653,7 @@ class ApiClient {
 			cache: 'no-store',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' }
 		});
-		if (!response.ok) throw new ApiError('ExportError', 'Failed to export products');
+		if (!response.ok) throw new ApiError('ExportError', 'Failed to export products', undefined, response.status);
 		return response;
 	}
 
@@ -670,7 +674,12 @@ class ApiClient {
 			} catch {
 				// Non-JSON error body — fall through to the generic message below
 			}
-			throw new ApiError(error.error || 'ImportError', error.message || 'Failed to import products');
+			throw new ApiError(
+				error.error || 'ImportError',
+				error.message || 'Failed to import products',
+				undefined,
+				response.status
+			);
 		}
 		return response.json() as Promise<ImportProductsResponse>;
 	}
@@ -682,7 +691,7 @@ class ApiClient {
 			cache: 'no-store',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' }
 		});
-		if (!response.ok) throw new ApiError('ExportError', 'Failed to download backup');
+		if (!response.ok) throw new ApiError('ExportError', 'Failed to download backup', undefined, response.status);
 		return response;
 	}
 
@@ -709,7 +718,7 @@ class ApiClient {
 				body.message ??
 				body.error ??
 				(response.status === 413 ? 'The backup file is larger than this server accepts.' : 'Failed to restore backup');
-			throw new ApiError('ImportError', message);
+			throw new ApiError('ImportError', message, undefined, response.status);
 		}
 		return response.json() as Promise<BackupImportResult>;
 	}

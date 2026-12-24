@@ -15,7 +15,8 @@ export interface LiveRefreshOptions {
 
 /**
  * The standard "live surface" wiring in one place: refresh on matching SSE pushes, and fall back
- * to polling only while the SSE connection is down. Call from inside a `$effect` and return its
+ * to polling only while the SSE connection is down. It also refreshes once when the stream comes
+ * back after a drop, since pushes sent during the gap are lost. Call from inside a `$effect` and return its
  * result as the cleanup — reads of `liveUpdates.connected` and `shouldPoll()` happen during the
  * effect run, so the effect re-wires itself when either changes:
  *
@@ -24,9 +25,12 @@ export interface LiveRefreshOptions {
  * ```
  */
 export function liveRefresh(opts: LiveRefreshOptions): () => void {
-	const unsubscribe = liveUpdates.subscribe((evt) => {
-		if (opts.matches(evt)) opts.refresh();
-	});
+	const unsubscribe = liveUpdates.subscribe(
+		(evt) => {
+			if (opts.matches(evt)) opts.refresh();
+		},
+		() => opts.refresh()
+	);
 
 	let interval: ReturnType<typeof setInterval> | undefined;
 	if (!liveUpdates.connected && (opts.shouldPoll?.() ?? true)) {

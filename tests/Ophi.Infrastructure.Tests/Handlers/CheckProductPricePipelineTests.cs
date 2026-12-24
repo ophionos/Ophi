@@ -5,6 +5,7 @@ using Moq;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Messages.Commands;
+using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Discord;
 using Ophi.Infrastructure.Email;
 using Ophi.Infrastructure.Scraping;
@@ -86,7 +87,7 @@ public class CheckProductPricePipelineTests : HandlerTestBase
         if (priceEvent != null)
         {
             var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-                priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+                new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
             foreach (var triggeredEvent in triggeredEvents)
             {
@@ -149,7 +150,7 @@ public class CheckProductPricePipelineTests : HandlerTestBase
         if (priceEvent != null)
         {
             await RecordPriceHistoryHandler.HandleAsync(
-                priceEvent, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(priceEvent), DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
         }
 
         // Assert

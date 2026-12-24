@@ -62,7 +62,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         var @event = new PriceUpdatedEvent(_testProductId, null, 99.99m, "USD", _testProductUrlId);
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var points = await _dbContext.PricePoints.ToListAsync(TestContext.Current.CancellationToken);
         points.Should().HaveCount(1);
@@ -90,7 +90,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         var @event = new PriceUpdatedEvent(_testProductId, 99.99m, 99.99m, "USD", _testProductUrlId);
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var points = await _dbContext.PricePoints.ToListAsync(TestContext.Current.CancellationToken);
         points.Should().HaveCount(1); // No new point added
@@ -114,7 +114,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         var @event = new PriceUpdatedEvent(_testProductId, 99.99m, 79.99m, "USD", _testProductUrlId);
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var points = await _dbContext.PricePoints
             .OrderBy(p => p.RecordedAt)
@@ -152,7 +152,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         var @event = new PriceUpdatedEvent(_testProductId, null, 99.99m, "USD", secondUrlId);
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var points = await _dbContext.PricePoints.ToListAsync(TestContext.Current.CancellationToken);
         points.Should().HaveCount(2); // Original + new for URL2
@@ -175,7 +175,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
             UrlCurrency: "USD");
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var points = await _dbContext.PricePoints.ToListAsync(TestContext.Current.CancellationToken);
         points.Should().HaveCount(1);
@@ -189,7 +189,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         var @event = new PriceUpdatedEvent(_testProductId, null, 150.00m, "EUR", _testProductUrlId);
 
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var point = await _dbContext.PricePoints.SingleAsync(TestContext.Current.CancellationToken);
         point.Currency.Should().Be("EUR");
@@ -204,7 +204,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
 
         // Act
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         // Assert
         var point = await _dbContext.PricePoints.SingleAsync(TestContext.Current.CancellationToken);
@@ -222,7 +222,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
 
         // Act
         await RecordPriceHistoryHandler.HandleAsync(
-            @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+            new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
         var afterCall = DateTime.UtcNow;
 
         // Assert
@@ -241,7 +241,7 @@ public class RecordPriceHistoryHandlerTests : IDisposable
         {
             var @event = new PriceUpdatedEvent(_testProductId, null, price, "USD", _testProductUrlId);
             await RecordPriceHistoryHandler.HandleAsync(
-                @event, _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(@event), _dbContext, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
         }
 
         // Assert — all 3 prices recorded

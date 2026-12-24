@@ -331,4 +331,27 @@ public class JsonPathExtractorTests
     }
 
     #endregion
+
+    [Theory]
+    // One variant left: in stock.
+    [InlineData("""{"@type":"Product","offers":[{"price":"10","availability":"https://schema.org/OutOfStock"},{"price":"12","availability":"https://schema.org/InStock"}]}""", false)]
+    [InlineData("""{"@type":"ProductGroup","hasVariant":[{"@type":"Product","offers":{"price":"10","availability":"OutOfStock"}},{"@type":"Product","offers":{"price":"12","availability":"InStock"}}]}""", false)]
+    [InlineData("""{"@type":"Product","offers":{"@type":"AggregateOffer","lowPrice":"10","offers":[{"availability":"SoldOut"},{"availability":"InStock"}]}}""", false)]
+    [InlineData("""{"@type":"Product","offers":[{"availability":"OutOfStock"},{"availability":"SoldOut"}]}""", true)]
+    // An available related product says nothing about this one, whether it comes before or after.
+    [InlineData("""[{"@type":"ItemList","itemListElement":[{"item":{"@type":"Product","offers":{"availability":"InStock"}}}]},{"@type":"Product","offers":{"availability":"OutOfStock"}}]""", true)]
+    [InlineData("""[{"@type":"Product","offers":{"availability":"OutOfStock"}},{"@type":"Product","offers":{"availability":"InStock"}}]""", true)]
+    [InlineData("""[{"@type":"Product","offers":{"availability":"InStock"},"isRelatedTo":{"@type":"Product","offers":{"availability":"OutOfStock"}}}]""", false)]
+    [InlineData("""{"offers":{"availability":"OutOfStock"}}""", true)]
+    [InlineData("""{"@type":"Product","offers":{"price":"10"}}""", false)]
+    public void IsOutOfStock_JudgesTheProductsOwnOffers(string jsonLd, bool expected) =>
+        JsonPathExtractor.IsOutOfStock([jsonLd]).Should().Be(expected);
+
+    [Fact]
+    public void ExtractProductOfferPrices_SoldOutVariantFirst_YieldsTheBuyablePriceFirst()
+    {
+        const string jsonLd = """{"@type":"Product","offers":[{"price":"10","availability":"OutOfStock"},{"price":"12","availability":"InStock"}]}""";
+
+        JsonPathExtractor.ExtractProductOfferPrices([jsonLd]).Should().Equal("12", "10");
+    }
 }

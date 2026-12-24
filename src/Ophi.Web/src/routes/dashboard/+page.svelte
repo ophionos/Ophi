@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '#lib/api/client.ts';
@@ -56,28 +56,50 @@
 	let needsActionCount = $state(0);
 	let challengeTarget = $state<{ productId: string; urlId: string } | null>(null);
 
-	// Filter state — initialized from the URL so refreshes and shared links land on the same
-	// view; every change is mirrored back via syncUrl() (shallow replaceState, no loader re-run).
-	const initParams = page.url.searchParams;
+	// Filter state — applied from the URL so refreshes and shared links land on the same view;
+	// every change is mirrored back via syncUrl() (shallow replaceState, no loader re-run).
 	// `filter` holds one quick filter: an opportunity chip, or the action card's "Show in table".
 	type QuickFilter = Opportunity;
-	const initFilter = initParams.get('filter');
-	let opportunity = $state<QuickFilter | null>(initFilter === 'drop' || initFilter === 'lowest' || initFilter === 'near' || initFilter === 'action' ? initFilter : null);
-	let search = $state(initParams.get('search') ?? '');
-	let status = $state<ProductStatus | ''>((initParams.get('status') as ProductStatus) ?? '');
-	// "Favourites first" left the sort (#154): an old link with it gets the default sort.
-	const initSort = initParams.get('sortBy');
-	let sortBy = $state(initSort === 'favourites' ? '' : (initSort ?? ''));
-	let sortDirection = $state(initParams.get('sortDirection') === 'desc' ? 'desc' : 'asc');
-	let selectedTagId = $state<string | null>(initParams.get('tag'));
-	let storeId = $state<string | null>(initParams.get('store'));
-	let favouriteOnly = $state(initParams.get('favourite') === 'true');
-	let currentPage = $state(Math.max(1, parseInt(initParams.get('page') ?? '1', 10) || 1));
+	let opportunity = $state<QuickFilter | null>(null);
+	let search = $state('');
+	let status = $state<ProductStatus | ''>('');
+	let sortBy = $state('');
+	let sortDirection = $state('asc');
+	let selectedTagId = $state<string | null>(null);
+	let storeId = $state<string | null>(null);
+	let favouriteOnly = $state(false);
+	let currentPage = $state(1);
 
 	// Debounced search
 	let searchTimeout: ReturnType<typeof setTimeout> | null = null;
-	let debouncedSearch = $state(initParams.get('search') ?? '');
+	let debouncedSearch = $state('');
 	let inFlight: AbortController | null = null;
+	// A refresh the user asked for has not succeeded yet, so its failure must show. A background
+	// refresh that aborts it inherits this.
+	let userRefreshPending = false;
+
+	function applyUrlParams(params: Pick<URLSearchParams, 'get'>) {
+		const filter = params.get('filter');
+		opportunity = filter === 'drop' || filter === 'lowest' || filter === 'near' || filter === 'action' ? filter : null;
+		search = params.get('search') ?? '';
+		debouncedSearch = search;
+		status = (params.get('status') as ProductStatus) ?? '';
+		// "Favourites first" left the sort (#154): an old link with it gets the default sort.
+		const sort = params.get('sortBy');
+		sortBy = sort === 'favourites' ? '' : (sort ?? '');
+		sortDirection = params.get('sortDirection') === 'desc' ? 'desc' : 'asc';
+		selectedTagId = params.get('tag');
+		storeId = params.get('store');
+		favouriteOnly = params.get('favourite') === 'true';
+		currentPage = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
+	}
+
+	// After Back, `page.url` is the URL before the shallow replaceState; the filtered one is shallow.
+	applyUrlParams((page.shallow?.url ?? page.url).searchParams);
+
+	/** What decides which rows match. Page and sort only change their order and slice. */
+	const filterKey = () =>
+		JSON.stringify([debouncedSearch, status, selectedTagId, storeId, favouriteOnly, opportunity]);
 
 	// Mirror the current filters into the address bar. Shallow on purpose: replaceState neither
 	// re-runs the loader (refreshProducts already fetched) nor pollutes history with every keystroke.
@@ -136,6 +158,7 @@
 
 	// Hydrate from loader
 	$effect(() => {
+		loadError = '';
 		const p = pageData.products;
 		products.setPage(p.items, p.total, p.page, p.pageSize);
 		applyCounts(p);
@@ -143,32 +166,72 @@
 		tags.set(pageData.tags);
 	});
 
+	// Runs on mount too. The component is reused when the dashboard is navigated to from itself,
+	// so the URL is applied again, and the rows are refetched when the loader's don't match it.
+	afterNavigate((navigation) => {
+		// A shallow goto only changes the address bar. Back onto a shallow entry is a popstate.
+		if (!navigation.to || (navigation.shallow && navigation.type !== 'popstate')) return;
+		const filtersBefore = filterKey();
+		const paramsBefore = JSON.stringify(buildParams());
+		if (searchTimeout) clearTimeout(searchTimeout);
+		applyUrlParams(navigation.to.url.searchParams);
+		if (filterKey() !== filtersBefore) selectedIds = new Set();
+
+		const stale =
+			JSON.stringify(buildParams()) !== paramsBefore || navigation.to.url.search !== page.url.search;
+		if (stale) {
+			refreshProducts(true);
+		} else if (goToLastPage(pageData.products)) {
+			refreshProducts(true, true);
+		}
+	});
+
 	// Live updates: refresh on completed scrapes, with a pending-only poll while SSE is down.
 	$effect(() =>
 		liveRefresh({
 			matches: (evt) => evt.type === 'scrape-completed',
-			refresh: refreshProducts,
+			refresh: () => refreshProducts(),
 			shouldPoll: () => hasPendingProducts,
 			intervalMs: POLL_INTERVAL_MS
 		})
 	);
 
-	async function refreshProducts() {
+	/** An empty page with rows before it (the last one was deleted, or a stale link): moves back. */
+	function goToLastPage(result: ProductListResponse): boolean {
+		if (result.items.length > 0 || result.total === 0 || currentPage === 1) return false;
+		currentPage = Math.min(currentPage - 1, Math.ceil(result.total / result.pageSize));
+		return true;
+	}
+
+	async function refreshProducts(userInitiated = false, pageMoved = false) {
 		inFlight?.abort();
 		const controller = new AbortController();
 		inFlight = controller;
+		userRefreshPending ||= userInitiated;
 		try {
-			const [productsResult, actionResult] = await Promise.all([
+			let [productsResult, actionResult] = await Promise.all([
 				api.getProducts(buildParams()),
 				api.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE })
 			]);
 			if (controller.signal.aborted) return;
+			if (goToLastPage(productsResult)) {
+				pageMoved = true;
+				productsResult = await api.getProducts(buildParams());
+				if (controller.signal.aborted) return;
+			}
+			if (pageMoved) syncUrl();
 			products.setPage(productsResult.items, productsResult.total, productsResult.page, productsResult.pageSize);
 			applyCounts(productsResult);
 			actionProducts = actionResult.items;
+			loadError = '';
+			userRefreshPending = false;
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			console.error('Failed to refresh products:', error);
+			if (userRefreshPending) {
+				loadError = error instanceof Error ? error.message : 'Failed to load products';
+				userRefreshPending = false;
+			}
 		} finally {
 			if (inFlight === controller) inFlight = null;
 		}
@@ -178,19 +241,23 @@
 		search = value;
 		if (searchTimeout) clearTimeout(searchTimeout);
 		searchTimeout = setTimeout(() => {
+			if (debouncedSearch !== value) selectedIds = new Set();
 			debouncedSearch = value;
 			currentPage = 1;
 			syncUrl();
-			refreshProducts();
+			refreshProducts(true);
 		}, DEBOUNCE_MS);
 	}
 
 	/** Applies a filter or sort change: back to page 1, into the URL, then refetch. */
 	function applyFilters(change: () => void) {
+		const before = filterKey();
 		change();
+		// Rows filtered out of view must not stay selected for a bulk action.
+		if (filterKey() !== before) selectedIds = new Set();
 		currentPage = 1;
 		syncUrl();
-		refreshProducts();
+		refreshProducts(true);
 	}
 
 	function setSort(by: string, direction: string) {
@@ -220,7 +287,7 @@
 	function setPage(p: number) {
 		currentPage = p;
 		syncUrl();
-		refreshProducts();
+		refreshProducts(true);
 	}
 
 	function setViewMode(mode: ViewMode) {
@@ -567,7 +634,7 @@
 			<div class="text-center py-12 bg-surface-1 rounded-lg border border-danger/30" data-testid="load-error">
 				<p role="alert" class="text-danger mb-2">{loadError}</p>
 				<button
-					onclick={() => refreshProducts()}
+					onclick={() => refreshProducts(true)}
 					class="text-sm text-brand dark:text-brand-muted hover:underline"
 				>
 					Try again
@@ -588,6 +655,9 @@
 					Clear filters
 				</button>
 			</div>
+		{:else if products.items.length === 0 && products.total > 0}
+			<!-- Rows exist on an earlier page; the refetch is on its way. -->
+			<p class="py-12 text-center text-gray-500 dark:text-gray-400" role="status">Loading…</p>
 		{:else if products.items.length === 0}
 			<EmptyState
 				size="lg"

@@ -79,7 +79,7 @@ public class AlertConcurrencyTests(PostgresFixture fixture)
 
         // Act — handler runs against its stale-tracked context.
         var result = await CheckAlertsHandler.HandleAsync(
-            new PriceUpdatedEvent(productId, null, 45m, "USD", Guid.NewGuid()),
+            new CheckAlertsRequested(new PriceUpdatedEvent(productId, null, 45m, "USD", Guid.NewGuid())),
             handlerCtx, AlertSettings, TimeProvider.System, NullLogger.Instance,
             TestContext.Current.CancellationToken);
 
@@ -89,6 +89,25 @@ public class AlertConcurrencyTests(PostgresFixture fixture)
         await using var verifyCtx = fixture.CreateContext();
         var alert = await verifyCtx.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken);
         alert.LastTriggeredAt.Should().BeNull("the losing handler's stamp must have rolled back");
+    }
+
+    [Fact]
+    public async Task DeleteAlert_WhileTheCheckerClaimsIt_StillDeletes()
+    {
+        var alertId = await SeedTriggerableAlertAsync();
+        await using var ctx = fixture.CreateContext();
+        var tracked = await ctx.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken);
+        await using (var other = fixture.CreateContext())
+        {
+            await other.Alerts.Where(a => a.Id == alertId)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.TriggerCount, 1), TestContext.Current.CancellationToken);
+        }
+
+        await new Ophi.Api.Features.Alerts.DeleteAlert.Handler(ctx, NullLogger<Ophi.Api.Features.Alerts.DeleteAlert.Handler>.Instance)
+            .Handle(new Ophi.Api.Features.Alerts.DeleteAlert.Command(alertId, tracked.UserId), TestContext.Current.CancellationToken);
+
+        await using var verify = fixture.CreateContext();
+        (await verify.Alerts.AnyAsync(a => a.Id == alertId, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     private async Task<Guid> SeedTriggerableAlertAsync()

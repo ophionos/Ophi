@@ -54,7 +54,7 @@ public class BasketAlertCascadePipelineTests : HandlerTestBase
         var link = $"https://ophi.example/baskets/{basket.Id}";
 
         var triggered = (await CheckBasketAlertsHandler.HandleAsync(
-            new PriceUpdatedEvent(product.Id, 60m, 45m, "EUR"), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, Ct)).ToList();
+            new CheckBasketAlertsRequested(new PriceUpdatedEvent(product.Id, 60m, 45m, "EUR")), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, Ct)).ToList();
 
         triggered.Should().ContainSingle();
 

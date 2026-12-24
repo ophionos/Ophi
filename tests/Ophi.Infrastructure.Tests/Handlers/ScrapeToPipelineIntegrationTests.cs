@@ -5,6 +5,7 @@ using Moq;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Messages.Commands;
+using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Discord;
 using Ophi.Infrastructure.Email;
 using Ophi.Infrastructure.Scraping;
@@ -89,7 +90,7 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         // 1. ScrapeNewProductHandler
         var priceEvent = await ScrapeNewProductHandler.HandleAsync(
             command, DbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Verify product was updated with price
@@ -100,7 +101,7 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         if (priceEvent != null)
         {
             var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-                priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+                new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
             // 3. SendAlertNotificationHandler
             foreach (var triggeredEvent in triggeredEvents)
@@ -159,14 +160,14 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         // Act
         var priceEvent = await ScrapeNewProductHandler.HandleAsync(
             command, DbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Record price point
         if (priceEvent != null)
         {
             await RecordPriceHistoryHandler.HandleAsync(
-                priceEvent, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(priceEvent), DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
         }
 
         // Assert
@@ -233,17 +234,17 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         // Act
         var priceEvent = await ScrapeNewProductHandler.HandleAsync(
             command, DbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // If OOS, priceEvent will be null
         if (priceEvent != null)
         {
             await RecordPriceHistoryHandler.HandleAsync(
-                priceEvent, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(priceEvent), DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
             var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-                priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+                new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
             foreach (var triggeredEvent in triggeredEvents)
             {
@@ -310,16 +311,16 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         // Act
         var priceEvent = await ScrapeNewProductHandler.HandleAsync(
             command, DbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), LoggerMock.Object, TestContext.Current.CancellationToken);
 
         if (priceEvent != null)
         {
             await RecordPriceHistoryHandler.HandleAsync(
-                priceEvent, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(priceEvent), DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
             var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-                priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+                new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
             foreach (var triggeredEvent in triggeredEvents)
             {
@@ -393,16 +394,16 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
         // Act
         var priceEvent = await ScrapeNewProductHandler.HandleAsync(
             command, DbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), LoggerMock.Object, TestContext.Current.CancellationToken);
 
         if (priceEvent != null)
         {
             await RecordPriceHistoryHandler.HandleAsync(
-                priceEvent, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+                new RecordPriceHistoryRequested(priceEvent), DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
             var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-                priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+                new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
             foreach (var triggeredEvent in triggeredEvents)
             {

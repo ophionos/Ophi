@@ -127,9 +127,7 @@ public class PriceMetricsCollectorTests : IDisposable
         var collector = new PriceMetricsCollector(_scopeFactory, NullLogger<PriceMetricsCollector>.Instance);
         await collector.RefreshGaugesAsync(CancellationToken.None);
 
-        // Gauge should not be set for inactive product
-        // After Unpublish + no matching products, the gauge series shouldn't exist
-        // This primarily verifies no exception is thrown
+        AppMetrics.ProductInfo.GetAllLabelValues().Should().NotContain(l => l[0] == productId.ToString());
     }
 
     [Fact]

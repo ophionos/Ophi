@@ -11,13 +11,6 @@ using Wolverine;
 
 namespace Ophi.Worker.Services;
 
-internal record DueProductUrlCandidate(
-    Guid Id,
-    DateTime? LastCheckedAt,
-    int? ProductCheckIntervalMinutes,
-    int? UserDefaultCheckIntervalMinutes,
-    int? UserScrapeCacheTtlMinutes);
-
 public class PriceCheckDispatcher(
     IServiceProvider serviceProvider,
     DataRetentionService dataRetentionService,
@@ -108,25 +101,17 @@ public class PriceCheckDispatcher(
     }
 
     // Minimum check interval enforced by the settings validator. Anything below this is invalid
-    // input, so it's safe to use as the SQL-level over-fetch threshold: any due URL must have
-    // LastCheckedAt older than this floor (or null).
+    // input, so every due URL has a LastCheckedAt older than this floor (or null).
     private const int MinCheckIntervalMinutes = 15;
 
-    // Over-fetch multiplier for stage-1 candidate scan. We pull this many * batchSize candidates
-    // ordered by LastCheckedAt ascending so the oldest checks come first; the per-URL cascade is
-    // then re-checked in memory. 5x is enough for realistic mixes of per-product / per-user / default
-    // intervals — the oldest unchecked URLs almost always satisfy any cascade.
-    private const int CandidateOverFetchMultiplier = 5;
-
     /// <summary>
-    /// Stage 1: build an index-friendly query that returns candidate URLs whose `LastCheckedAt`
-    /// is either null or older than the validator-floor interval, and whose failure backoff has
-    /// ended. The per-URL cascade (CheckIntervalMinutes -> DefaultCheckIntervalMinutes -> 60, plus ScrapeCacheTtlMinutes)
-    /// is *not* applied here because it would defeat the LastCheckedAt index on SQLite.
-    /// Apply <see cref="IsDue"/> in memory to materialized candidates.
+    /// The due URLs, oldest check first. Every condition belongs in this SQL, before the Take: a URL that is
+    /// not due is not re-stamped, so it stays among the oldest, and enough of them (say, a user with weekly
+    /// checks) would fill the batch and starve every URL that is due. The validator-floor cutoff is redundant
+    /// with the interval but lets the LastCheckedAt index narrow the scan.
     /// </summary>
-    internal static IQueryable<DueProductUrlCandidate> BuildCandidateQuery(
-        IQueryable<ProductUrl> productUrls, DateTime now, int batchSize)
+    internal static Task<List<Guid>> SelectDueProductUrlIdsAsync(
+        IQueryable<ProductUrl> productUrls, DateTime now, int batchSize, CancellationToken cancellationToken)
     {
         var staleCutoff = now.AddMinutes(-MinCheckIntervalMinutes);
 
@@ -134,56 +119,17 @@ public class PriceCheckDispatcher(
             .Where(pu => pu.Product.Status == ProductStatus.Active)
             .Where(pu => pu.Status != ProductUrlStatus.Paused)
             .Where(pu => pu.LastCheckedAt == null || pu.LastCheckedAt < staleCutoff)
-            // Backoff must be filtered here, not in IsDue: a backed-off URL is never re-stamped, so it
-            // stays the oldest candidate, and enough of them would fill the over-fetch window and
-            // starve every URL that is really due.
             .Where(pu => pu.BackoffUntil == null || pu.BackoffUntil <= now)
-            .OrderBy(pu => pu.LastCheckedAt)
-            .Take(batchSize * CandidateOverFetchMultiplier)
-            .Select(pu => new DueProductUrlCandidate(
-                pu.Id,
-                pu.LastCheckedAt,
-                pu.Product.CheckIntervalMinutes,
-                pu.Product.User.DefaultCheckIntervalMinutes,
-                pu.Product.User.ScrapeCacheTtlMinutes));
-    }
-
-    /// <summary>
-    /// Stage 2: apply the per-URL cascade (CheckIntervalMinutes ?? DefaultCheckIntervalMinutes ?? 60)
-    /// and the optional ScrapeCacheTtlMinutes floor against a candidate row.
-    /// </summary>
-    internal static bool IsDue(DueProductUrlCandidate candidate, DateTime now)
-    {
-        if (candidate.LastCheckedAt is null)
-            return true;
-
-        var resolvedInterval =
-            candidate.ProductCheckIntervalMinutes
-            ?? candidate.UserDefaultCheckIntervalMinutes
-            ?? 60;
-
-        if (candidate.LastCheckedAt >= now.AddMinutes(-resolvedInterval))
-            return false;
-
-        if (candidate.UserScrapeCacheTtlMinutes is int ttl &&
-            candidate.LastCheckedAt >= now.AddMinutes(-ttl))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    internal static async Task<List<Guid>> SelectDueProductUrlIdsAsync(
-        IQueryable<ProductUrl> productUrls, DateTime now, int batchSize, CancellationToken cancellationToken)
-    {
-        var candidates = await BuildCandidateQuery(productUrls, now, batchSize).ToListAsync(cancellationToken);
-
-        return candidates
-            .Where(c => IsDue(c, now))
+            .Where(pu => pu.LastCheckedAt == null || pu.LastCheckedAt.Value.AddMinutes(
+                pu.Product.CheckIntervalMinutes ?? pu.Product.User.DefaultCheckIntervalMinutes ?? 60) < now)
+            .Where(pu => pu.LastCheckedAt == null || pu.Product.User.ScrapeCacheTtlMinutes == null
+                || pu.LastCheckedAt.Value.AddMinutes(pu.Product.User.ScrapeCacheTtlMinutes.Value) < now)
+            // Never-checked and manually retried URLs (null) first; Postgres alone would sort them last.
+            .OrderBy(pu => pu.LastCheckedAt != null)
+            .ThenBy(pu => pu.LastCheckedAt)
             .Take(batchSize)
-            .Select(c => c.Id)
-            .ToList();
+            .Select(pu => pu.Id)
+            .ToListAsync(cancellationToken);
     }
 
     private async Task DispatchDueProductUrlsAsync(CancellationToken cancellationToken)

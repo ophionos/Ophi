@@ -172,6 +172,64 @@ public class CrossProcessDeliveryTests(PostgresFixture fixture)
         scraper.Count.Should().Be(1, "the durably-stored command should be handled exactly once");
     }
 
+    [Fact]
+    public async Task PriceUpdatedEvent_WhenRecordingHistoryFails_StillDeliversTheAlert()
+    {
+        // The alert claim commits before its message goes out. While one chain ran every consumer of the
+        // event, a failure in a later one retried into the alert's cooldown, and the alert was lost.
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        var product = TestEntityFactory.Product(userId).Priced(45m).Build();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(userId).Build());
+            ctx.Products.Add(product);
+            ctx.Alerts.Add(TestEntityFactory.Alert(product.Id, userId).WithTarget(50m).Build());
+            await ctx.SaveChangesAsync(ct);
+        }
+
+        using var worker = BuildHost(fixture.ConnectionString, WolverineMode.SplitWorker, new CountingScrapingService());
+        await worker.StartAsync(ct);
+        // No such URL: the price point violates its foreign key on every attempt.
+        await worker.Services.GetRequiredService<IMessageBus>().PublishAsync(
+            new Ophi.Domain.Messages.Events.PriceUpdatedEvent(product.Id, 100m, 45m, "USD", Guid.NewGuid()));
+
+        var delivered = false;
+        for (var i = 0; i < 60 && !delivered; i++)
+        {
+            await Task.Delay(250, ct);
+            await using var ctx = fixture.CreateContext();
+            delivered = await ctx.Notifications.AnyAsync(n => n.ProductId == product.Id && n.Type == NotificationType.PriceAlert, ct);
+        }
+        await worker.StopAsync(ct);
+
+        delivered.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task EmbeddedMode_AFailingApiHandler_FailsAtOnce()
+    {
+        // The worker's cooldown retries apply inside InvokeAsync too. On the API's own handlers they held a
+        // wrong-password response for over five minutes.
+        var ct = TestContext.Current.CancellationToken;
+        using var host = BuildHost(fixture.ConnectionString, WolverineMode.Embedded, new CountingScrapingService(),
+            opts => opts.Discovery.IncludeType(typeof(FailingApiHandler)));
+        await host.StartAsync(ct);
+
+        var act = () => host.Services.GetRequiredService<IMessageBus>()
+            .InvokeAsync(new FailingApiCommand(), ct, TimeSpan.FromMinutes(1)).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        await host.StopAsync(ct);
+    }
+
+    public record FailingApiCommand;
+
+    public static class FailingApiHandler
+    {
+        public static void Handle(FailingApiCommand _) => throw new InvalidOperationException("refused");
+    }
+
     private async Task<bool> WaitForStatusAsync(Guid productId, ProductStatus target, TimeSpan timeout, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -191,7 +249,8 @@ public class CrossProcessDeliveryTests(PostgresFixture fixture)
         return false;
     }
 
-    private static IHost BuildHost(string conn, WolverineMode mode, IScrapingService? scrapingOverride)
+    private static IHost BuildHost(string conn, WolverineMode mode, IScrapingService? scrapingOverride,
+        Action<WolverineOptions>? configure = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -215,6 +274,7 @@ public class CrossProcessDeliveryTests(PostgresFixture fixture)
             WolverineConfig.Configure(opts, mode, conn);
             // The entry assembly is the test project, which has no generated handler code.
             opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+            configure?.Invoke(opts);
         });
         return builder.Build();
     }

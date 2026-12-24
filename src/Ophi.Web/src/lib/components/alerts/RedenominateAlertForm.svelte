@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { LoaderCircle } from 'lucide-svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import { formatPrice } from '#lib/format.ts';
@@ -18,8 +19,8 @@
 
 	// Seeded from the product's current price rather than the old target: the old number is an
 	// amount in oldCurrency, so offering it here would invite exactly the meaningless carry-over
-	// this form exists to avoid.
-	let targetPrice = $derived(currentPrice ? Math.floor(currentPrice * 0.9) : 0);
+	// this form exists to avoid. Seeded once, so a live refresh doesn't replace what is being typed.
+	let targetPrice = $state(untrack(() => (currentPrice ? Math.floor(currentPrice * 0.9) : 0)));
 	let loading = $state(false);
 	let error = $state('');
 

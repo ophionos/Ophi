@@ -101,7 +101,8 @@ public static class UpdateProduct
                     .MaximumLength(500).WithMessage("Name must not exceed 500 characters");
             });
 
-            When(x => x.ImageUrl != null, () =>
+            // "" clears the image.
+            When(x => !string.IsNullOrEmpty(x.ImageUrl), () =>
             {
                 RuleFor(x => x.ImageUrl!)
                     .MaximumLength(2048).WithMessage("Image URL must not exceed 2048 characters")
@@ -163,7 +164,7 @@ public static class UpdateProduct
 
             if (request.ImageUrl != null)
             {
-                product.ImageUrl = request.ImageUrl;
+                product.ImageUrl = request.ImageUrl.Length == 0 ? null : request.ImageUrl;
             }
 
             if (request.IsFavourite.HasValue)

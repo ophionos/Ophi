@@ -351,4 +351,27 @@ public class DiscordWebhookServiceTests
 
         await act.Should().ThrowAsync<HttpRequestException>();
     }
+
+
+    [Fact]
+    public async Task SendPriceAlertAsync_OverlongProductName_FitsDiscordsLimits()
+    {
+        string? body = null;
+        _httpHandlerMock.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((req, t) => body = req.Content!.ReadAsStringAsync(t).GetAwaiter().GetResult())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.NoContent));
+        var alert = new DiscordPriceAlert(new string('n', 500), "https://example.com", 45m, 50m, "USD", Store: new string('s', 1100));
+
+        await CreateService().SendPriceAlertAsync(alert, WebhookUrl, TestContext.Current.CancellationToken);
+
+        using var json = System.Text.Json.JsonDocument.Parse(body!);
+        var embed = json.RootElement.GetProperty("embeds")[0];
+        embed.GetProperty("title").GetString().Should().HaveLength(256).And.EndWith("\u2026");
+        foreach (var field in embed.GetProperty("fields").EnumerateArray())
+        {
+            field.GetProperty("name").GetString()!.Length.Should().BeLessThanOrEqualTo(256);
+            field.GetProperty("value").GetString()!.Length.Should().BeLessThanOrEqualTo(1024);
+        }
+    }
 }

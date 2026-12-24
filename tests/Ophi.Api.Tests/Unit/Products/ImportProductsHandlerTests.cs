@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Ophi.Api.Features.Products;
 using Ophi.Domain.Entities;
+using Ophi.Domain.Messages.Commands;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Settings;
 using Ophi.TestHelpers;
@@ -132,7 +133,88 @@ public class ImportProductsHandlerTests : IDisposable
         result.Errors.Should().ContainSingle(e => e.Contains("paused"));
     }
 
-    public void Dispose()
+[Fact]
+    public async Task Handle_WithAccountTagsDifferingOnlyByCase_ImportsAndReusesOne()
+    {
+        _dbContext.Tags.Add(new Tag { Id = Guid.NewGuid(), UserId = _userId, Name = "Sale" });
+        _dbContext.Tags.Add(new Tag { Id = Guid.NewGuid(), UserId = _userId, Name = "sale" });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await Import(Row(2, "https://shop.example.com/a", tags: "SALE"));
+
+        result.Added.Should().Be(1);
+        (await _dbContext.Tags.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Handle_WithUnreadableTargetPrice_ReportsLineError()
+    {
+        var result = await Import(Row(2, "https://shop.example.com/a") with { InvalidTargetPrice = "49,99" });
+
+        result.Added.Should().Be(0);
+        result.Errors.Should().ContainSingle().Which.Should().StartWith("Line 2: target_price");
+    }
+
+    [Fact]
+    public async Task Handle_WithCurrency_SetsItOnProductUrlsAndAlert()
+    {
+        await Import(Row(2, "https://shop.example.com/a | https://other.example.com/a", target: 5m) with { Currency = "eur" });
+
+        (await _dbContext.Products.SingleAsync(TestContext.Current.CancellationToken)).Currency.Should().Be("EUR");
+        (await _dbContext.ProductUrls.ToListAsync(TestContext.Current.CancellationToken))
+            .Should().HaveCount(2).And.OnlyContain(u => u.Currency == "EUR");
+        var alert = await _dbContext.Alerts.SingleAsync(TestContext.Current.CancellationToken);
+        alert.Currency.Should().Be("EUR");
+        alert.CurrencyIsAssumed.Should().BeFalse("the file states the currency");
+    }
+
+    [Theory]
+    [InlineData("EURO")]
+    [InlineData("E1R")]
+    [InlineData("$")]
+    public async Task Handle_WithMalformedCurrency_ReportsLineError(string currency)
+    {
+        var result = await Import(Row(2, "https://shop.example.com/a") with { Currency = currency });
+
+        result.Added.Should().Be(0);
+        result.Errors.Should().ContainSingle().Which.Should().StartWith("Line 2: currency");
+    }
+
+    [Fact]
+    public async Task Handle_WithSeveralUrls_AddsOneProductAndScrapesEachUrl()
+    {
+        var bus = new Mock<IMessageBus>();
+        var handler = new ImportProducts.Handler(_dbContext, bus.Object,
+            Options.Create(new AlertSettings()), NullLogger<ImportProducts.Handler>.Instance);
+
+        var result = await handler.Handle(new ImportProducts.Command([
+                Row(2, "https://shop.example.com/a | https://other.example.com/a | https://shop.example.com/a?utm_source=x"),
+                Row(3, "https://other.example.com/a")
+            ]) { UserId = _userId }, TestContext.Current.CancellationToken);
+
+        result.Added.Should().Be(1);
+        result.Skipped.Should().Be(1);
+        result.Errors.Should().BeEmpty();
+        (await _dbContext.Products.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        var urls = await _dbContext.ProductUrls.ToListAsync(TestContext.Current.CancellationToken);
+        urls.Select(u => u.Url).Should().BeEquivalentTo("https://shop.example.com/a", "https://other.example.com/a");
+        foreach (var url in urls)
+            bus.Verify(b => b.PublishAsync(new ScrapeProductUrlCommand(url.Id), null), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("https://shop.example.com/a | not-a-url")]
+    [InlineData("not-a-url | https://shop.example.com/a")]
+    public async Task Handle_WithOneInvalidUrlAmongSeveral_ReportsLineError(string cell)
+    {
+        var result = await Import(Row(2, cell));
+
+        result.Added.Should().Be(0);
+        result.Errors.Should().ContainSingle().Which.Should().Contain("invalid URL 'not-a-url'");
+        (await _dbContext.ProductUrls.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+        public void Dispose()
     {
         _dbContext.Dispose();
         _connection.Dispose();
