@@ -173,9 +173,16 @@ public class PlaywrightScrapingService(
             // budget a host shutdown against the URL's auto-pause count.
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogError(ex, "Error scraping product from {Url} with Playwright using config {StoreId}", url, config.Id);
-            return ScrapingResult.Failure($"Scraping error: {ex.Message}");
+            return ClassifyException(ex);
         }
     }
+
+    // A page that could not be reached is a network error, as on the HTTP path. Anything else, such as a
+    // browser that does not start, stays unclassified.
+    private static ScrapingResult ClassifyException(Exception ex) =>
+        ex is TimeoutException || ex.Message.Contains("net::ERR_", StringComparison.Ordinal)
+            ? ScrapingResult.Failure($"Network error: {ex.Message}", ScrapeErrorCategory.NetworkError)
+            : ScrapingResult.Failure($"Scraping error: {ex.Message}");
 
     public async Task<ScrapingResult> ScrapeProductAsync(string url, string? selector = null, Guid? userId = null, bool captureHtml = false, CancellationToken cancellationToken = default)
     {
@@ -340,7 +347,7 @@ public class PlaywrightScrapingService(
             // as a scrape failure that counts against the URL's auto-pause budget.
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogError(ex, "Error scraping product from {Url} with Playwright", url);
-            return ScrapingResult.Failure($"Scraping error: {ex.Message}");
+            return ClassifyException(ex);
         }
     }
 

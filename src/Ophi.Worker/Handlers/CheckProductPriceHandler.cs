@@ -48,7 +48,8 @@ public static class CheckProductPriceHandler
 
         var product = productUrl.Product;
 
-        if (product.Status != ProductStatus.Active)
+        if (product.Status != ProductStatus.Active &&
+            !(product.Status == ProductStatus.Error && productUrl.FailedTemporarily))
         {
             logger.LogDebug("Product {ProductId} is not active (status: {Status}), skipping",
                 product.Id, product.Status);
@@ -83,6 +84,13 @@ public static class CheckProductPriceHandler
             logger.LogInformation("Product URL {ProductUrlId} was removed or paused during its check", command.ProductUrlId);
             return null;
         }
+
+        // The outage that stopped the product is over.
+        if (product.Status == ProductStatus.Error && (result.IsOutOfStock || result is { Success: true, Price: not null }))
+            product.MarkActive();
+        // Its first scrape may have failed, so nothing has named it yet.
+        if (product.NeedsName && !string.IsNullOrWhiteSpace(result.Name))
+            product.Name = result.Name;
 
         PriceUpdatedEvent? priceEvent;
 
@@ -380,7 +388,6 @@ public static class CheckProductPriceHandler
             ScrapeErrorCategory.Forbidden => "Access blocked (HTTP 403)",
             ScrapeErrorCategory.RateLimited => "Rate limited (HTTP 429) — will retry",
             ScrapeErrorCategory.ServerError => $"Server error (HTTP {result.HttpStatusCode})",
-            ScrapeErrorCategory.NetworkError => $"Network error: {result.Error}",
             ScrapeErrorCategory.AntiBot => "Blocked by anti-bot protection",
             ScrapeErrorCategory.ParseError => result.Error ?? "Could not extract price from page",
             _ => result.Error

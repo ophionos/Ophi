@@ -267,6 +267,11 @@ other kind of fact. Link to owners; don't restate them here.
   cycle. Strictly category-gated — `RateLimited`/`NetworkError`/`ServerError` can clear on their own.
   The pause consumes the failure latch so the user gets the pause notification, and `Resume()` is
   the way back.
+- **An outage must not stop a product for good.** The dispatcher checks `Error` products too when the URL's
+  last failure was `NetworkError` or `ServerError` (`ProductUrl.FailedTemporarily`, restated in its SQL), and the
+  first scrape that works sets the product back to `Active`. Before, about three hours offline ended all tracking
+  until each product was retried by hand. Other failures still wait for the user. The browser path must therefore
+  report an unreachable page as `NetworkError`, not `Unknown`.
 - **A failing URL backs off: `ProductUrl.BackoffUntil`** (2h from the second failure in a row,
   doubling, capped at 24h). `ConsecutiveFailures` drives it, not `FailureCount`, because 429s never
   spend the auto-pause budget and were otherwise retried at the normal interval forever. The

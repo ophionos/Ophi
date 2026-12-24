@@ -82,7 +82,7 @@ public static class AddProduct
             {
                 Id = Guid.NewGuid(),
                 UserId = request.UserId,
-                Name = "Loading...",
+                Name = Product.PlaceholderName,
                 ImageUrl = null,
                 CurrentPrice = null,
                 Currency = "USD",
