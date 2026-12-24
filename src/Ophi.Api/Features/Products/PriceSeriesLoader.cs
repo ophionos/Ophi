@@ -23,13 +23,26 @@ internal static class PriceSeriesLoader
         if (products.Count == 0) return [];
 
         var productIds = products.Select(p => p.Id).ToList();
+        // The point each URL held when the window opened: one index lookup for each URL. Asking every old point
+        // whether a later one exists gives the same rows, but its cost grows with the square of the history.
+        var heldIds = await dbContext.ProductUrls
+            .Where(u => productIds.Contains(u.ProductId))
+            .Select(u => dbContext.PricePoints
+                .Where(pp => pp.ProductUrlId == u.Id && pp.ProductId == u.ProductId && pp.RecordedAt < from)
+                .OrderByDescending(pp => pp.RecordedAt).Select(pp => (Guid?)pp.Id).FirstOrDefault())
+            .ToListAsync(cancellationToken);
+        // The points of deleted URLs have no URL and count as one for each product.
+        heldIds.AddRange(await dbContext.Products
+            .Where(p => productIds.Contains(p.Id))
+            .Select(p => dbContext.PricePoints
+                .Where(pp => pp.ProductUrlId == null && pp.ProductId == p.Id && pp.RecordedAt < from)
+                .OrderByDescending(pp => pp.RecordedAt).Select(pp => (Guid?)pp.Id).FirstOrDefault())
+            .ToListAsync(cancellationToken));
+        var held = heldIds.OfType<Guid>().ToList();
+
         var points = await dbContext.PricePoints
             .AsNoTracking()
-            .Where(pp => productIds.Contains(pp.ProductId) &&
-                         (pp.RecordedAt >= from ||
-                          !dbContext.PricePoints.Any(q => q.ProductId == pp.ProductId &&
-                              q.ProductUrlId == pp.ProductUrlId &&
-                              q.RecordedAt > pp.RecordedAt && q.RecordedAt < from)))
+            .Where(pp => (productIds.Contains(pp.ProductId) && pp.RecordedAt >= from) || held.Contains(pp.Id))
             .Select(pp => new { pp.ProductId, pp.ProductUrlId, pp.RecordedAt, pp.Price, pp.Currency })
             .ToListAsync(cancellationToken);
         var pointsByProduct = points.ToLookup(pp => pp.ProductId);

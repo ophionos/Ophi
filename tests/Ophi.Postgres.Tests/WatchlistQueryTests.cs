@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Ophi.Api.Features.Products;
 using Ophi.Domain.Entities;
@@ -143,5 +144,94 @@ public class WatchlistQueryTests(PostgresFixture fixture)
         }
 
         (await List(new GetProducts.Query(_userId, AtLowest: true))).Items.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AtLowest_RandomHistories_MatchTheRuleComputedInMemory()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var random = new Random(152);
+        var expected = new List<string>();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(_userId).Build());
+            for (var n = 0; n < 400; n++)
+            {
+                var product = TestEntityFactory.Product(_userId).Named($"P{n}").WithCurrency("EUR").Build();
+                product.CurrentPrice = random.Next(15) == 0 ? null : random.Next(2, 6);
+                ctx.Products.Add(product);
+
+                var urls = Enumerable.Range(0, random.Next(1, 4)).Select(_ => new ProductUrl
+                {
+                    Id = Guid.NewGuid(), ProductId = product.Id, Url = $"https://{Guid.NewGuid():N}.example/p", Currency = "EUR",
+                    Status = random.Next(4) == 0 ? ProductUrlStatus.Paused : ProductUrlStatus.Active, IsOutOfStock = random.Next(6) == 0
+                }).ToList();
+                ctx.ProductUrls.AddRange(urls);
+
+                // The null URL stands for the history of deleted URLs. Distinct minutes: no two points at one instant.
+                var points = Enumerable.Range(0, random.Next(0, 9)).Select(minute => new PricePoint
+                {
+                    Id = Guid.NewGuid(), ProductId = product.Id,
+                    ProductUrlId = random.Next(5) == 0 ? null : urls[random.Next(urls.Count)].Id,
+                    Price = random.Next(3, 8), Currency = random.Next(6) == 0 ? "USD" : "EUR",
+                    RecordedAt = _now.Date.AddDays(-random.Next(1, 200)).AddMinutes(minute)
+                }).ToList();
+                ctx.PricePoints.AddRange(points);
+
+                if (IsAtRealLow(product, urls, points)) expected.Add(product.Name);
+            }
+            await ctx.SaveChangesAsync(ct);
+        }
+
+        var pages = new List<GetProducts.Response>();
+        for (var page = 1; page <= 4; page++)
+            pages.Add(await List(new GetProducts.Query(_userId, AtLowest: true, Page: page, PageSize: 100)));
+
+        expected.Count.Should().BeInRange(50, 300, "otherwise the comparison proves little");
+        pages.SelectMany(p => p.Items).Select(i => i.Name).Should().BeEquivalentTo(expected);
+        pages[0].AtLowestCount.Should().Be(expected.Count);
+    }
+
+    // The rule of GetProducts.AtRealLow, in plain steps.
+    private bool IsAtRealLow(Product product, List<ProductUrl> urls, List<PricePoint> points)
+    {
+        var windowStart = _now.AddDays(-GetProducts.RangeDays);
+        var prices = new List<decimal>();
+        foreach (var url in points.GroupBy(p => p.ProductUrlId))
+        {
+            var inWindow = url.Where(p => p.RecordedAt >= windowStart).ToList();
+            var live = urls.Any(u => u.Id == url.Key && u.Status != ProductUrlStatus.Paused && !u.IsOutOfStock);
+            var held = url.Where(p => p.RecordedAt < windowStart).MaxBy(p => p.RecordedAt);
+            if (held != null && (live || inWindow.Count > 0)) inWindow.Add(held);
+            prices.AddRange(inWindow.Where(p => p.Currency == product.Currency).Select(p => p.Price));
+        }
+
+        return product.CurrentPrice is { } current
+            && points.Any(p => p.RecordedAt <= _now.AddDays(-GetProducts.RealLowMinDays))
+            && prices.Any(p => p != current) && prices.All(p => p >= current);
+    }
+
+    [Fact]
+    public async Task List_ProductsWithALongHistory_AnswersInTime()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ctx = fixture.CreateContext();
+        ctx.Users.Add(TestEntityFactory.User(_userId).Build());
+        for (var n = 0; n < 40; n++) AddProduct(ctx, $"P{n}", [(100, 20m)], [(100, 21m)]);
+        await ctx.SaveChangesAsync(ct);
+        // 2,500 points per URL before the 90-day window. Work that grows with the square of them does not fit the timeout.
+        await ctx.Database.ExecuteSqlAsync($"""
+            INSERT INTO "PricePoints" ("Id", "Price", "Currency", "RecordedAt", "ProductId", "ProductUrlId", "CreatedAt", "UpdatedAt")
+            SELECT gen_random_uuid(), 30 + n % 5, 'EUR', now() - interval '101 days' - n * interval '10 minutes', u."ProductId", u."Id", now(), now()
+            FROM "ProductUrls" u JOIN "Products" p ON p."Id" = u."ProductId", generate_series(1, 2500) n
+            WHERE p."UserId" = {_userId}
+            """, ct);
+        await ctx.Database.ExecuteSqlAsync($"ANALYZE \"PricePoints\"", ct);
+        ctx.Database.SetCommandTimeout(5);
+
+        var result = await new GetProducts.Handler(ctx, TimeProvider.System, NullLogger<GetProducts.Handler>.Instance)
+            .Handle(new GetProducts.Query(_userId, IncludeSparkline: true), ct);
+
+        result.ProductCount.Should().Be(40);
     }
 }

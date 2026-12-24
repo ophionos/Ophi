@@ -91,22 +91,48 @@ public static class GetProducts
     {
         var windowStart = now.AddDays(-RangeDays);
         var matured = now.AddDays(-RealLowMinDays);
-        Expression<Func<Product, IEnumerable<PricePoint>>> windowPrices = p => p.PriceHistory.Where(pp =>
-            pp.Currency == p.Currency &&
-            (pp.RecordedAt >= windowStart ||
-             (!p.PriceHistory.Any(q => q.ProductUrlId == pp.ProductUrlId && q.RecordedAt > pp.RecordedAt && q.RecordedAt < windowStart) &&
-              // Held into the window: the URL is still scraped, or was until a later point (PriceSeries.UrlSeries.ReachesNow).
-              ((pp.ProductUrl != null && pp.ProductUrl.Status != ProductUrlStatus.Paused && !pp.ProductUrl.IsOutOfStock) ||
-               p.PriceHistory.Any(q => q.ProductUrlId == pp.ProductUrlId && q.RecordedAt >= windowStart)))));
-        Expression<Func<Product, IEnumerable<PricePoint>, bool>> rule = (p, window) =>
-            p.CurrentPrice != null &&
-            p.PriceHistory.Any(pp => pp.RecordedAt <= matured) &&
-            window.Any(pp => pp.Price != p.CurrentPrice) &&
-            p.CurrentPrice <= window.Min(pp => pp.Price);
+        // The points inside the window.
+        Expression<Func<Product, IEnumerable<PricePoint>>> inWindow = p => p.PriceHistory.Where(pp =>
+            pp.RecordedAt >= windowStart && pp.Currency == p.Currency);
+        // The URLs that held a price into the window: still scraped, or scraped until a later point
+        // (PriceSeries.UrlSeries.ReachesNow). That price is read as "the last point before the window", a scalar
+        // subquery and so one index lookup for each URL. Two other forms took seconds: "no later point before
+        // the window" asks every old point, and Take(1) makes EF number the whole table.
+        Expression<Func<Product, IEnumerable<ProductUrl>>> holding = p => p.ProductUrls.Where(u =>
+            ((u.Status != ProductUrlStatus.Paused && !u.IsOutOfStock) || u.PriceHistory.Any(pp => pp.RecordedAt >= windowStart)) &&
+            u.PriceHistory.Where(pp => pp.RecordedAt < windowStart).OrderByDescending(pp => pp.RecordedAt)
+                .Select(pp => pp.Currency).FirstOrDefault() == p.Currency);
+        Expression<Func<ProductUrl, decimal?>> heldPrice = u => u.PriceHistory
+            .Where(pp => pp.RecordedAt < windowStart).OrderByDescending(pp => pp.RecordedAt)
+            .Select(pp => (decimal?)pp.Price).FirstOrDefault();
+        // Deleted URLs leave their points without a URL; together they count as one that is no longer scraped.
+        Expression<Func<Product, decimal?>> deletedHeldPrice = p =>
+            p.PriceHistory.Any(pp => pp.ProductUrlId == null && pp.RecordedAt >= windowStart) &&
+            p.PriceHistory.Where(pp => pp.ProductUrlId == null && pp.RecordedAt < windowStart).OrderByDescending(pp => pp.RecordedAt)
+                .Select(pp => pp.Currency).FirstOrDefault() == p.Currency
+                ? p.PriceHistory.Where(pp => pp.ProductUrlId == null && pp.RecordedAt < windowStart).OrderByDescending(pp => pp.RecordedAt)
+                    .Select(pp => (decimal?)pp.Price).FirstOrDefault()
+                : null;
+        Expression<Func<Product, IEnumerable<PricePoint>, bool, bool, decimal?, bool>> rule =
+            (p, points, heldLower, heldHigher, deletedHeld) =>
+                p.CurrentPrice != null &&
+                p.PriceHistory.Any(pp => pp.RecordedAt <= matured) &&
+                !points.Any(pp => pp.Price < p.CurrentPrice) &&
+                !heldLower &&
+                (deletedHeld == null || deletedHeld >= p.CurrentPrice) &&
+                (points.Any(pp => pp.Price > p.CurrentPrice) || heldHigher || deletedHeld > p.CurrentPrice);
 
         var product = Expression.Parameter(typeof(Product), "p");
+        var urls = Inline(holding, product);
+        var url = Expression.Parameter(typeof(ProductUrl), "u");
+        Expression AnyHeld(ExpressionType comparison) => Expression.Call(
+            typeof(Enumerable), nameof(Enumerable.Any), [typeof(ProductUrl)], urls,
+            Expression.Lambda<Func<ProductUrl, bool>>(Expression.MakeBinary(comparison,
+                Inline(heldPrice, url), Expression.Property(product, nameof(Product.CurrentPrice))), url));
+
         return Expression.Lambda<Func<Product, bool>>(
-            Inline(rule, product, Inline(windowPrices, product)), product);
+            Inline(rule, product, Inline(inWindow, product),
+                AnyHeld(ExpressionType.LessThan), AnyHeld(ExpressionType.GreaterThan), Inline(deletedHeldPrice, product)), product);
     }
 
     /// <summary>

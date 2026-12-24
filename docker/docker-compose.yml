@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:16-alpine
+    # JIT compiles the watchlist queries for ~700 ms each to save nothing: they read few rows.
+    command: ["postgres", "-c", "jit=off"]
     volumes:
       - ophi-db:/var/lib/postgresql/data
     environment:
