@@ -46,8 +46,21 @@
 		}
 	}
 
+	let addButton = $state<HTMLButtonElement>();
+
 	function handleKeydown(e: KeyboardEvent) {
-		if (!isOpen || unselectedTags.length === 0) return;
+		if (!isOpen) return;
+
+		if (e.key === 'Escape') {
+			// Also with no tags left: otherwise the surrounding modal takes the key and closes.
+			e.preventDefault();
+			isOpen = false;
+			focusedIndex = -1;
+			// Focus may be on an option that is about to go.
+			addButton?.focus();
+			return;
+		}
+		if (unselectedTags.length === 0) return;
 
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -61,10 +74,6 @@
 			if (tag && loading !== tag.id) {
 				handleAddTag(tag.id);
 			}
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			isOpen = false;
-			focusedIndex = -1;
 		}
 	}
 
@@ -91,6 +100,7 @@
 
 	<!-- Add tag button -->
 	<button
+		bind:this={addButton}
 		type="button"
 		onclick={toggleDropdown}
 		onkeydown={handleKeydown}

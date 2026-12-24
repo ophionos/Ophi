@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { LoaderCircle, TriangleAlert } from 'lucide-svelte';
 	import { ApiError, type AlertCondition } from '#lib/api/client.ts';
 	import { formatPrice } from '#lib/format.ts';
@@ -20,12 +21,22 @@
 
 	let { productName, currentPrice, currency, existingAlerts = [], onSubmit, onCancel }: Props = $props();
 
-	let targetPrice = $derived(currentPrice ? Math.floor(currentPrice * 0.9) : 0);
+	// Seeded once: a live refresh of the product must not replace what the user is typing. The form
+	// is mounted anew each time it opens.
+	const priceTarget = untrack(() => (currentPrice ? Math.floor(currentPrice * 0.9) : 0));
+	const PERCENT_TARGET = 10;
+	let targetPrice = $state(priceTarget);
+	let targetEdited = false;
 	let condition = $state<AlertCondition>('below');
 
 	let loading = $state(false);
 	let error = $state('');
 	let fieldErrors = $state<Record<string, string[]>>({});
+
+	// A money amount is not a percentage, and the other way round.
+	function seedTarget(next: AlertCondition) {
+		if (!targetEdited) targetPrice = next === 'percentDrop' ? PERCENT_TARGET : priceTarget;
+	}
 
 	const hasDuplicate = $derived(
 		existingAlerts.some((a) => a.condition === condition && a.active)
@@ -137,6 +148,7 @@
 						name="condition"
 						value={cond.value}
 						bind:group={condition}
+						onchange={() => seedTarget(cond.value)}
 						class="mt-0.5 h-4 w-4"
 						disabled={loading}
 					/>
@@ -170,6 +182,7 @@
 				step={condition === 'percentDrop' ? '1' : '0.01'}
 				min="0"
 				bind:value={targetPrice}
+				oninput={() => (targetEdited = true)}
 				class="block w-full pl-12 pr-4 min-h-11 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-brand focus:border-transparent bg-surface-field text-gray-900 dark:text-white {getFieldError(
 					'targetprice'
 				)

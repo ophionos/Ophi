@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { onMount } from 'svelte';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import StoresPage from '../../../routes/stores/+page.svelte';
 import { page } from '$app/state';
-import { replaceState } from '$app/navigation';
+import { afterNavigate, replaceState } from '$app/navigation';
+import { api, ApiError } from '#lib/api/client.ts';
+import { toast } from '#lib/stores/toast.svelte.ts';
 import type { Store } from '#lib/api/client.ts';
 import type { PageData } from '../../../routes/stores/$types';
 
@@ -20,6 +23,7 @@ vi.mock('#lib/api/client.ts', async () => {
 			getStores: vi.fn(),
 			updateStore: vi.fn(),
 			createStore: vi.fn(),
+			importStore: vi.fn(),
 			deleteStore: vi.fn()
 		}
 	};
@@ -82,6 +86,10 @@ describe('Store Configurations Page', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		page.url = new URL('http://localhost/stores') as unknown as typeof page.url;
+		// SvelteKit runs afterNavigate on mount too.
+		vi.mocked(afterNavigate).mockImplementation((callback) => {
+			onMount(() => callback({ type: 'enter', shallow: false, to: { url: page.url } } as never));
+		});
 	});
 
 	it('should show the store counts only on the filter chips', () => {
@@ -166,5 +174,50 @@ describe('Store Configurations Page', () => {
 		await Promise.resolve();
 		expect(screen.queryByText('Edit Store Configuration')).not.toBeInTheDocument();
 		expect(replaceState).not.toHaveBeenCalled();
+	});
+
+	it('should open the editor when ?edit arrives while already on the page', async () => {
+		renderStores();
+		const callback = vi.mocked(afterNavigate).mock.calls.at(-1)![0];
+
+		callback({
+			type: 'goto',
+			shallow: false,
+			to: { url: new URL('http://localhost/stores?edit=mystore.com') }
+		} as never);
+
+		expect(await screen.findByText('Edit Store Configuration')).toBeInTheDocument();
+	});
+
+	it('should show an import failure inline and allow another try', async () => {
+		vi.mocked(api.importStore).mockRejectedValue(new Error('Store already exists'));
+		const toastError = vi.spyOn(toast, 'error');
+		renderStores();
+		await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+		await fireEvent.input(screen.getByPlaceholderText(/storeId/), {
+			target: {
+				value: '{"storeId":"x","name":"X","domainPatterns":["x.com"],"selectors":{}}'
+			}
+		});
+		const buttons = screen.getAllByRole('button', { name: 'Import' });
+		await fireEvent.click(buttons.at(-1)!);
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Store already exists');
+		expect(screen.queryByText('Importing...')).not.toBeInTheDocument();
+		expect(toastError).not.toHaveBeenCalled();
+	});
+
+	it('should show field errors in the form when saving fails', async () => {
+		vi.mocked(api.updateStore).mockRejectedValue(
+			new ApiError('Validation', 'Validation failed', { name: ['Name is taken'] })
+		);
+		const toastError = vi.spyOn(toast, 'error');
+		renderStores('mystore.com');
+		await screen.findByText('Edit Store Configuration');
+
+		await fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+
+		expect(await screen.findByText('Name is taken')).toBeInTheDocument();
+		expect(toastError).not.toHaveBeenCalled();
 	});
 });

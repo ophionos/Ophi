@@ -1,5 +1,6 @@
 export const page = {
 	url: new URL('http://localhost'),
+	shallow: null as { url: URL } | null,
 	params: {} as Record<string, string>,
 	route: { id: '' },
 	status: 200,

@@ -8,6 +8,7 @@
 	let exportLoading = $state(false);
 	let importLoading = $state(false);
 	let importFileInput = $state<HTMLInputElement | null>(null);
+	let importErrors = $state<string[]>([]);
 
 	async function handleExportProducts(format: 'csv' | 'json') {
 		exportLoading = true;
@@ -28,6 +29,7 @@
 		const file = input.files?.[0];
 		if (!file) return;
 		importLoading = true;
+		importErrors = [];
 		try {
 			const result = await api.importProducts(file);
 			const parts: string[] = [];
@@ -35,9 +37,7 @@
 			if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
 			if (result.errors.length > 0) parts.push(`${result.errors.length} errors`);
 			toast.success(`Import complete: ${parts.join(', ')}`);
-			if (result.errors.length > 0) {
-				console.warn('Import errors:', result.errors);
-			}
+			importErrors = result.errors;
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to import products');
 		} finally {
@@ -101,8 +101,22 @@
 		/>
 	</div>
 
+	{#if importErrors.length > 0}
+		<!-- Focusable so that a long list scrolls from the keyboard. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ul
+			aria-label="Import errors"
+			tabindex="0"
+			class="max-h-48 overflow-y-auto rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning space-y-1"
+		>
+			{#each importErrors as reason, i (i)}
+				<li class="wrap-break-word">{reason}</li>
+			{/each}
+		</ul>
+	{/if}
+
 	<p class="text-xs text-gray-400 dark:text-gray-500">
-		CSV format: <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">url,name,target_price,tags</code>. Only <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">url</code> is required.
+		CSV format: <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">url,name,target_price,currency,tags</code>. Only <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">url</code> is required.
 	</p>
 </div>
 

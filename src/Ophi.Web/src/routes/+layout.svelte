@@ -1,12 +1,12 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { LoaderCircle, LogOut, Menu, X, ChevronDown, Tag, Store, Search, Activity, SlidersHorizontal, UserRound } from 'lucide-svelte';
 	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
 	import { auth } from '#lib/stores/auth.svelte.ts';
 	import { theme } from '#lib/stores/theme.svelte.ts';
-	import { api } from '#lib/api/client.ts';
-	import { goto, onNavigate } from '$app/navigation';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { goto, invalidateAll, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page, navigating } from '$app/state';
 	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
@@ -39,8 +39,8 @@
 	const data = $derived(props.data);
 	const children = $derived(props.children);
 	let mobileMenuOpen = $state(false);
-	let clientAuthChecked = $state(false);
-	let clientAuthChecking = $state(false);
+	let sessionCheck = $state<'checking' | 'unreachable'>('checking');
+	let sessionCheckRunning = false;
 	let manageOpen = $state(false);
 	let userMenuOpen = $state(false);
 	let commandPaletteOpen = $state(false);
@@ -63,8 +63,6 @@
 	}
 
 	const shouldCheckAuth = $derived(!data.isPublic && !data.authChecked);
-	const authChecked = $derived(data.authChecked || clientAuthChecked);
-	const checkingAuth = $derived(shouldCheckAuth && (clientAuthChecking || !clientAuthChecked));
 
 	function getUserInitial(): string {
 		if (!data.user?.name) return '?';
@@ -126,24 +124,27 @@
 		};
 	});
 
+	// The layout load could not say who is signed in. Ask again, and when that works reload every
+	// loader so `data.user` and the page data arrive. Only a 401 means signed out. One attempt per
+	// failed load: a reload that still has no user ends in the retry state, not in another reload.
+	async function checkSession() {
+		if (sessionCheckRunning) return;
+		sessionCheckRunning = true;
+		sessionCheck = 'checking';
+		try {
+			auth.setUser(await api.me());
+			await invalidateAll();
+			if (shouldCheckAuth) sessionCheck = 'unreachable';
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 401) goto(resolve('auth/login'));
+			else sessionCheck = 'unreachable';
+		} finally {
+			sessionCheckRunning = false;
+		}
+	}
+
 	$effect(() => {
-		if (!shouldCheckAuth) return;
-
-		const checkAuth = async () => {
-			clientAuthChecking = true;
-
-			try {
-				const user = await api.me();
-				auth.setUser(user);
-				clientAuthChecked = true;
-			} catch {
-				goto(resolve('auth/login'));
-			} finally {
-				clientAuthChecking = false;
-			}
-		};
-
-		checkAuth();
+		if (shouldCheckAuth) untrack(checkSession);
 	});
 
 	$effect(() => {
@@ -154,7 +155,7 @@
 	$effect(() => {
 		if (data.user) {
 			liveUpdates.connect();
-			fx.load();
+			fx.load(data.user.id);
 		} else {
 			liveUpdates.disconnect();
 		}
@@ -184,7 +185,7 @@
 <SkipLink />
 <NavigationProgress active={navigating.to !== null} />
 <div class="min-h-screen bg-surface-0 transition-colors">
-	{#if data.user && authChecked}
+	{#if data.user}
 		<nav class="sticky top-0 z-50 bg-surface-1/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700" aria-label="Main navigation">
 			<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 				<div class="flex justify-between h-14">
@@ -448,7 +449,7 @@
 		</nav>
 	{/if}
 
-	{#if data.user && authChecked}
+	{#if data.user}
 		<CommandPalette isOpen={commandPaletteOpen} onClose={() => (commandPaletteOpen = false)} />
 	{/if}
 
@@ -463,7 +464,17 @@
 		<OfflineBanner />
 	{/if}
 
-	{#if checkingAuth}
+	{#if shouldCheckAuth && sessionCheck === 'unreachable'}
+		<main id="main-content" class="flex flex-col items-center justify-center gap-4 min-h-screen px-4 text-center">
+			<p role="alert" class="text-sm text-gray-600 dark:text-gray-300">Could not reach the server</p>
+			<button
+				onclick={checkSession}
+				class="min-h-11 px-4 text-sm font-medium text-white bg-brand rounded-md hover:bg-brand-hover"
+			>
+				Retry
+			</button>
+		</main>
+	{:else if shouldCheckAuth}
 		<div class="flex items-center justify-center min-h-screen">
 			<LoaderCircle size={32} class="animate-spin text-gray-400" />
 		</div>

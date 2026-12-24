@@ -41,6 +41,8 @@
 	};
 
 	function handleKeydown(e: KeyboardEvent) {
+		// A control inside the modal (an open dropdown) that used the key prevents the default.
+		if (e.defaultPrevented) return;
 		if (e.key === 'Escape' && closeOnEscape) {
 			onClose();
 		}

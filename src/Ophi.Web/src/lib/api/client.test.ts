@@ -43,6 +43,19 @@ describe('ApiClient', () => {
 	});
 
 	describe('error handling', () => {
+		it.each([401, 404, 429, 502])('should carry HTTP status %i on the ApiError', async (status) => {
+			vi.mocked(fetch).mockResolvedValueOnce({
+				ok: false,
+				status,
+				json: () => Promise.reject(new SyntaxError('Unexpected token'))
+			} as unknown as Response);
+
+			const error = await api.me().catch((e) => e);
+
+			expect(error).toBeInstanceOf(ApiError);
+			expect(error.status).toBe(status);
+		});
+
 		it('should throw ApiError with generic message when response is non-JSON', async () => {
 			// Simulates a 502 gateway error returning an HTML page
 			vi.mocked(fetch).mockResolvedValueOnce({

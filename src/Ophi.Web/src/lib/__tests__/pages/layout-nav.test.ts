@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/svelte';
 import Layout from '../../../routes/+layout.svelte';
 import { page } from '$app/state';
+import { goto, invalidateAll } from '$app/navigation';
+import { api, ApiError } from '#lib/api/client.ts';
 
 vi.mock('#lib/stores/liveUpdates.svelte.ts', () => ({
 	liveUpdates: { connect: vi.fn(), disconnect: vi.fn(), subscribe: vi.fn(() => () => {}) }
@@ -87,5 +89,63 @@ describe('main navigation', () => {
 		const nav = renderAt('/baskets/b1');
 
 		expect(within(nav).getByRole('link', { name: 'Baskets' })).toHaveAttribute('aria-current', 'page');
+	});
+});
+
+describe('failed session check', () => {
+	const signedOut = { user: null, authChecked: false, isPublic: false };
+	const user = data.user;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.restoreAllMocks();
+		page.url = new URL('http://localhost/dashboard') as unknown as typeof page.url;
+	});
+
+	it('should reload the page data when the retried check succeeds', async () => {
+		vi.spyOn(api, 'me').mockResolvedValue(user);
+
+		render(Layout, { props: { data: signedOut } });
+
+		await waitFor(() => expect(invalidateAll).toHaveBeenCalledTimes(1));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('should redirect to login when the check answers 401', async () => {
+		vi.spyOn(api, 'me').mockRejectedValue(new ApiError('Unauthorized', 'No', undefined, 401));
+
+		render(Layout, { props: { data: signedOut } });
+
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/auth/login'));
+		expect(invalidateAll).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['a 502', new ApiError('UnknownError', 'Bad gateway', undefined, 502)],
+		['a 429', new ApiError('TooManyRequests', 'Slow down', undefined, 429)],
+		['a network failure', new TypeError('Failed to fetch')]
+	])('should offer a retry instead of the login page on %s', async (_name, failure) => {
+		const me = vi.spyOn(api, 'me').mockRejectedValue(failure);
+
+		render(Layout, { props: { data: signedOut } });
+
+		expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+		me.mockResolvedValue(user);
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(invalidateAll).toHaveBeenCalledTimes(1));
+	});
+
+	it('should show the retry state, not loop, when the reload still has no user', async () => {
+		const me = vi.spyOn(api, 'me').mockResolvedValue(user);
+
+		const { rerender } = render(Layout, { props: { data: signedOut } });
+		vi.mocked(invalidateAll).mockImplementationOnce(async () => {
+			await rerender({ data: { ...signedOut } });
+		});
+
+		expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
+		expect(me).toHaveBeenCalledTimes(1);
+		expect(invalidateAll).toHaveBeenCalledTimes(1);
 	});
 });

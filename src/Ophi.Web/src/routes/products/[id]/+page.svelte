@@ -83,6 +83,8 @@
 
 	let historyDays = $state(7);
 	let historyLoading = $state(false);
+	// Bumped on a range or product change, so a late history answer for the old one is dropped.
+	let historyRequest = 0;
 	let showAlertModal = $state(false);
 	let showEditModal = $state(false);
 	let showDeleteConfirm = $state(false);
@@ -96,14 +98,25 @@
 	const MAX_POLLS = 20; // hard cap (~60s) so a persistently failing URL can't poll forever
 	const awaitingScrape = $derived(isAwaitingScrape(product));
 
+	// The component is reused between products: each one starts on the loader's 7 days.
+	$effect(() => {
+		void productId;
+		historyRequest++;
+		historyDays = 7;
+		historyLoading = false;
+	});
+
 	async function refreshProduct() {
+		const id = productId;
+		const request = historyRequest;
 		try {
 			const [refreshed, history] = await Promise.all([
-				api.getProduct(productId),
-				api.getPriceHistory(productId, historyDays)
+				api.getProduct(id),
+				api.getPriceHistory(id, historyDays)
 			]);
+			if (id !== productId) return;
 			product = refreshed;
-			priceHistory = history;
+			if (request === historyRequest) priceHistory = history;
 		} catch {
 			// transient — leave current state in place; the next push/poll will retry
 		}
@@ -126,40 +139,39 @@
 	const historyPointCount = $derived(priceHistory?.history?.length ?? 0);
 
 	async function handleHistoryDaysChange(days: number) {
+		const request = ++historyRequest;
 		historyDays = days;
 		historyLoading = true;
 		try {
-			priceHistory = await api.getPriceHistory(productId, days);
+			const history = await api.getPriceHistory(productId, days);
+			if (request === historyRequest) priceHistory = history;
 		} catch {
-			toast.error('Failed to load price history');
+			if (request === historyRequest) toast.error('Failed to load price history');
 		} finally {
-			historyLoading = false;
+			if (request === historyRequest) historyLoading = false;
 		}
 	}
 
 	async function handleCreateAlert(targetPrice: number, condition: AlertCondition) {
-		try {
-			const created = await api.createAlert(productId, targetPrice, condition);
-			showAlertModal = false;
-			// The response carries the created alert — append it instead of refetching the product.
-			if (product) {
-				product.alerts = [
-					...product.alerts,
-					{
-						id: created.id,
-						targetPrice: created.targetPrice,
-						condition: created.condition,
-						active: created.active,
-						lastTriggered: created.lastTriggered,
-						currency: created.currency,
-						hasCurrencyMismatch: created.hasCurrencyMismatch
-					}
-				];
-			}
-			toast.success('Alert created');
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : 'Failed to create alert');
+		// A failed create propagates to AlertForm, which shows it next to the fields.
+		const created = await api.createAlert(productId, targetPrice, condition);
+		showAlertModal = false;
+		// The response carries the created alert — append it instead of refetching the product.
+		if (product) {
+			product.alerts = [
+				...product.alerts,
+				{
+					id: created.id,
+					targetPrice: created.targetPrice,
+					condition: created.condition,
+					active: created.active,
+					lastTriggered: created.lastTriggered,
+					currency: created.currency,
+					hasCurrencyMismatch: created.hasCurrencyMismatch
+				}
+			];
 		}
+		toast.success('Alert created');
 	}
 
 	async function handleRedenominateAlert(alertId: string, targetPrice: number) {
@@ -536,7 +548,9 @@
 				{/if}
 
 				<!-- Scrape History — diagnostic and collapsed, so it comes last in the main column. -->
-				<ScrapeHistory {productId} currency={product.currency} />
+				{#key productId}
+					<ScrapeHistory {productId} currency={product.currency} />
+				{/key}
 			</div>
 			<!-- Right rail. Not sticky: with the alerts in it the rail can be taller than the
 			     viewport, and a sticky rail then hides its lower cards until the page ends. -->

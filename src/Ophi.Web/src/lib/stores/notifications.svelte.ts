@@ -30,6 +30,7 @@ export const notifications = {
 		total = count;
 	},
 	markRead(id: string) {
+		if (!items.some((n) => n.id === id && !n.isRead)) return;
 		items = items.map((n) => (n.id === id ? { ...n, isRead: true } : n));
 		unreadCount = Math.max(0, unreadCount - 1);
 	},

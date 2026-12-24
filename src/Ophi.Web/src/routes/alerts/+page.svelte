@@ -36,7 +36,8 @@
 
 	// Filter state starts from the URL so refreshes and shared links land on the same view, and
 	// every change is mirrored back with a shallow replaceState (no loader re-run).
-	const initParams = page.url.searchParams;
+	// After Back, `page.url` is the URL before the shallow replaceState; the filtered one is shallow.
+	const initParams = (page.shallow?.url ?? page.url).searchParams;
 	const initStatus = initParams.get('status');
 	const initSort = initParams.get('sort');
 	let status = $state<StatusFilter>(

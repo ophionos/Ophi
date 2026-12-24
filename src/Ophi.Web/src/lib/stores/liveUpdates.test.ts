@@ -209,6 +209,52 @@ describe('liveUpdates store', () => {
 			expect(MockEventSource.count).toBe(2);
 		});
 
+		it('should tell subscribers when the stream reopens after a drop, but not on the first open', () => {
+			const onReconnect = vi.fn();
+			const unsubscribe = liveUpdates.subscribe(() => {}, onReconnect);
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+			expect(onReconnect).not.toHaveBeenCalled();
+
+			MockEventSource.last!.emitError();
+			vi.advanceTimersByTime(1000);
+			MockEventSource.last!.emitOpen();
+
+			expect(onReconnect).toHaveBeenCalledTimes(1);
+			unsubscribe();
+		});
+
+		it('should tell subscribers after a reconnect that waited for the tab to be visible', () => {
+			const onReconnect = vi.fn();
+			const unsubscribe = liveUpdates.subscribe(() => {}, onReconnect);
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+			MockEventSource.last!.emitError();
+			hidden = true;
+			vi.advanceTimersByTime(60_000);
+
+			hidden = false;
+			document.dispatchEvent(new Event('visibilitychange'));
+			MockEventSource.last!.emitOpen();
+
+			expect(onReconnect).toHaveBeenCalledTimes(1);
+			unsubscribe();
+		});
+
+		it('should treat the first open after disconnect as clean', () => {
+			const onReconnect = vi.fn();
+			const unsubscribe = liveUpdates.subscribe(() => {}, onReconnect);
+			liveUpdates.connect();
+			MockEventSource.last!.emitError();
+			liveUpdates.disconnect();
+
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+
+			expect(onReconnect).not.toHaveBeenCalled();
+			unsubscribe();
+		});
+
 		it('should not open a connection on visibility change while connected', () => {
 			liveUpdates.connect();
 			MockEventSource.last!.emitOpen();

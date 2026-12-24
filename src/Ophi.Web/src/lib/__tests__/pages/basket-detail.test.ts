@@ -22,6 +22,17 @@ vi.mock('#lib/api/client.ts', async () => {
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
+// Chart.js needs a ResizeObserver and a canvas that jsdom does not have.
+vi.mock('#lib/utils/chart.ts', async () => ({
+	...(await vi.importActual('#lib/utils/chart.ts')),
+	loadChart: () =>
+		Promise.resolve(
+			class {
+				destroy() {}
+			}
+		)
+}));
+
 function basket(overrides: Partial<Basket> = {}): Basket {
 	return {
 		id: 'b1',
@@ -266,5 +277,51 @@ describe('Basket detail page', () => {
 		);
 
 		expect(screen.getByTestId('split-difference')).toHaveTextContent('€7.00 cheaper');
+	});
+});
+
+describe('Basket detail page — history range', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	const range = (label: string) => screen.getByRole('button', { name: label });
+
+	it('should load the chosen range', async () => {
+		vi.mocked(api.getBasketHistory).mockResolvedValue({ ...history, days: 90 });
+		renderPage(basket());
+		expect(range('30d')).toHaveAttribute('aria-pressed', 'true');
+
+		await fireEvent.click(range('1y'));
+
+		expect(api.getBasketHistory).toHaveBeenCalledWith('b1', 365);
+		expect(range('1y')).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	it('should ignore a late response for a range that is no longer selected', async () => {
+		let resolveSlow!: (value: BasketHistory) => void;
+		vi.mocked(api.getBasketHistory).mockImplementation((_, days) =>
+			days === 365
+				? new Promise<BasketHistory>((resolve) => (resolveSlow = resolve))
+				: Promise.resolve(history)
+		);
+		renderPage(basket());
+
+		await fireEvent.click(range('1y'));
+		await fireEvent.click(range('7d'));
+		resolveSlow({ days: 365, series: [] });
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(screen.queryByText(/No store had a price/)).not.toBeInTheDocument();
+	});
+
+	it('should keep the chart and show the error when a range fails to load', async () => {
+		vi.mocked(api.getBasketHistory).mockRejectedValue(new Error('Server unreachable'));
+		renderPage(basket());
+
+		await fireEvent.click(range('90d'));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Server unreachable');
+		expect(screen.getByText(/Totals use the current shipping rate/)).toBeInTheDocument();
 	});
 });
