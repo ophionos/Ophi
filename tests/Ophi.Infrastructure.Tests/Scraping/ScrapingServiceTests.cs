@@ -1610,6 +1610,16 @@ public class ScrapingServiceTests
     }
 
     [Fact]
+    public async Task ScrapeProductAsync_NameCutInsideAnEmoji_DropsTheWholeEmoji()
+    {
+        var page = $"<html><body><h1>{new string('x', 499)}\U0001F600 more</h1><span class=\"price\">$5.00</span></body></html>";
+
+        var result = await ScrapeBytesAsync(System.Text.Encoding.UTF8.GetBytes(page), "utf-8");
+
+        result.Name.Should().Be(new string('x', 499));
+    }
+
+    [Fact]
     public async Task ScrapeProductAsync_ShiftJisHeader_DecodesThePage()
     {
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);

@@ -35,6 +35,21 @@ describe('ScrapeHistory', () => {
 	});
 
 	describe('expanding', () => {
+		it('should say that loading failed and load again on retry', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			mockGetScrapeLog.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ items: [] });
+			render(ScrapeHistory, { props: defaultProps });
+			await fireEvent.click(screen.getByRole('button', { name: /scrape history/i }));
+
+			expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the scrape history');
+			expect(screen.queryByText('No scrape history available')).not.toBeInTheDocument();
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+			expect(await screen.findByText('No scrape history available')).toBeInTheDocument();
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
+
 		it('should load data on expand', async () => {
 			mockGetScrapeLog.mockResolvedValue({
 				items: [

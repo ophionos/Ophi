@@ -44,7 +44,7 @@
 		}
 	];
 
-	// The dashboard fills its products after mount, so this follows the prop rather than the DOM.
+	// The account can get its first product while the tour is open, so this follows the prop.
 	const shown = $derived(steps.filter((s) => !(s.optional && emptyAccount)));
 
 	$effect(() => {

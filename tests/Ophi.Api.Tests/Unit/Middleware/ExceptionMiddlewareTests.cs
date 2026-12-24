@@ -1,6 +1,8 @@
+using System.Data.Common;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Ophi.Api.Common.Exceptions;
 
@@ -20,6 +22,31 @@ public class ExceptionMiddlewareTests
 
         context.Response.StatusCode.Should().Be(500);
         context.Response.ContentType.Should().Be("application/json");
+    }
+
+    [Theory]
+    [InlineData("23505", 409, "Conflict")]
+    [InlineData("23503", 500, "InternalError")]
+    public async Task InvokeAsync_WhenASaveFails_IsAConflictOnlyForAUniqueViolation(string sqlState, int status, string error)
+    {
+        // Two requests that create the same item both pass the handler's check; the index stops the second.
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var middleware = new ExceptionMiddleware(
+            _ => throw new DbUpdateException("save failed", new FakeDbException(sqlState)),
+            NullLogger<ExceptionMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.StatusCode.Should().Be(status);
+        context.Response.Body.Position = 0;
+        (await new StreamReader(context.Response.Body).ReadToEndAsync(TestContext.Current.CancellationToken))
+            .Should().Contain($"\"error\":\"{error}\"");
+    }
+
+    private sealed class FakeDbException(string sqlState) : DbException
+    {
+        public override string SqlState => sqlState;
     }
 
     [Fact]

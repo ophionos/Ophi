@@ -9,6 +9,7 @@ using static Ophi.Api.Common.Validators.ProductValidationRules;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Messages.Commands;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Settings;
@@ -320,7 +321,7 @@ public static class ImportProducts
             if (row.Name?.Length > ProductConfiguration.NameMaxLength)
                 return $"name longer than {ProductConfiguration.NameMaxLength} characters";
             if (tagNames.FirstOrDefault(t => t.Length > TagConfiguration.NameMaxLength) is { } longTag)
-                return $"tag '{longTag[..20]}…' longer than {TagConfiguration.NameMaxLength} characters";
+                return $"tag '{TextTruncator.Truncate(longTag, 21)}' longer than {TagConfiguration.NameMaxLength} characters";
             return null;
         }
     }

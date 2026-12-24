@@ -10,6 +10,13 @@ test.describe('Dashboard Features', () => {
 	test.beforeEach(async ({ page }) => {
 		dashboard = new DashboardPage(page);
 		api = new TestApi(page.request);
+		// The onboarding tour's tooltip sits under the add field, over the filter bar's buttons.
+		await page.addInitScript(() =>
+			localStorage.setItem(
+				'ophi-onboarding',
+				JSON.stringify({ dismissed: true, completed: false, currentStep: 0 })
+			)
+		);
 	});
 
 	// Helper to create test products via API

@@ -12,7 +12,6 @@
 	import DensitySetting from '#lib/components/settings/DensitySetting.svelte';
 	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
 	import { notifications } from '#lib/stores/notifications.svelte.ts';
-	import { products } from '#lib/stores/products.svelte.ts';
 	import { tags } from '#lib/stores/tags.svelte.ts';
 	import { stores } from '#lib/stores/stores.svelte.ts';
 
@@ -127,7 +126,6 @@
 			auth.logout();
 			liveUpdates.disconnect();
 			notifications.clear();
-			products.clear();
 			tags.clear();
 			stores.clear();
 			goto(resolve('auth/login'));

@@ -2,7 +2,9 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Net;
+using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Scraping.Adapters;
 using Ophi.Domain.Enums;
 
@@ -538,7 +540,7 @@ public class PlaywrightScrapingService(
                 name = name?.Trim();
                 if (!string.IsNullOrEmpty(name))
                 {
-                    return name.Length > 500 ? name[..500] : name;
+                    return TextTruncator.Truncate(name, ProductConfiguration.NameMaxLength, suffix: "");
                 }
             }
             catch
@@ -553,7 +555,7 @@ public class PlaywrightScrapingService(
             jsonLdContents ??= await GetJsonLdContentsAsync(page);
             var name = JsonPathExtractor.ExtractFirst(jsonLdContents, config.NameJsonPaths)?.Trim();
             if (!string.IsNullOrEmpty(name))
-                return name.Length > 500 ? name[..500] : name;
+                return TextTruncator.Truncate(name, ProductConfiguration.NameMaxLength, suffix: "");
         }
 
         return null;

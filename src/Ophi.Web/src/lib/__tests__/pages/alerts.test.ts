@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 import AlertsPage from '../../../routes/alerts/+page.svelte';
 import { load } from '../../../routes/alerts/+page';
 import { page } from '$app/state';
-import { replaceState } from '$app/navigation';
+import { afterNavigate, replaceState } from '$app/navigation';
 import { api, type Alert } from '#lib/api/client.ts';
 import { toast } from '#lib/stores/toast.svelte.ts';
 
@@ -114,6 +114,17 @@ describe('Alerts page', () => {
 	])('should filter to %s alerts from the URL', (status, expected) => {
 		renderPage(`http://localhost/alerts?status=${status}`);
 		expect(rowNames()).toEqual(expected);
+	});
+
+	it('should drop the filter when the Alerts link is followed while filtered', async () => {
+		renderPage();
+		await fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
+		expect(rowNames()).toEqual(['Alpha Mouse']);
+
+		const navigated = vi.mocked(afterNavigate).mock.calls.at(-1)![0];
+		navigated({ type: 'link', shallow: false, to: { url: new URL('http://localhost/alerts') } } as never);
+
+		await waitFor(() => expect(rowNames()).toHaveLength(3));
 	});
 
 	it('should mirror a filter chip into the URL via shallow replaceState', async () => {

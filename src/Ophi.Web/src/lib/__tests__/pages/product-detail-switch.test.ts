@@ -126,6 +126,48 @@ describe('Product detail page: stale responses', () => {
 		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bravo');
 	});
 
+	it.each([
+		['the refetch after an edit', 'getProduct'],
+		['the save itself', 'updateProduct']
+	] as const)('should keep the new product on screen when %s ends after the switch', async (_name, slowCall) => {
+		const slow = deferred<ProductDetail>();
+		vi.spyOn(api, 'getPriceHistory').mockResolvedValue(history('a-7'));
+		vi.spyOn(api, 'updateProduct').mockResolvedValue(product('a', 'Alpha') as never);
+		vi.spyOn(api, 'getProduct').mockResolvedValue(product('a', 'Alpha'));
+		vi.spyOn(api, slowCall).mockReturnValue(slow.promise as never);
+		const { rerender } = render(ProductDetailPage, { props: { data: data('a', 'Alpha') } });
+		await fireEvent.click(screen.getByRole('button', { name: /^edit/i }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.input(within(dialog).getByLabelText(/name/i), { target: { value: 'Alpha 2' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: /save/i }));
+		await waitFor(() => expect(api[slowCall]).toHaveBeenCalled());
+
+		page.params = { id: 'b' };
+		await rerender({ data: data('b', 'Bravo') });
+		slow.resolve(product('a', 'Alpha'));
+		await new Promise((r) => setTimeout(r));
+
+		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bravo');
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('should not add the previous product\'s new alert to this one', async () => {
+		const slow = deferred<unknown>();
+		vi.spyOn(api, 'createAlert').mockReturnValue(slow.promise as never);
+		const { rerender } = render(ProductDetailPage, { props: { data: data('a', 'Alpha') } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Create Alert' }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: /create alert/i }));
+		await waitFor(() => expect(api.createAlert).toHaveBeenCalled());
+
+		page.params = { id: 'b' };
+		await rerender({ data: data('b', 'Bravo') });
+		slow.resolve({ id: 'x', targetPrice: 12.34, condition: 'below', active: true, currency: 'USD', hasCurrencyMismatch: false });
+		await new Promise((r) => setTimeout(r));
+
+		expect(document.body.textContent).not.toContain('12.34');
+	});
+
 	it('should go back to the 7 day range on another product', async () => {
 		vi.spyOn(api, 'getPriceHistory').mockImplementation((id, days) => Promise.resolve(history(`${id}-${days}`)));
 		const { rerender } = render(ProductDetailPage, { props: { data: data('a', 'Alpha') } });
