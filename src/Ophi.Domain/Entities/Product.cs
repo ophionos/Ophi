@@ -18,6 +18,12 @@ public class Product : BaseEntity
     public bool IsFavourite { get; set; }
     public bool HasPriceAnomaly { get => _hasPriceAnomaly; init => _hasPriceAnomaly = value; }
 
+    /// <summary>The name of a product added by URL until a scrape reads the real one.</summary>
+    public const string PlaceholderName = "Loading...";
+
+    /// <summary>Whether nothing has named this product yet; a scrape may then name it, whatever its status.</summary>
+    public bool NeedsName => string.IsNullOrWhiteSpace(Name) || Name == PlaceholderName;
+
     // Check interval in minutes (null = use user's default or system default of 60)
     public int? CheckIntervalMinutes { get; set; }
 

@@ -272,7 +272,7 @@ public static class ScrapeNewProductHandler
     /// </summary>
     private static void ApplyDetails(Product product, ScrapingResult result)
     {
-        if (product.Status == ProductStatus.Pending || string.IsNullOrWhiteSpace(product.Name))
+        if (product.Status == ProductStatus.Pending || product.NeedsName)
             product.Name = result.Name ?? product.Name;
         product.ImageUrl = result.ImageUrl ?? product.ImageUrl;
     }

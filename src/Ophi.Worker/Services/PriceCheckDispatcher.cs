@@ -116,7 +116,10 @@ public class PriceCheckDispatcher(
         var staleCutoff = now.AddMinutes(-MinCheckIntervalMinutes);
 
         return productUrls
-            .Where(pu => pu.Product.Status == ProductStatus.Active)
+            // A product stopped by an outage is still checked, at the backoff's pace (ProductUrl.FailedTemporarily).
+            .Where(pu => pu.Product.Status == ProductStatus.Active ||
+                (pu.Product.Status == ProductStatus.Error &&
+                 (pu.LastErrorCategory == ScrapeErrorCategory.NetworkError || pu.LastErrorCategory == ScrapeErrorCategory.ServerError)))
             .Where(pu => pu.Status != ProductUrlStatus.Paused)
             .Where(pu => pu.LastCheckedAt == null || pu.LastCheckedAt < staleCutoff)
             .Where(pu => pu.BackoffUntil == null || pu.BackoffUntil <= now)

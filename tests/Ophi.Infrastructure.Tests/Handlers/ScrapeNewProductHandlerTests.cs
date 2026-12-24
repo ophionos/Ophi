@@ -627,6 +627,27 @@ public class ScrapeNewProductHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task HandleAsync_ForcedRetryAfterAFailedFirstScrape_NamesTheProduct()
+    {
+        // The retry endpoint has already set the product back to Active.
+        var product = new Product { Id = Guid.NewGuid(), UserId = _testUserId, Name = "Loading...", Status = ProductStatus.Active };
+        var url = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://example.com/tent" };
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, null, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Name = "Tent", Price = 80m, Currency = "USD" });
+
+        await ScrapeNewProductHandler.HandleAsync(
+            new ScrapeProductUrlCommand(url.Id, Force: true), _dbContext, _scrapingServiceMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
+            TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
+
+        product.Name.Should().Be("Tent");
+    }
+
+    [Fact]
     public async Task HandleAsync_ForcedRetryOnMultiUrlProduct_KeepsMinAcrossUrls()
     {
         // Arrange — RetryScrapeProductUrl publishes ScrapeProductUrlCommand with Force:true, which

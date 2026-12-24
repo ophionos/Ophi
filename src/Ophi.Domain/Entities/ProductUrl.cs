@@ -45,6 +45,14 @@ public class ProductUrl : BaseEntity
     /// </summary>
     public ScrapeErrorCategory? LastErrorCategory { get => _lastErrorCategory; init => _lastErrorCategory = value; }
 
+    /// <summary>
+    /// The last failure can clear without the user: the network or the store was down. The dispatcher keeps
+    /// checking such a URL when its product is in <see cref="ProductStatus.Error"/>, so an outage does not
+    /// stop tracking for good. Not translatable to SQL — <c>PriceCheckDispatcher</c> restates it.
+    /// </summary>
+    public bool FailedTemporarily =>
+        LastErrorCategory is ScrapeErrorCategory.NetworkError or ScrapeErrorCategory.ServerError;
+
     // URL health monitoring
     public ProductUrlStatus Status { get => _status; init => _status = value; }
     public int SuspiciousCount { get => _suspiciousCount; init => _suspiciousCount = value; }

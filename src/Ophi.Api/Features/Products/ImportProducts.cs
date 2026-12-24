@@ -221,7 +221,7 @@ public static class ImportProducts
                 }
 
                 var currency = string.IsNullOrEmpty(row.Currency) ? "USD" : row.Currency.ToUpperInvariant();
-                var name = string.IsNullOrEmpty(row.Name) ? "Loading..." : row.Name;
+                var name = string.IsNullOrEmpty(row.Name) ? Product.PlaceholderName : row.Name;
 
                 var product = new Product
                 {
@@ -229,7 +229,7 @@ public static class ImportProducts
                     UserId = command.UserId,
                     Name = name,
                     Currency = currency,
-                    Status = name == "Loading..." ? ProductStatus.Pending : ProductStatus.Active
+                    Status = name == Product.PlaceholderName ? ProductStatus.Pending : ProductStatus.Active
                 };
 
                 dbContext.Products.Add(product);

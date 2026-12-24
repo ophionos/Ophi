@@ -1235,6 +1235,70 @@ public class CheckProductPriceHandlerTests : IDisposable
         notificationCount.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_ProductStoppedByAnOutage_IsActiveAgainAfterTheFirstScrapeThatWorks(bool outOfStock)
+    {
+        var url = await AddStoppedProductAsync("Loading...", ScrapeErrorCategory.NetworkError);
+
+        await CheckAsync(url, new ScrapingResult
+        {
+            Success = true, Name = "Tent", Price = outOfStock ? null : 80m, Currency = "USD", IsOutOfStock = outOfStock
+        });
+
+        var product = await _dbContext.Products.SingleAsync(TestContext.Current.CancellationToken);
+        product.Status.Should().Be(ProductStatus.Active);
+        product.Name.Should().Be("Tent", "its first scrape failed, so nothing has named it yet");
+    }
+
+    [Fact]
+    public async Task HandleAsync_ProductStoppedByAnOutage_KeepsTheUsersName()
+    {
+        var url = await AddStoppedProductAsync("My tent", ScrapeErrorCategory.ServerError);
+
+        await CheckAsync(url, new ScrapingResult { Success = true, Name = "Tent", Price = 80m, Currency = "USD" });
+
+        (await _dbContext.Products.SingleAsync(TestContext.Current.CancellationToken)).Name.Should().Be("My tent");
+    }
+
+    [Fact]
+    public async Task HandleAsync_ProductStoppedByAnOutageThatGoesOn_StaysInErrorAndDoesNotNotifyAgain()
+    {
+        var url = await AddStoppedProductAsync("Tent", ScrapeErrorCategory.NetworkError);
+
+        await CheckAsync(url, new ScrapingResult { Success = false, Error = "Network error: offline", ErrorCategory = ScrapeErrorCategory.NetworkError });
+
+        var ct = TestContext.Current.CancellationToken;
+        (await _dbContext.Products.SingleAsync(ct)).Status.Should().Be(ProductStatus.Error);
+        var saved = await _dbContext.ProductUrls.SingleAsync(ct);
+        saved.FailureCount.Should().Be(4);
+        saved.LastError.Should().Be("Network error: offline");
+        (await _dbContext.Notifications.CountAsync(ct)).Should().Be(0);
+    }
+
+    private async Task<ProductUrl> AddStoppedProductAsync(string name, ScrapeErrorCategory category)
+    {
+        var (product, url) = CreateProduct(name, "https://example.com/tent", productStatus: ProductStatus.Error);
+        for (var i = 0; i < 3; i++) url.RecordFailure("failed", DateTime.UtcNow.AddDays(-1), category);
+        url.MarkFailureNotified();
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return url;
+    }
+
+    private async Task CheckAsync(ProductUrl url, ScrapingResult result)
+    {
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result);
+        await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object,
+            _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+    }
+
     [Fact]
     public async Task HandleAsync_WhenOneUrlStillHealthy_DoesNotMarkProductAsError()
     {

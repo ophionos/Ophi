@@ -264,4 +264,26 @@ public class PriceCheckDispatcherQueryTests : IDisposable
 
         result.Should().Equal(_productUrlId);
     }
+
+    [Theory]
+    [InlineData(ProductStatus.Error, ScrapeErrorCategory.NetworkError, true)]
+    [InlineData(ProductStatus.Error, ScrapeErrorCategory.ServerError, true)]
+    [InlineData(ProductStatus.Error, ScrapeErrorCategory.NotFound, false)]
+    [InlineData(ProductStatus.Error, ScrapeErrorCategory.ParseError, false)]
+    [InlineData(ProductStatus.Paused, ScrapeErrorCategory.NetworkError, false)]
+    public async Task SelectDueProductUrlIds_StoppedProduct_RetriesOnlyATemporaryFailure(
+        ProductStatus status, ScrapeErrorCategory category, bool due)
+    {
+        var product = new Product { Id = Guid.NewGuid(), Name = "Stopped", UserId = _userId, Status = status };
+        var url = new ProductUrl { Id = Guid.NewGuid(), Url = "https://example.com/stopped", ProductId = product.Id };
+        for (var i = 0; i < 3; i++) url.RecordFailure("failed", DateTime.UtcNow.AddDays(-2), category);
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        _dbContext.SaveChanges();
+
+        var result = await PriceCheckDispatcher.SelectDueProductUrlIdsAsync(
+            _dbContext.ProductUrls, DateTime.UtcNow, 100, TestContext.Current.CancellationToken);
+
+        result.Contains(url.Id).Should().Be(due);
+    }
 }

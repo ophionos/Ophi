@@ -155,7 +155,8 @@ public class PlaywrightScrapingServiceTests
 
         // Assert
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("Scraping error");
+        result.Error.Should().Contain("Navigation timed out");
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.NetworkError);
     }
 
     [Fact]
@@ -534,6 +535,17 @@ public class PlaywrightScrapingServiceTests
     }
 
     [Fact]
+    public async Task ScrapeProductAsync_BrowserDoesNotStart_IsNotANetworkError()
+    {
+        _browserManagerMock.Setup(x => x.NewPageAsync(It.IsAny<string?>(), It.IsAny<string?>()))
+            .ThrowsAsync(new PlaywrightException("Executable doesn't exist"));
+
+        var result = await _service.ScrapeProductAsync("https://example.com/product", cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.Unknown);
+    }
+
+    [Fact]
     public async Task ScrapeProductAsync_WhenNotCancelled_StillReportsScrapeFailuresNormally()
     {
         // Guard against over-correcting: a genuine page error must remain a scrape failure result.
@@ -552,6 +564,7 @@ public class PlaywrightScrapingServiceTests
         // Assert
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("ERR_NAME_NOT_RESOLVED");
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.NetworkError);
     }
 
     private PlaywrightScrapingService ServiceWithClearances(IStoreClearanceStore clearances) =>
