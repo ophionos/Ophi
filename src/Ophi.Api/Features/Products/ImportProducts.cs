@@ -52,7 +52,7 @@ public static class ImportProducts
         .WithName("ImportProducts")
         .WithTags("Products")
         .WithSummary("Import products from CSV")
-        .WithDescription("Bulk import products from a CSV file. Required column: 'url'. Optional columns: 'name', 'target_price', 'tags'. Duplicate URLs are skipped. Enqueues scrape jobs for new products.")
+        .WithDescription("Bulk import products from a CSV file. Required column: 'url'. Optional columns: 'name', 'target_price' (no thousands separators), 'currency' (3 letters), 'tags'. A 'url' cell may hold several URLs of one product, separated by ' | '. Duplicate URLs are skipped. Enqueues scrape jobs for new products.")
         .Produces<ImportResponse>(200)
         .RequireAuthorization()
         .DisableAntiforgery();
@@ -60,7 +60,8 @@ public static class ImportProducts
 
     public record ImportResponse(int Added, int Skipped, List<string> Errors);
 
-    public record ImportRow(int LineNumber, string Url, string? Name, decimal? TargetPrice, string? Tags);
+    public record ImportRow(int LineNumber, string Url, string? Name, decimal? TargetPrice, string? Tags,
+        string? InvalidTargetPrice = null, string? Currency = null);
 
     public record Command(IReadOnlyList<ImportRow> Rows)
     {
@@ -72,7 +73,7 @@ public static class ImportProducts
 
     /// <summary>
     /// Reads a CSV stream and returns the rows. Header names are case-insensitive and trimmed.
-    /// The <c>url</c> column is required; <c>name</c>, <c>target_price</c>, and <c>tags</c> are optional.
+    /// The <c>url</c> column is required; <c>name</c>, <c>target_price</c>, <c>currency</c>, and <c>tags</c> are optional.
     /// Throws <see cref="EmptyCsvException"/> when there is no header line and
     /// <see cref="MissingUrlColumnException"/> when the header has no <c>url</c> column.
     /// </summary>
@@ -109,18 +110,24 @@ public static class ImportProducts
             var lineNumber = csv.Parser.Row;
             var url = csv.GetField("url")?.Trim() ?? "";
 
-            var name = TryGetTrimmedField(csv, "name");
-            var tags = TryGetTrimmedField(csv, "tags");
+            var name = ExportProducts.RestoreText(TryGetTrimmedField(csv, "name"));
+            var tags = ExportProducts.RestoreText(TryGetTrimmedField(csv, "tags"));
+            var currency = TryGetTrimmedField(csv, "currency");
 
             decimal? targetPrice = null;
+            string? invalidTargetPrice = null;
             var priceText = TryGetTrimmedField(csv, "target_price");
-            if (!string.IsNullOrEmpty(priceText) &&
-                decimal.TryParse(priceText, NumberStyles.Number, CultureInfo.InvariantCulture, out var p))
+            if (!string.IsNullOrEmpty(priceText))
             {
-                targetPrice = p;
+                // No thousands separators: "49,99" would otherwise read as 4999.
+                if (decimal.TryParse(priceText, NumberStyles.Number & ~NumberStyles.AllowThousands,
+                        CultureInfo.InvariantCulture, out var p))
+                    targetPrice = p;
+                else
+                    invalidTargetPrice = priceText;
             }
 
-            rows.Add(new ImportRow(lineNumber, url, name, targetPrice, tags));
+            rows.Add(new ImportRow(lineNumber, url, name, targetPrice, tags, invalidTargetPrice, currency));
         }
 
         return rows;
@@ -140,9 +147,13 @@ public static class ImportProducts
         {
             var existingUrls = await TrackedUrlIndex.LoadAsync(dbContext, command.UserId, cancellationToken);
 
-            var existingTags = await dbContext.Tags
-                .Where(t => t.UserId == command.UserId)
-                .ToDictionaryAsync(t => t.Name.ToLowerInvariant(), t => t.Id, cancellationToken);
+            // TryAdd, not ToDictionary: names are unique case-sensitively, so "Sale" and "sale" can both exist.
+            var existingTags = new Dictionary<string, Guid>();
+            foreach (var tag in await dbContext.Tags.Where(t => t.UserId == command.UserId)
+                         .Select(t => new { t.Id, t.Name }).ToListAsync(cancellationToken))
+            {
+                existingTags.TryAdd(tag.Name.ToLowerInvariant(), tag.Id);
+            }
 
             // The per-user active-alert cap holds here as in CreateAlert and ImportBackup: targets
             // beyond it are imported as paused alerts, not dropped.
@@ -157,19 +168,21 @@ public static class ImportProducts
 
             foreach (var row in command.Rows)
             {
-                if (string.IsNullOrEmpty(row.Url))
+                // ExportProducts joins a product's URLs into one cell.
+                var urls = row.Url.Split(" | ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (urls.Length == 0)
                 {
                     errors.Add($"Line {row.LineNumber}: empty URL");
                     continue;
                 }
 
-                if (!IsValidHttpUrl(row.Url))
+                if (urls.FirstOrDefault(u => !IsValidHttpUrl(u)) is { } invalidUrl)
                 {
-                    errors.Add($"Line {row.LineNumber}: invalid URL '{row.Url}'");
+                    errors.Add($"Line {row.LineNumber}: invalid URL '{invalidUrl}'");
                     continue;
                 }
 
-                if (existingUrls.Contains(row.Url))
+                if (existingUrls.Contains(urls[0]))
                 {
                     skipped++;
                     continue;
@@ -182,9 +195,15 @@ public static class ImportProducts
                     : row.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-                if (OverColumnLimit(row, tagNames) is { } limitError)
+                if (OverColumnLimit(row, urls, tagNames) is { } limitError)
                 {
                     errors.Add($"Line {row.LineNumber}: {limitError}");
+                    continue;
+                }
+
+                if (row.InvalidTargetPrice is not null)
+                {
+                    errors.Add($"Line {row.LineNumber}: target_price '{row.InvalidTargetPrice}' is not a number (use a '.' for decimals and no thousands separators)");
                     continue;
                 }
 
@@ -194,6 +213,13 @@ public static class ImportProducts
                     continue;
                 }
 
+                if (!string.IsNullOrEmpty(row.Currency) && !(row.Currency.Length == 3 && row.Currency.All(char.IsAsciiLetter)))
+                {
+                    errors.Add($"Line {row.LineNumber}: currency '{row.Currency}' is not a 3-letter code");
+                    continue;
+                }
+
+                var currency = string.IsNullOrEmpty(row.Currency) ? "USD" : row.Currency.ToUpperInvariant();
                 var name = string.IsNullOrEmpty(row.Name) ? "Loading..." : row.Name;
 
                 var product = new Product
@@ -201,21 +227,29 @@ public static class ImportProducts
                     Id = Guid.NewGuid(),
                     UserId = command.UserId,
                     Name = name,
-                    Currency = "USD",
+                    Currency = currency,
                     Status = name == "Loading..." ? ProductStatus.Pending : ProductStatus.Active
                 };
 
-                var productUrl = new ProductUrl
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = product.Id,
-                    Url = row.Url,
-                    Currency = "USD",
-                    SelectorType = SelectorType.Auto
-                };
-
                 dbContext.Products.Add(product);
-                dbContext.ProductUrls.Add(productUrl);
+
+                foreach (var url in urls)
+                {
+                    // Also drops a URL the row repeats, or one another product already tracks.
+                    if (existingUrls.Contains(url)) continue;
+
+                    var productUrl = new ProductUrl
+                    {
+                        Id = Guid.NewGuid(),
+                        ProductId = product.Id,
+                        Url = url,
+                        Currency = currency,
+                        SelectorType = SelectorType.Auto
+                    };
+                    dbContext.ProductUrls.Add(productUrl);
+                    existingUrls.Add(url, product.Id, productUrl.Id);
+                    scrapeQueue.Add(productUrl.Id);
+                }
 
                 if (row.TargetPrice.HasValue)
                 {
@@ -230,6 +264,7 @@ public static class ImportProducts
                         UserId = command.UserId,
                         Condition = AlertCondition.Below,
                         TargetPrice = row.TargetPrice.Value,
+                        Currency = currency,
                         IsActive = active
                     });
                 }
@@ -257,10 +292,7 @@ public static class ImportProducts
                     });
                 }
 
-                existingUrls.Add(row.Url, product.Id, productUrl.Id);
                 added++;
-
-                scrapeQueue.Add(productUrl.Id);
             }
 
             if (alertsPaused > 0)
@@ -280,9 +312,9 @@ public static class ImportProducts
             return new ImportResponse(added, skipped, errors);
         }
 
-        private static string? OverColumnLimit(ImportRow row, string[] tagNames)
+        private static string? OverColumnLimit(ImportRow row, string[] urls, string[] tagNames)
         {
-            if (row.Url.Length > ProductUrlConfiguration.UrlMaxLength)
+            if (urls.Any(u => u.Length > ProductUrlConfiguration.UrlMaxLength))
                 return $"URL longer than {ProductUrlConfiguration.UrlMaxLength} characters";
             if (row.Name?.Length > ProductConfiguration.NameMaxLength)
                 return $"name longer than {ProductConfiguration.NameMaxLength} characters";

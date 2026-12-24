@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -178,5 +179,84 @@ public class ExportImportEndpointsTests : IsolatedIntegrationTest, IClassFixture
         var response = await unauthClient.PostAsync("/api/v1/products/import", content, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+    private async Task<Guid> SeedAsync(Product product, params object[] related)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
+        db.Add(product);
+        db.AddRange(related);
+        await db.SaveChangesAsync();
+        return product.Id;
+    }
+
+    private static Product ActiveProduct(Guid userId, string name, string currency = "USD") =>
+        new() { Id = Guid.NewGuid(), UserId = userId, Name = name, Currency = currency, Status = ProductStatus.Active };
+
+    private static async Task<List<ExportProducts.ExportRow>> ExportJsonAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<List<ExportProducts.ExportRow>>("/api/v1/products/export?format=json",
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower },
+            TestContext.Current.CancellationToken))!;
+
+    [Fact]
+    public async Task Export_LowestPrice_OnlyCountsTheProductCurrency_AndIsEmptyWithoutOne()
+    {
+        var (client, userId) = await CreateAuthenticatedClientAsync();
+        var mixed = ActiveProduct(userId, "Mixed", "EUR");
+        await SeedAsync(mixed,
+            new PricePoint { Id = Guid.NewGuid(), ProductId = mixed.Id, Price = 5m, Currency = "USD", RecordedAt = DateTime.UtcNow },
+            new PricePoint { Id = Guid.NewGuid(), ProductId = mixed.Id, Price = 9m, Currency = "EUR", RecordedAt = DateTime.UtcNow });
+        await SeedAsync(ActiveProduct(userId, "None"));
+
+        var rows = await ExportJsonAsync(client);
+
+        rows.Single(r => r.Name == "Mixed").LowestPrice.Should().Be(9m);
+        rows.Single(r => r.Name == "None").LowestPrice.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(AlertCondition.Below, "USD", 20)]
+    [InlineData(AlertCondition.PercentDrop, "USD", null)]
+    [InlineData(AlertCondition.Above, "USD", null)]
+    [InlineData(AlertCondition.Below, "EUR", null)]
+    public async Task Export_TargetPrice_IsOnlyABelowTargetInTheProductCurrency(
+        AlertCondition condition, string currency, int? expected)
+    {
+        var (client, userId) = await CreateAuthenticatedClientAsync();
+        var product = ActiveProduct(userId, "Alerted");
+        await SeedAsync(product, new Alert
+        {
+            Id = Guid.NewGuid(), ProductId = product.Id, UserId = userId,
+            Condition = condition, TargetPrice = 20m, Currency = currency
+        });
+
+        var rows = await ExportJsonAsync(client);
+
+        rows.Single().TargetPrice.Should().Be((decimal?)expected);
+    }
+
+    [Theory]
+    [InlineData("=HYPERLINK(1)")]
+    [InlineData("+1")]
+    [InlineData("-1")]
+    [InlineData("@cmd")]
+    [InlineData("\tindented")]
+    [InlineData("\rreturned")]
+    public async Task ExportCsv_NeutralisesFormulaText_AndImportRestoresIt(string name)
+    {
+        var (client, userId) = await CreateAuthenticatedClientAsync();
+        var product = ActiveProduct(userId, name);
+        var url = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://amazon.com/dp/BFORMULA" };
+        var tag = new Tag { Id = Guid.NewGuid(), UserId = userId, Name = "=tag" };
+        await SeedAsync(product, url, tag, new ProductTag { ProductId = product.Id, TagId = tag.Id });
+
+        var csv = await client.GetStringAsync("/api/v1/products/export", TestContext.Current.CancellationToken);
+        var rows = await ImportProducts.ParseCsvAsync(
+            new MemoryStream(Encoding.UTF8.GetBytes(csv)), TestContext.Current.CancellationToken);
+
+        csv.Should().Contain("'" + name).And.Contain("'=tag");
+        csv.Should().NotContain("'https");
+        rows.Single().Name.Should().Be(name);
+        rows.Single().Tags.Should().Be("=tag");
     }
 }

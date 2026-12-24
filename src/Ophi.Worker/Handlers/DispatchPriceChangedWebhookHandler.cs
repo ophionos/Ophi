@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ophi.Domain.Extensions;
 using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Webhooks;
@@ -7,35 +8,31 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("events")]
+// Not the serial "events" queue: a target that hangs would hold back every alert check.
+[LocalQueue("webhooks")]
 public static class DispatchPriceChangedWebhookHandler
 {
     public static async Task HandleAsync(
-        PriceUpdatedEvent @event,
+        DispatchPriceChangedWebhookRequested request,
         OphiDbContext dbContext,
         IWebhookDispatchService webhookDispatchService,
         TimeProvider timeProvider,
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var @event = request.Update;
         // Only dispatch when price actually changed (not same-value re-check)
         if (@event.OldPrice.HasValue && @event.OldPrice.Value == @event.NewPrice)
             return;
 
         var product = await dbContext.Products
-            .Where(p => p.Id == @event.ProductId)
-            .Select(p => new
-            {
-                p.Id,
-                p.Name,
-                p.UserId,
-                PrimaryUrl = p.ProductUrls.OrderBy(u => u.CreatedAt).Select(u => u.Url).FirstOrDefault() ?? ""
-            })
-            .FirstOrDefaultAsync(cancellationToken);
+            .AsNoTracking()
+            .Include(p => p.ProductUrls)
+            .FirstOrDefaultAsync(p => p.Id == @event.ProductId, cancellationToken);
 
         if (product == null) return;
 
-        var productUrl = product.PrimaryUrl;
+        var productUrl = (product.GetBestPricedUrl() ?? product.GetPrimaryUrl())?.Url ?? "";
 
         var payload = new WebhookPayload(
             ProductId: product.Id,

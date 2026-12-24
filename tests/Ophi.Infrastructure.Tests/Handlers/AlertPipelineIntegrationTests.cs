@@ -33,7 +33,7 @@ public class AlertPipelineIntegrationTests : HandlerTestBase
         // Act — simulate Wolverine message routing:
         // 1. PriceUpdatedEvent → CheckAlertsHandler → AlertTriggeredEvent[]
         var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         // 2. For each AlertTriggeredEvent → SendAlertNotificationHandler
         foreach (var triggeredEvent in triggeredEvents)
@@ -66,7 +66,7 @@ public class AlertPipelineIntegrationTests : HandlerTestBase
 
         // Act
         var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         foreach (var triggeredEvent in triggeredEvents)
         {
@@ -95,7 +95,7 @@ public class AlertPipelineIntegrationTests : HandlerTestBase
 
         // Act
         var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         foreach (var triggeredEvent in triggeredEvents)
         {
@@ -124,7 +124,7 @@ public class AlertPipelineIntegrationTests : HandlerTestBase
 
         // Act
         var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         foreach (var triggeredEvent in triggeredEvents)
         {
@@ -152,7 +152,7 @@ public class AlertPipelineIntegrationTests : HandlerTestBase
 
         // Act
         var triggeredEvents = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         foreach (var triggeredEvent in triggeredEvents)
         {

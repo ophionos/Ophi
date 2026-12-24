@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Net;
 using FluentAssertions;
 using Ophi.Infrastructure.Metrics;
@@ -57,5 +58,18 @@ public class MetricsEndpointTests(OphiWebApplicationFactory factory) : IsolatedI
         var response = await _client.GetAsync("/metrics", TestContext.Current.CancellationToken);
 
         response.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
+    }
+
+    [Fact]
+    public async Task Metrics_FailedLogin_IsCountedWithItsRealStatusCode()
+    {
+        // Slices signal errors by throwing; ExceptionMiddleware sets the status. Metrics must run outside it.
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { Email = "nobody@example.com", Password = "WrongPassword1" }, TestContext.Current.CancellationToken);
+        login.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var content = await _client.GetStringAsync("/metrics", TestContext.Current.CancellationToken);
+
+        content.Split('\n').Should().Contain(l =>
+            l.StartsWith("http_request_duration_seconds_count") && l.Contains("code=\"401\"") && l.Contains("auth/login"));
     }
 }

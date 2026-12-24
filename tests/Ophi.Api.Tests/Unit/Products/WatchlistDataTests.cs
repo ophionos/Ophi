@@ -231,4 +231,25 @@ public class WatchlistDataTests : IDisposable
         _connection.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public async Task Handle_CheaperStorePausedLongAgo_DoesNotBlockTheRealLow()
+    {
+        // The paused store last changed to 50 before the window and holds no price in it.
+        AddProduct("Low now", new UrlSpec((200, 100m), (2, 80m)), new UrlSpec((200, 50m)) { Status = ProductUrlStatus.Paused });
+
+        var result = await List(new GetProducts.Query(_userId, IncludeSparkline: true, AtLowest: true));
+
+        result.Items.Should().ContainSingle();
+        result.AtLowestCount.Should().Be(1);
+        result.Items[0].PriceMin.Should().Be(80m);
+    }
+
+    [Fact]
+    public async Task Handle_CheaperLiveStoreHeldIntoTheWindow_IsNotALow()
+    {
+        AddProduct("Was cheaper", new UrlSpec((200, 50m), (10, 90m)), new UrlSpec((200, 100m), (2, 80m)));
+
+        (await List(new GetProducts.Query(_userId, AtLowest: true))).Items.Should().BeEmpty();
+    }
 }

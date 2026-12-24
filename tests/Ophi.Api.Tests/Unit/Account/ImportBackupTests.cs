@@ -242,7 +242,49 @@ public class ImportBackupTests : IDisposable
         (await db.ProductUrls.SingleAsync(TestContext.Current.CancellationToken)).CurrentPrice.Should().BeNull();
     }
 
-    public void Dispose()
+[Fact]
+    public async Task Import_WithTagsDifferingOnlyByCaseInTheAccount_ReusesOne()
+    {
+        _db.Tags.Add(new Tag { Id = Guid.NewGuid(), UserId = _userId, Name = "Audio" });
+        _db.Tags.Add(new Tag { Id = Guid.NewGuid(), UserId = _userId, Name = "audio" });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await ImportAsync(Bundle(Product("Sony XM5", "https://shop.test/xm5")));
+
+        result.ProductsAdded.Should().Be(1);
+        result.TagsAdded.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Import_WithGroupsDifferingOnlyByCaseInTheAccount_ReusesOne()
+    {
+        _db.ComparisonGroups.Add(new ComparisonGroup { Id = Guid.NewGuid(), UserId = _userId, Name = "Headphones" });
+        _db.ComparisonGroups.Add(new ComparisonGroup { Id = Guid.NewGuid(), UserId = _userId, Name = "headphones" });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await ImportAsync(Bundle(Product("Sony XM5", "https://shop.test/xm5")));
+
+        result.ProductsAdded.Should().Be(1);
+        result.ComparisonGroupsAdded.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Import_WithFileTagsDifferingOnlyByCase_TagsTheProductOnce()
+    {
+        var upper = Guid.NewGuid();
+        var lower = Guid.NewGuid();
+        var bundle = Bundle(Product("Sony XM5", "https://shop.test/xm5") with { TagRefs = [upper, lower] }) with
+        {
+            Tags = [new BackupTag(upper, "Sale", "#112233", 0), new BackupTag(lower, "sale", "#112233", 0)]
+        };
+
+        var result = await ImportAsync(bundle);
+
+        result.TagsAdded.Should().Be(1);
+        (await Fresh().ProductTags.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+        public void Dispose()
     {
         _db.Dispose();
         _connection.Dispose();

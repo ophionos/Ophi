@@ -246,7 +246,22 @@ public class PushChannelSettingsTests : IDisposable
 
     #endregion
 
-    public void Dispose()
+[Fact]
+    public async Task Test_WhenTheServiceTimesOut_ReportsFailure()
+    {
+        User().NtfyTopicUrl = "https://ntfy.sh/topic";
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _ntfy.Setup(n => n.SendPriceAlertAsync(It.IsAny<PushPriceAlert>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException());
+
+        var result = await TestHandler().Handle(
+            new TestPushChannel.Command(PushChannel.Ntfy) { UserId = _userId }, TestContext.Current.CancellationToken);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("did not answer in time");
+    }
+
+        public void Dispose()
     {
         _dbContext.Dispose();
         _connection.Dispose();

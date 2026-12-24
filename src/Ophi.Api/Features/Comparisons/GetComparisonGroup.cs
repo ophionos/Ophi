@@ -57,19 +57,19 @@ public static class GetComparisonGroup
                 throw new NotFoundException("Comparison group not found");
 
             var days = Math.Clamp(request.Days, 1, 365);
-            var startDate = timeProvider.GetUtcNow().UtcDateTime.AddDays(-days);
+            var now = timeProvider.GetUtcNow().UtcDateTime;
 
             // Get products in this group with their price history, sorted by price ascending (nulls last)
             var productEntities = await dbContext.Products
                 .AsNoTracking()
                 .AsSplitQuery()
                 .Include(p => p.ProductUrls)
-                .Include(p => p.PriceHistory.Where(ph => ph.RecordedAt >= startDate))
                 .Where(p => p.ComparisonGroupId == request.GroupId)
                 .OrderBy(p => p.CurrentPrice == null)
                 .ThenBy(p => (double?)p.CurrentPrice)
                 .ToListAsync(cancellationToken);
 
+            var series = await PriceSeriesLoader.LoadAsync(dbContext, productEntities, now.AddDays(-days), cancellationToken);
             var affiliates = await AffiliateUrlResolver.LoadAsync(dbContext, request.UserId, cancellationToken);
             var rateFor = await ShippingRateLookup.LoadAsync(dbContext, request.UserId, cancellationToken);
 
@@ -90,13 +90,7 @@ public static class GetComparisonGroup
                     p.ImageUrl,
                     p.CurrentPrice,
                     p.Currency,
-                // History points carry their own currency; a URL re-pointed to another region
-                // leaves points the product's currency can't be plotted against.
-                PriceHistory = p.PriceHistory
-                    .Where(ph => string.Equals(ph.Currency, p.Currency, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(ph => ph.RecordedAt)
-                    .Select(ph => new PriceHistoryPointDto(ph.RecordedAt.Date, ph.Price))
-                    .ToList(),
+                PriceHistory = ChangesOnly(PriceSeries.Daily(series[p.Id], p.Currency, now, days)),
                 CustomFields = p.CustomFields
                     .Select(cf => new CustomFieldDto(cf.Name, cf.Value))
                     .ToList()
@@ -143,6 +137,13 @@ public static class GetComparisonGroup
                 bestLanded?.Landed?.Price
             );
         }
+
+        /// <summary>The first day, each day the price changed, and the last: all a stepped line needs.</summary>
+        private static List<PriceHistoryPointDto> ChangesOnly(List<(DateOnly Day, decimal Price)> daily) =>
+            daily
+                .Where((d, i) => i == 0 || i == daily.Count - 1 || d.Price != daily[i - 1].Price)
+                .Select(d => new PriceHistoryPointDto(d.Day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), d.Price))
+                .ToList();
     }
 
     public static void MapGetComparisonGroupEndpoint(this IEndpointRouteBuilder routes) =>

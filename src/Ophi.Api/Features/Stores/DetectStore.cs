@@ -61,7 +61,7 @@ public static class DetectStore
         public async Task<Response> Handle(Command request, CancellationToken cancellationToken)
         {
             logger.LogInformation("Detecting store for URL {Url}", request.Url);
-            var scrapeResult = await scrapingService.ScrapeProductAsync(request.Url, cancellationToken: cancellationToken);
+            var scrapeResult = await scrapingService.ScrapeProductAsync(request.Url, captureHtml: true, cancellationToken: cancellationToken);
 
             if (string.IsNullOrWhiteSpace(scrapeResult.FetchedHtml))
             {

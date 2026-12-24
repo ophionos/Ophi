@@ -127,4 +127,42 @@ public class ImportProductsCsvParserTests
         rows.Should().HaveCount(1);
         rows[0].Tags.Should().Be("electronics, books");
     }
+    [Fact]
+    public async Task ParseCsvAsync_TargetPriceWithThousandsSeparator_IsInvalidNotMisread()
+    {
+        var rows = await ImportProducts.ParseCsvAsync(
+            ToStream("url,target_price\nhttps://example.com/b,\"49,99\""),
+            CancellationToken.None);
+
+        rows[0].TargetPrice.Should().BeNull();
+        rows[0].InvalidTargetPrice.Should().Be("49,99");
+    }
+
+    [Fact]
+    public async Task ParseCsvAsync_CurrencyColumn_IsRead()
+    {
+        var rows = await ImportProducts.ParseCsvAsync(
+            ToStream("url,currency\nhttps://example.com/b,eur"),
+            CancellationToken.None);
+
+        rows[0].Currency.Should().Be("eur");
+    }
+
+    [Theory]
+    [InlineData("'=SUM(A1)", "=SUM(A1)")]
+    [InlineData("'+1", "+1")]
+    [InlineData("'-1", "-1")]
+    [InlineData("'@x", "@x")]
+    [InlineData("'\tx", "\tx")]
+    [InlineData("''=x", "''=x")]
+    [InlineData("'Quoted'", "'Quoted'")]
+    public async Task ParseCsvAsync_NeutralisedText_LosesExactlyTheAddedQuote(string cell, string expected)
+    {
+        var rows = await ImportProducts.ParseCsvAsync(
+            ToStream($"url,name,tags\nhttps://example.com/b,\"{cell}\",\"{cell}\""),
+            CancellationToken.None);
+
+        rows[0].Name.Should().Be(expected);
+        rows[0].Tags.Should().Be(expected);
+    }
 }

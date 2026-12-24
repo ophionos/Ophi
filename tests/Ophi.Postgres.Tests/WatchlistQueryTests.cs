@@ -109,4 +109,39 @@ public class WatchlistQueryTests(PostgresFixture fixture)
         all.Items.Single(i => i.Name == "Held low").PriceMin.Should().Be(15m);
         all.Items.Single(i => i.Name == "Stable").Sparkline.Should().HaveCount(GetProducts.SparklineDays);
     }
+
+    [Theory]
+    [InlineData("pricechange")]
+    [InlineData("price")]
+    [InlineData("lastchecked")]
+    public async Task DescendingSort_PutsProductsWithoutAValueLast(string sortBy)
+    {
+        // Postgres sorts NULL first on DESC (SQLite last), so page 1 of "biggest rise" was blank rows.
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(_userId).Build());
+            AddProduct(ctx, "Has values", [(20, 100m), (2, 150m)]);
+            ctx.Products.Add(TestEntityFactory.Product(_userId).Named("Empty").WithCurrency("EUR").Build());
+            await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+            foreach (var url in ctx.ProductUrls.Where(u => u.Product.UserId == _userId)) url.MarkChecked(_now);
+            await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var result = await List(new GetProducts.Query(_userId, SortBy: sortBy, SortDirection: "desc"));
+
+        result.Items.Select(i => i.Name).Should().Equal("Has values", "Empty");
+    }
+
+    [Fact]
+    public async Task AtLowest_CheaperStorePausedLongAgo_IsStillALow()
+    {
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(_userId).Build());
+            AddProduct(ctx, "Low now", [(200, 100m), (2, 80m)], [(200, 50m)], ProductUrlStatus.Paused);
+            await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        (await List(new GetProducts.Query(_userId, AtLowest: true))).Items.Should().ContainSingle();
+    }
 }

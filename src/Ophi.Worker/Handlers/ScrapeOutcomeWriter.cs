@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Ophi.Domain.Entities;
+using Ophi.Infrastructure.Persistence;
 
 namespace Ophi.Worker.Handlers;
 
@@ -9,6 +11,19 @@ namespace Ophi.Worker.Handlers;
 /// </summary>
 internal static class ScrapeOutcomeWriter
 {
+    /// <summary>
+    /// Refreshes both rows after a scrape. Another URL of the product, or the user, may have changed them
+    /// meanwhile; a stale <see cref="Product.CurrentPrice"/> reported the same drop twice. False when a row is gone.
+    /// </summary>
+    public static async Task<bool> ReloadAsync(
+        OphiDbContext dbContext, ProductUrl productUrl, Product product, CancellationToken cancellationToken)
+    {
+        await dbContext.Entry(productUrl).ReloadAsync(cancellationToken);
+        await dbContext.Entry(product).ReloadAsync(cancellationToken);
+        return dbContext.Entry(productUrl).State != EntityState.Detached
+            && dbContext.Entry(product).State != EntityState.Detached;
+    }
+
     public static ScrapeLog BuildSuccessLog(
         Guid productId,
         Guid productUrlId,

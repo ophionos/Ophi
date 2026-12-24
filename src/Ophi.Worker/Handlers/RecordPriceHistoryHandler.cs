@@ -11,12 +11,13 @@ namespace Ophi.Worker.Handlers;
 public static class RecordPriceHistoryHandler
 {
     public static async Task HandleAsync(
-        PriceUpdatedEvent @event,
+        RecordPriceHistoryRequested request,
         OphiDbContext dbContext,
         TimeProvider timeProvider,
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var @event = request.Update;
         logger.LogDebug("Recording price history for product {ProductId}", @event.ProductId);
 
         // History is per-URL — log the URL-level price (what was just scraped at this URL), not the

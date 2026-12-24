@@ -68,7 +68,7 @@ public class AlertCascadePipelineTests : HandlerTestBase
         var priceEvent = new PriceUpdatedEvent(product.Id, 100m, 40m, "USD");
 
         var triggered = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         triggered.Should().HaveCount(1);
 
@@ -152,7 +152,7 @@ public class AlertCascadePipelineTests : HandlerTestBase
 
         var priceEvent = new PriceUpdatedEvent(product.Id, 100m, 40m, "USD");
         var triggered = (await CheckAlertsHandler.HandleAsync(
-            priceEvent, DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
+            new CheckAlertsRequested(priceEvent), DbContext, _alertSettings, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken)).ToList();
 
         foreach (var ev in triggered)
         {
@@ -189,5 +189,25 @@ public class AlertCascadePipelineTests : HandlerTestBase
             It.IsAny<DiscordPriceAlert>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         _webhookDispatchServiceMock.Verify(w => w.DispatchAsync(
             It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<WebhookPayload>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Notification_LinksToTheStoreThatHasThePrice()
+    {
+        // The price is the MIN across stores, so linking the first-added store shows a dearer page.
+        var product = TestEntityFactory.Product(TestUserId).Priced(80m, 100m).Build();
+        var dear = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://dear.example/p", Currency = "USD", CurrentPrice = 100m, CreatedAt = DateTime.UtcNow.AddDays(-9) };
+        var cheap = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://cheap.example/p", Currency = "USD", CurrentPrice = 80m, CreatedAt = DateTime.UtcNow };
+        Alert alert = TestEntityFactory.Alert(product.Id, TestUserId).WithTarget(90m).Build();
+        DbContext.Products.Add(product);
+        DbContext.ProductUrls.AddRange(dear, cheap);
+        DbContext.Alerts.Add(alert);
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var outgoing = await SendAlertNotificationHandler.HandleAsync(
+            new AlertTriggeredEvent(alert.Id, product.Id, TestUserId, 80m, 90m, "USD"),
+            DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+
+        outgoing.OfType<SendAlertWebhookRequested>().Single().ProductUrl.Should().Be("https://cheap.example/p");
     }
 }

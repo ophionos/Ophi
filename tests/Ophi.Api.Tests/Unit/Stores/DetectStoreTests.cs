@@ -216,4 +216,15 @@ public class DetectStoreHandlerTests
         result.Selectors!.PriceRegexPatterns.Should().NotBeNull();
         result.Selectors.PriceRegexPatterns.Should().HaveCount(1);
     }
+    [Fact]
+    public async Task Handle_AsksTheScraperForTheHtml()
+    {
+        var url = "https://example.com/product";
+        _scrapingServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("x"));
+
+        await _handler.Handle(new DetectStore.Command(url), TestContext.Current.CancellationToken);
+
+        _scrapingServiceMock.Verify(x => x.ScrapeProductAsync(url, null, null, true, It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

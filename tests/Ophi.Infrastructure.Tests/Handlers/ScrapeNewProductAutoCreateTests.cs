@@ -107,7 +107,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
@@ -138,7 +138,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
 
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         _scrapingServiceMock.Verify(
@@ -163,7 +163,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
@@ -189,7 +189,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
@@ -232,7 +232,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert - no new store config created
@@ -276,7 +276,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
@@ -307,7 +307,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
@@ -336,7 +336,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         var result = await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert - product still saved successfully
@@ -359,7 +359,7 @@ public class ScrapeNewProductAutoCreateTests : IDisposable
         // Act
         await ScrapeNewProductHandler.HandleAsync(
             new ScrapeProductUrlCommand(productUrl.Id), _dbContext, _scrapingServiceMock.Object,
-            _autoCreateStoreServiceMock.Object, _configProviderMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
             TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert

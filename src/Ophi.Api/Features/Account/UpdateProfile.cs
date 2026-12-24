@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
 using Ophi.Api.Features.Auth;
@@ -163,7 +164,7 @@ public static class UpdateProfile
 
             var result = await bus.InvokeAsync<Response>(command);
 
-            // Name and email live in the cookie claims (and /auth/me reads from them) —
+            // Name and email live in the cookie claims —
             // re-issue the ticket so the session reflects the new identity immediately.
             await context.SignInUserAsync(result.Id, result.Email, result.Name, result.SecurityStamp);
             return Results.Ok(result);
@@ -173,6 +174,7 @@ public static class UpdateProfile
         .WithSummary("Update profile")
         .WithDescription("Updates the signed-in user's display name and email. Changing the email requires the current password. When the server has SMTP, the email does not change yet: `pendingEmail` is set, a confirmation link (valid 24 hours) goes to the new address, and a notice goes to the current one; `POST /account/email/confirm` completes the change. Without SMTP the email changes at once. Existing sessions stay signed in; the current session's cookie is refreshed with the new identity.")
         .Produces<Response>(200)
-        .RequireAuthorization()
+        // The re-issued cookie is a full session, which no API key may obtain.
+        .RequireAuthorization(AuthPolicies.SessionOnly)
         .RequireRateLimiting("auth");
 }

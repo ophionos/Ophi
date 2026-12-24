@@ -28,7 +28,7 @@ public static class AddBasketItems
 
             RuleFor(x => x.ProductIds)
                 .NotEmpty().WithMessage("At least one product is required")
-                .Must(ids => ids.Count <= MaxProductsPerRequest)
+                .Must(ids => ids is null || ids.Count <= MaxProductsPerRequest)
                 .WithMessage($"Cannot add more than {MaxProductsPerRequest} products at once");
 
             RuleForEach(x => x.ProductIds)

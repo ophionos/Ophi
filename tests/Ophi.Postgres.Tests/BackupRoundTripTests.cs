@@ -21,6 +21,8 @@ public class BackupRoundTripTests(PostgresFixture fixture)
     {
         var source = Guid.NewGuid();
         var target = Guid.NewGuid();
+        var succeededAt = new DateTime(2026, 9, 19, 8, 0, 0, DateTimeKind.Utc);
+        var triggeredAt = new DateTime(2026, 9, 18, 7, 0, 0, DateTimeKind.Utc);
         await using (var ctx = fixture.CreateContext())
         {
             ctx.Users.Add(TestEntityFactory.User(source).Build());
@@ -28,7 +30,20 @@ public class BackupRoundTripTests(PostgresFixture fixture)
             var tag = new Tag { Id = Guid.NewGuid(), UserId = source, Name = "Audio" };
             ctx.Tags.Add(tag);
             var product = TestEntityFactory.Product(source).Named("Sony XM5").Priced(299m).Build();
-            var url = TestEntityFactory.ProductUrl(product.Id).WithUrl($"https://shop.test/{Guid.NewGuid()}").Priced(299m).Build();
+            var url = new ProductUrl
+            {
+                Id = Guid.NewGuid(), ProductId = product.Id, Url = $"https://shop.test/{Guid.NewGuid()}",
+                CurrentPrice = 299m, LastSucceededAt = succeededAt
+            };
+            ctx.StoreConfigurations.Add(new StoreConfiguration { Id = Guid.NewGuid(), UserId = source, StoreId = "auto", Name = "Auto", IsAutoCreated = true });
+            var basket = new Basket { Id = Guid.NewGuid(), UserId = source, Name = "Kit" };
+            basket.AddItem(product.Id, 1);
+            ctx.Baskets.Add(basket);
+            ctx.BasketAlerts.Add(new BasketAlert
+            {
+                Id = Guid.NewGuid(), BasketId = basket.Id, UserId = source, TargetTotal = 200m,
+                LastTriggeredAt = triggeredAt, TriggerCount = 4
+            });
             ctx.Products.Add(product);
             ctx.ProductUrls.Add(url);
             ctx.ProductTags.Add(new ProductTag { ProductId = product.Id, TagId = tag.Id });
@@ -71,5 +86,47 @@ public class BackupRoundTripTests(PostgresFixture fixture)
         imported.Alerts.Should().ContainSingle(a => a.TargetPrice == 250m && a.UserId == target);
         (await verify.PricePoints.SingleAsync(pp => pp.ProductId == imported.Id, TestContext.Current.CancellationToken))
             .RecordedAt.Should().Be(new DateTime(2026, 9, 20, 12, 30, 0, DateTimeKind.Utc));
+        (await verify.ProductUrls.SingleAsync(u => u.ProductId == imported.Id, TestContext.Current.CancellationToken))
+            .LastSucceededAt.Should().Be(succeededAt);
+        (await verify.BasketAlerts.SingleAsync(a => a.UserId == target, TestContext.Current.CancellationToken))
+            .Should().Match<BasketAlert>(a => a.LastTriggeredAt == triggeredAt && a.TriggerCount == 4);
+        (await verify.StoreConfigurations.SingleAsync(c => c.UserId == target, TestContext.Current.CancellationToken))
+            .IsAutoCreated.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Import_WithDatesOfUnspecifiedKind_StoresThemAsUtc()
+    {
+        // A hand-edited file can drop the "Z"; Npgsql refuses such a DateTime for timestamptz.
+        var target = Guid.NewGuid();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(target).Build());
+            await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        var when = new DateTime(2026, 9, 19, 8, 0, 0, DateTimeKind.Unspecified);
+        var productRef = Guid.NewGuid();
+        var bundle = new BackupBundle(BackupBundle.FormatName, BackupBundle.CurrentVersion, DateTime.UtcNow, [],
+            new BackupSettings(false, null, null, null, null, null, true, null), [], [], [],
+            [
+                new BackupProduct("P", null, null, null, "USD", "active", false, null, [], [], null,
+                    [new BackupProductUrl(Guid.NewGuid(), $"https://shop.test/{Guid.NewGuid()}", null, null, "USD", null, "active", false, null, "auto", when)],
+                    [], [], productRef)
+            ],
+            Baskets: [new BackupBasket("Kit", null, [new BackupBasketItem(productRef, 1)],
+                [new BackupBasketAlert(10m, "USD", null, true, when, 1)])]);
+
+        await using (var ctx = fixture.CreateContext())
+        {
+            await new ImportBackup.Handler(ctx, Options.Create(new AlertSettings()), NullLogger<ImportBackup.Handler>.Instance)
+                .Handle(new ImportBackup.Command(bundle) { UserId = target }, TestContext.Current.CancellationToken);
+        }
+
+        await using var verify = fixture.CreateContext();
+        var utc = DateTime.SpecifyKind(when, DateTimeKind.Utc);
+        (await verify.ProductUrls.SingleAsync(u => u.Product.UserId == target, TestContext.Current.CancellationToken))
+            .LastSucceededAt.Should().Be(utc);
+        (await verify.BasketAlerts.SingleAsync(a => a.UserId == target, TestContext.Current.CancellationToken))
+            .LastTriggeredAt.Should().Be(utc);
     }
 }

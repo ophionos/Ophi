@@ -1551,4 +1551,55 @@ public class CheckProductPriceHandlerTests : IDisposable
         _connection.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public async Task HandleAsync_SiblingUpdatesTheProductDuringTheScrape_ReportsTheFreshOldPrice()
+    {
+        // Both URLs of a product are dispatched together and scraped in parallel. The one that ends second
+        // must not report the drop the first one already reported.
+        var (product, url) = CreateProduct("Two stores", "https://a.example/p");
+        product.CurrentPrice = 100m;
+        url.CurrentPrice = 100m;
+        var sibling = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://b.example/p", Currency = "USD", CurrentPrice = 100m };
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.AddRange(url, sibling);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await using var other = Ophi.TestHelpers.TestDbContextFactory.Attach(_connection);
+                (await other.ProductUrls.SingleAsync(u => u.Id == sibling.Id)).RecordSuccessfulScrape(80m, "USD", DateTime.UtcNow);
+                (await other.Products.SingleAsync(p => p.Id == product.Id)).CurrentPrice = 80m;
+                await other.SaveChangesAsync();
+                return new ScrapingResult { Success = true, Price = 100m, Currency = "USD" };
+            });
+
+        var result = await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object,
+            _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
+
+        result!.OldPrice.Should().Be(80m);
+        result.NewPrice.Should().Be(80m);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ProductWithoutAnImage_TakesTheScrapedOne()
+    {
+        // A named CSV row is created Active, so only this handler ever scrapes it.
+        var (product, url) = CreateProduct("Imported", "https://a.example/p");
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(url);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Price = 10m, Currency = "USD", ImageUrl = "https://a.example/i.jpg" });
+
+        await CheckProductPriceHandler.HandleAsync(
+            new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object,
+            _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
+
+        product.ImageUrl.Should().Be("https://a.example/i.jpg");
+    }
 }

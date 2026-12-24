@@ -76,6 +76,14 @@ public static class CheckProductPriceHandler
         var store = AppMetrics.ExtractStore(productUrl.Url);
         AppMetrics.ScrapeDurationSeconds.WithLabels(store).Observe(stopwatch.Elapsed.TotalSeconds);
 
+        // A scrape takes up to minutes; apply its result to the rows as they are now.
+        if (!await ScrapeOutcomeWriter.ReloadAsync(dbContext, productUrl, product, cancellationToken)
+            || productUrl.Status == ProductUrlStatus.Paused)
+        {
+            logger.LogInformation("Product URL {ProductUrlId} was removed or paused during its check", command.ProductUrlId);
+            return null;
+        }
+
         PriceUpdatedEvent? priceEvent;
 
         // Branch 1: Successful scrape with price, not out of stock
@@ -218,6 +226,8 @@ public static class CheckProductPriceHandler
         var oldProductCurrency = product.Currency;
 
         productUrl.RecordSuccessfulScrape(result.Price.Value, result.Currency, now);
+        // A product imported with a name starts Active, so the first scrape never runs for it.
+        product.ImageUrl ??= result.ImageUrl;
 
         if (wasOutOfStock)
         {

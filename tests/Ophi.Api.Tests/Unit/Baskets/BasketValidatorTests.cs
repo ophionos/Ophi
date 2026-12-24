@@ -66,7 +66,14 @@ public class BasketValidatorTests
             .ShouldHaveValidationErrorFor(x => x.ProductIds);
     }
 
-    [Theory]
+[Fact]
+    public void AddBasketItems_WithMissingProductIds_ReportsAnErrorInsteadOfThrowing()
+    {
+        new AddBasketItems.Validator().TestValidate(new AddBasketItems.Command(Id, null!))
+            .ShouldHaveValidationErrorFor(x => x.ProductIds);
+    }
+
+        [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(1000)]

@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System;
 
 namespace Ophi.Worker.Generated.WolverineHandlers
@@ -12,12 +13,14 @@ namespace Ophi.Worker.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<Ophi.Domain.Messages.Commands.ScrapeProductUrlCommand> _loggerForMessage;
+        private readonly Microsoft.Extensions.Options.IOptions<Ophi.Worker.Settings.WorkerSettings> _optionsOfWorkerSettings;
         private readonly System.TimeProvider _timeProvider;
 
-        public ScrapeProductUrlCommandHandler1904637461(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Domain.Messages.Commands.ScrapeProductUrlCommand> loggerForMessage, System.TimeProvider timeProvider)
+        public ScrapeProductUrlCommandHandler1904637461(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Domain.Messages.Commands.ScrapeProductUrlCommand> loggerForMessage, Microsoft.Extensions.Options.IOptions<Ophi.Worker.Settings.WorkerSettings> optionsOfWorkerSettings, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
+            _optionsOfWorkerSettings = optionsOfWorkerSettings;
             _timeProvider = timeProvider;
         }
 
@@ -45,7 +48,7 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.ScrapeNewProductHandler");
             
             // The actual message execution
-            var outgoing1 = await Ophi.Worker.Handlers.ScrapeNewProductHandler.HandleAsync(scrapeProductUrlCommand, ophiDbContext, scrapingService, autoCreateStoreService, storeConfigProvider, _timeProvider, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+            var outgoing1 = await Ophi.Worker.Handlers.ScrapeNewProductHandler.HandleAsync(scrapeProductUrlCommand, ophiDbContext, scrapingService, autoCreateStoreService, storeConfigProvider, _optionsOfWorkerSettings, _timeProvider, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

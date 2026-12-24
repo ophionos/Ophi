@@ -247,7 +247,7 @@ public class GetComparisonGroupsHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Handle_ReturnsTheBestProductsDailyLowsInItsCurrencyInDateOrder()
+    public async Task Handle_ReturnsTheBestProductsDailyPricesInItsCurrencyInDateOrder()
     {
         var group = CreateGroup("History");
         _dbContext.ComparisonGroups.Add(group);
@@ -266,8 +266,13 @@ public class GetComparisonGroupsHandlerTests : IDisposable
 
         var result = await _handler.Handle(new GetComparisonGroups.Query(_testUserId), TestContext.Current.CancellationToken);
 
-        result.Items.Single().Sparkline.Select(s => (s.Date, s.Price)).Should().Equal(
+        // The price from before the window is held until the first change in it; the day the store showed
+        // another currency has no point.
+        var sparkline = result.Items.Single().Sparkline.Select(s => (s.Date, s.Price)).ToList();
+        sparkline[0].Should().Be(("2026-09-09", 70m));
+        sparkline.SkipWhile(s => s.Price == 70m).Should().Equal(
             ("2026-10-03", 45m),
+            ("2026-10-04", 45m),
             ("2026-10-06", 50m));
     }
 

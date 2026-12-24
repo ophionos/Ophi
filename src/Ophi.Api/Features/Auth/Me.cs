@@ -1,19 +1,24 @@
-using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common.Exceptions;
+using Ophi.Api.Common.Extensions;
+using Ophi.Infrastructure.Persistence;
 
 namespace Ophi.Api.Features.Auth;
 
 public static class Me
 {
     public static void MapMeEndpoint(this IEndpointRouteBuilder routes) =>
-        routes.MapGet("/api/v1/auth/me", (HttpContext context) =>
+        routes.MapGet("/api/v1/auth/me", async (HttpContext context, OphiDbContext dbContext, CancellationToken cancellationToken) =>
         {
-            var user = context.User;
+            // From the row, not the cookie claims: another browser may have changed the name or email since sign-in.
+            var id = context.User.GetUserId();
+            var user = await dbContext.Users.AsNoTracking()
+                .Where(u => u.Id == id)
+                .Select(u => new { u.Id, u.Email, u.Name })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new UnauthorizedException();
 
-            var id = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var email = user.FindFirstValue(ClaimTypes.Email);
-            var name = user.FindFirstValue(ClaimTypes.Name);
-
-            return Results.Ok(new { id, email, name });
+            return Results.Ok(new { id = user.Id, email = user.Email, name = user.Name });
         })
         .WithName("Me")
         .WithTags("Auth")

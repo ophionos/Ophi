@@ -81,6 +81,10 @@ baskets by name (an existing basket keeps its quantities), and it restores setti
 account with no products. The compose `web` service sets `BODY_SIZE_LIMIT=26M` so uploads above
 adapter-node's 512K default reach the API.
 
+The CSV on the same page moves products only. Columns: `url` (several stores of one product separated by
+` | `), `name`, `target_price` (`.` for decimals, no thousands separators), `currency` (3 letters, USD when
+missing), `tags`. A row that cannot be read is listed with its line number; the others import.
+
 The operator backs up the whole database with `scripts/db-backup.sh` and `scripts/db-restore.sh`
 (README § Database backup and restore).
 

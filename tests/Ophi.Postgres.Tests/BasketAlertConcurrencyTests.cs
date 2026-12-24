@@ -59,7 +59,7 @@ public class BasketAlertConcurrencyTests(PostgresFixture fixture)
         }
 
         var result = await CheckBasketAlertsHandler.HandleAsync(
-            new PriceUpdatedEvent(productId, 60m, 45m, "EUR"), handlerCtx, AlertSettings, TimeProvider.System, NullLogger.Instance, Ct);
+            new CheckBasketAlertsRequested(new PriceUpdatedEvent(productId, 60m, 45m, "EUR")), handlerCtx, AlertSettings, TimeProvider.System, NullLogger.Instance, Ct);
 
         result.Should().BeEmpty("the conflicting batch must be dropped, not fired");
         await using var verifyCtx = fixture.CreateContext();

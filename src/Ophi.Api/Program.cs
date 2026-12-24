@@ -132,6 +132,11 @@ if (app.Environment.IsDevelopment())
 // IP rather than the proxy (the SvelteKit hook on compose, or any reverse proxy). Trust model: ForwardedHeadersSetup.
 app.UseForwardedHeaders();
 
+// Outside everything that can answer or change a status code (exceptions, CSRF, rate limits,
+// authorization, API-key scopes), so each request is counted and logged with the status the client got.
+app.UseHttpMetrics(); // Prometheus HTTP request metrics
+app.UseMiddleware<RequestLoggingMiddleware>();
+
 // Configure middleware (exception handling before compression so error responses are not partially compressed)
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
@@ -149,12 +154,7 @@ app.UseCors();
 // this same call; see RateLimitSetup for why the order matters.
 app.UseOphiAuthenticationAndRateLimiting(enableRateLimiting: !isTesting);
 
-app.UseHttpMetrics(); // Prometheus HTTP request metrics
-app.UseMiddleware<RequestLoggingMiddleware>();
-
-// After UseAuthentication so the principal exists, and after metrics/logging so the 403s it
-// short-circuits are still counted and logged — a silently-rejected key is the hardest kind to
-// debug. NOT skipped in Testing (unlike CSRF/rate limiting): it is a real authorization control
+// After UseAuthentication so the principal exists. NOT skipped in Testing (unlike CSRF/rate limiting): it is a real authorization control
 // and the integration tests assert it.
 app.UseMiddleware<ApiKeyScopeMiddleware>();
 

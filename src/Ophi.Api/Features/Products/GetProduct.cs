@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
 using Ophi.Api.Common.Helpers;
+using Ophi.Domain.Entities;
 using Ophi.Domain.Extensions;
 using Ophi.Domain.Services;
 using Ophi.Infrastructure.Persistence;
@@ -113,23 +114,7 @@ public static class GetProduct
                 throw new NotFoundException("Product not found");
             }
 
-            // Single query for 90 days — derive both statistics and 14-day sparkline from it
-            var startDate = timeProvider.GetUtcNow().UtcDateTime.AddDays(-90);
-            var allPricePoints = await dbContext.PricePoints
-                // Statistics compare prices, so only the product's own currency (see GetProducts).
-                .Where(pp => pp.ProductId == request.ProductId && pp.RecordedAt >= startDate &&
-                             pp.Currency == product.Currency)
-                .OrderBy(pp => pp.RecordedAt)
-                .Select(pp => new { pp.Price, pp.RecordedAt })
-                .ToListAsync(cancellationToken);
-
-            var statistics = allPricePoints.Count > 0
-                ? new StatisticsDto(
-                    allPricePoints.Min(p => p.Price),
-                    allPricePoints.Max(p => p.Price),
-                    Math.Round(allPricePoints.Average(p => p.Price), 2),
-                    product.CurrentPrice)
-                : new StatisticsDto(0, 0, 0, product.CurrentPrice);
+            var statistics = await LoadStatisticsAsync(product, cancellationToken);
 
             // Map alerts
             var alerts = product.Alerts
@@ -215,6 +200,28 @@ public static class GetProduct
                 productLanded?.Shipping,
                 productLanded?.Host
             );
+        }
+
+        /// <summary>
+        /// Over the last <see cref="GetProducts.RangeDays"/> days, in the product's own currency. Min and max are
+        /// those of the product price, as in the watchlist's range; the average is over every price a store had.
+        /// </summary>
+        private async Task<StatisticsDto> LoadStatisticsAsync(Product product, CancellationToken cancellationToken)
+        {
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var from = now.AddDays(-GetProducts.RangeDays);
+            var urls = (await PriceSeriesLoader.LoadAsync(dbContext, [product], from, cancellationToken))[product.Id];
+
+            if (PriceSeries.Range(urls, product.Currency, from, now) is not var (min, max))
+                return new StatisticsDto(0, 0, 0, product.CurrentPrice);
+
+            var prices = urls.Select(u => PriceSeries.MinAt([u], product.Currency, from)).OfType<decimal>()
+                .Concat(urls.SelectMany(u => u.Points)
+                    .Where(p => p.At > from && string.Equals(p.Currency, product.Currency, StringComparison.OrdinalIgnoreCase))
+                    .Select(p => p.Price));
+            var current = product.CurrentPrice;
+            return new StatisticsDto(
+                Math.Min(min, current ?? min), Math.Max(max, current ?? max), Math.Round(prices.Average(), 2), current);
         }
     }
 }

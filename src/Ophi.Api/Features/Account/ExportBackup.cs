@@ -38,7 +38,7 @@ public static class ExportBackup
                 .Where(s => s.UserId == query.UserId).OrderBy(s => s.StoreId)
                 .Select(s => new BackupStore(s.StoreId, s.Name, s.DomainPatternsJson, s.SelectorsJson,
                     s.PriceLocale, s.RequiresJavaScript, s.CurrencyOverride, s.AffiliateParamName,
-                    s.AffiliateTag, s.CustomUserAgent))
+                    s.AffiliateTag, s.CustomUserAgent, s.IsAutoCreated))
                 .ToListAsync(cancellationToken);
 
             var shippingRates = await dbContext.ShippingRates.AsNoTracking()
@@ -54,7 +54,8 @@ public static class ExportBackup
                         b.Description,
                         Items = b.Items.OrderBy(i => i.AddedAt).Select(i => new BackupBasketItem(i.ProductId, i.Quantity)).ToList(),
                         Alerts = dbContext.BasketAlerts.Where(a => a.BasketId == b.Id).OrderBy(a => a.CreatedAt)
-                            .Select(a => new BackupBasketAlert(a.TargetTotal, a.Currency, a.Host, a.IsActive)).ToList()
+                            .Select(a => new BackupBasketAlert(
+                                a.TargetTotal, a.Currency, a.Host, a.IsActive, a.LastTriggeredAt, a.TriggerCount)).ToList()
                     })
                     .ToListAsync(cancellationToken))
                 .OrderBy(b => b.Name, StringComparer.Ordinal)
@@ -92,7 +93,7 @@ public static class ExportBackup
                 p.ComparisonGroupId,
                 p.ProductUrls.OrderBy(u => u.CreatedAt).Select(u => new BackupProductUrl(
                     u.Id, u.Url, u.StoreId, u.CurrentPrice, u.Currency, u.LastCheckedAt,
-                    u.Status.ToApiString(), u.IsOutOfStock, u.Selector, u.SelectorType.ToApiString())).ToList(),
+                    u.Status.ToApiString(), u.IsOutOfStock, u.Selector, u.SelectorType.ToApiString(), u.LastSucceededAt)).ToList(),
                 history[p.Id].Select(pp => new BackupPricePoint(pp.ProductUrlId, pp.Price, pp.Currency, pp.RecordedAt)).ToList(),
                 p.Alerts.OrderBy(a => a.CreatedAt).Select(a => new BackupAlert(
                     a.Condition.ToApiString(), a.TargetPrice, a.ReferencePrice, a.Currency, a.IsActive,

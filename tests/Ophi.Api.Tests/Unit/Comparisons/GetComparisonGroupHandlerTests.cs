@@ -401,6 +401,46 @@ public class GetComparisonGroupHandlerTests : IDisposable
         result.Products.Single().PriceHistory.Select(h => h.Price).Should().Equal(100m);
     }
 
+    [Fact]
+    public async Task Handle_StableProduct_StillHasAHistoryLine()
+    {
+        var group = CreateGroup("Stable");
+        var product = CreateProduct("Stable", 100m);
+        product.ComparisonGroupId = group.Id;
+        _dbContext.ComparisonGroups.Add(group);
+        _dbContext.Products.Add(product);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var urlId = _dbContext.ProductUrls.Single(u => u.ProductId == product.Id).Id;
+        _dbContext.PricePoints.Add(new PricePoint { Id = Guid.NewGuid(), ProductId = product.Id, ProductUrlId = urlId, Price = 100m, RecordedAt = DateTime.UtcNow.AddDays(-200) });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetComparisonGroup.Query(group.Id, _testUserId), TestContext.Current.CancellationToken);
+
+        result.Products.Single().PriceHistory.Should().HaveCount(2).And.OnlyContain(h => h.Price == 100m);
+    }
+
+    [Fact]
+    public async Task Handle_ProductWithTwoStores_HistoryIsTheProductPriceNotAMixOfBoth()
+    {
+        var group = CreateGroup("Two stores");
+        var product = CreateProduct("Two stores", 100m);
+        product.ComparisonGroupId = group.Id;
+        var second = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://second.example/p", Currency = "USD" };
+        _dbContext.ComparisonGroups.Add(group);
+        _dbContext.Products.Add(product);
+        _dbContext.ProductUrls.Add(second);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var first = _dbContext.ProductUrls.First(u => u.ProductId == product.Id && u.Id != second.Id);
+        _dbContext.PricePoints.AddRange(
+            new PricePoint { Id = Guid.NewGuid(), ProductId = product.Id, ProductUrlId = first.Id, Price = 100m, RecordedAt = DateTime.UtcNow.AddDays(-10) },
+            new PricePoint { Id = Guid.NewGuid(), ProductId = product.Id, ProductUrlId = second.Id, Price = 120m, RecordedAt = DateTime.UtcNow.AddDays(-5) });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetComparisonGroup.Query(group.Id, _testUserId), TestContext.Current.CancellationToken);
+
+        result.Products.Single().PriceHistory.Should().OnlyContain(h => h.Price == 100m);
+    }
+
     private ComparisonGroup CreateGroup(string name)
     {
         return new ComparisonGroup

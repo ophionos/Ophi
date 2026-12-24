@@ -28,7 +28,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
 
         // Act
         await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         _webhookDispatchServiceMock.Verify(
@@ -59,7 +59,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
 
         // Act
         await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         _webhookDispatchServiceMock.Verify(
@@ -80,7 +80,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
 
         // Act
         await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         _webhookDispatchServiceMock.Verify(
@@ -113,7 +113,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
             UrlCurrency: "USD");
 
         await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         _webhookDispatchServiceMock.Verify(
             w => w.DispatchAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<WebhookPayload>(), It.IsAny<CancellationToken>()),
@@ -128,7 +128,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
 
         // Act — should not throw
         await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         // Assert
         _webhookDispatchServiceMock.Verify(
@@ -153,7 +153,7 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
 
         // Act — should not throw even if dispatch fails
         var act = async () => await DispatchPriceChangedWebhookHandler.HandleAsync(
-            @event, DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         await act.Should().NotThrowAsync();
     }

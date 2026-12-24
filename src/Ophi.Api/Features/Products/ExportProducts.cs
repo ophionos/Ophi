@@ -29,18 +29,21 @@ public static class ExportProducts
 
             // Get lowest prices from price history
             var productIds = products.Select(p => p.Id).ToList();
-            var lowestPrices = await dbContext.PricePoints
-                .Where(pp => productIds.Contains(pp.ProductId))
-                .GroupBy(pp => pp.ProductId)
-                .Select(g => new { ProductId = g.Key, LowestPrice = g.Min(pp => pp.Price) })
-                .ToDictionaryAsync(x => x.ProductId, x => x.LowestPrice, ct);
+            // Per currency: history can hold other currencies than the product's current one.
+            var lowestPrices = (await dbContext.PricePoints
+                    .Where(pp => productIds.Contains(pp.ProductId))
+                    .GroupBy(pp => new { pp.ProductId, pp.Currency })
+                    .Select(g => new { g.Key.ProductId, g.Key.Currency, LowestPrice = g.Min(pp => pp.Price) })
+                    .ToListAsync(ct))
+                .ToDictionary(x => (x.ProductId, x.Currency), x => (decimal?)x.LowestPrice);
 
             var rows = products.Select(p => new ExportRow(
                 p.Name,
-                string.Join(" | ", p.ProductUrls.Select(u => u.Url)),
+                string.Join(" | ", p.ProductUrls.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id).Select(u => u.Url)),
                 p.CurrentPrice,
-                lowestPrices.GetValueOrDefault(p.Id),
-                p.Alerts.FirstOrDefault()?.TargetPrice,
+                lowestPrices.GetValueOrDefault((p.Id, p.Currency)),
+                // The importer reads target_price as "below this, in the row's currency".
+                p.Alerts.FirstOrDefault(a => a.Condition == AlertCondition.Below && !a.HasCurrencyMismatch(p.Currency))?.TargetPrice,
                 p.Currency,
                 string.Join(", ", p.ProductTags.Select(pt => pt.Tag.Name)),
                 p.ProductUrls.Max(u => u.LastCheckedAt)
@@ -56,7 +59,7 @@ public static class ExportProducts
             sb.AppendLine("name,url,current_price,lowest_price,target_price,currency,tags,last_checked");
             foreach (var row in rows)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{Escape(row.Name)},{Escape(row.Url)},{row.CurrentPrice},{row.LowestPrice},{row.TargetPrice},{row.Currency},{Escape(row.Tags)},{row.LastChecked:O}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{Escape(NeutraliseText(row.Name))},{Escape(row.Url)},{row.CurrentPrice},{row.LowestPrice},{row.TargetPrice},{row.Currency},{Escape(NeutraliseText(row.Tags))},{row.LastChecked:O}");
             }
 
             return Results.Text(sb.ToString(), "text/csv", Encoding.UTF8);
@@ -79,10 +82,21 @@ public static class ExportProducts
         string Tags,
         DateTime? LastChecked);
 
+    // A spreadsheet runs a cell starting with one of these as a formula, and product names come from
+    // merchant pages. Text cells only: never numbers or URLs.
+    private const string FormulaStarts = "=+-@\t\r";
+
+    private static string NeutraliseText(string value) =>
+        value.Length > 0 && FormulaStarts.Contains(value[0]) ? "'" + value : value;
+
+    /// <summary>Undoes <see cref="NeutraliseText"/> on import.</summary>
+    internal static string? RestoreText(string? value) =>
+        value is ['\'', var next, ..] && FormulaStarts.Contains(next) ? value[1..] : value;
+
     private static string Escape(string? value)
     {
         if (string.IsNullOrEmpty(value)) return "";
-        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
             return $"\"{value.Replace("\"", "\"\"")}\"";
         return value;
     }

@@ -335,4 +335,23 @@ public class ApiKeyEndpointsTests : IsolatedIntegrationTest, IClassFixture<OphiW
 
         secondWrite.Should().Be(firstWrite, "second request within throttle window must not re-write LastUsedAt");
     }
+
+    [Fact]
+    public async Task ApiKeyAuth_WriteKey_CannotObtainASessionThroughProfileUpdate()
+    {
+        // The endpoint re-issues the session cookie. A key that got one could mint further keys and
+        // would outlive its own revocation.
+        var client = await CreateAuthenticatedClientAsync();
+        var created = await (await client.PostAsJsonAsync("/api/v1/api-keys", new { Name = "Writer", Scopes = new[] { "read", "write" } },
+            TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<CreateApiKey.Response>(TestContext.Current.CancellationToken);
+        var me = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/auth/me", TestContext.Current.CancellationToken);
+
+        using var keyClient = Factory.CreateClient();
+        keyClient.DefaultRequestHeaders.Authorization = new("Bearer", created!.Key);
+        var response = await keyClient.PutAsJsonAsync("/api/v1/account/profile",
+            new { Name = "Mallory", Email = me.GetProperty("email").GetString() }, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        response.Headers.Contains("Set-Cookie").Should().BeFalse();
+    }
 }
