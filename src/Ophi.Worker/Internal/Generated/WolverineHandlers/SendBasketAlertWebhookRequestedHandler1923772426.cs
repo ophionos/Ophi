@@ -37,7 +37,11 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.SendBasketAlertWebhookHandler");
             
             // The actual message execution
-            await Ophi.Worker.Handlers.SendBasketAlertWebhookHandler.HandleAsync(sendBasketAlertWebhookRequested, webhookDispatchService, _timeProvider, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+            var outgoing1 = await Ophi.Worker.Handlers.SendBasketAlertWebhookHandler.HandleAsync(sendBasketAlertWebhookRequested, webhookDispatchService, _timeProvider, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+
+            
+            // Outgoing, cascaded message
+            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
         }
     }
 

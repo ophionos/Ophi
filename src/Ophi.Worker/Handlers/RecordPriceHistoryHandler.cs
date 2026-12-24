@@ -26,14 +26,15 @@ public static class RecordPriceHistoryHandler
         var urlPrice = @event.UrlPrice ?? @event.NewPrice;
         var urlCurrency = @event.UrlCurrency ?? @event.Currency;
 
-        // Skip recording if price hasn't changed from the last recorded point for this URL
-        var lastPrice = await dbContext.PricePoints
+        // Skip recording if the price hasn't changed from the last recorded point for this URL. The same number in
+        // another currency (a corrected store setting) is a change: every history read filters by currency.
+        var last = await dbContext.PricePoints
             .Where(pp => pp.ProductUrlId == @event.ProductUrlId)
             .OrderByDescending(pp => pp.RecordedAt)
-            .Select(pp => (decimal?)pp.Price)
+            .Select(pp => new { pp.Price, pp.Currency })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (lastPrice.HasValue && lastPrice.Value == urlPrice)
+        if (last != null && last.Price == urlPrice && string.Equals(last.Currency, urlCurrency, StringComparison.OrdinalIgnoreCase))
         {
             logger.LogDebug("Price unchanged for product {ProductId} ({Price}), skipping price point",
                 @event.ProductId, urlPrice);

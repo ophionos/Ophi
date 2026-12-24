@@ -57,6 +57,12 @@ other kind of fact. Link to owners; don't restate them here.
   alert state, then returns one message per channel: email (if the user's email switch is on),
   Discord / Telegram / Pushover / ntfy (switch on **and** recipient set), webhook (always), plus a
   `LiveUpdate` for the bell. Channel handlers retry independently. `AlertCascadePipelineTests` guards it.
+  - **Deliveries retry for about four hours** (`WolverineConfig.DeliveryMessages`), as scheduled messages: the
+    alert is claimed and will not fire again, and the general rules gave up after 3 to 6 minutes. A new channel
+    message must be added to that list (`WorkerHostBootTests` checks the schedule).
+  - Webhooks go to every target at once; only a target that may recover gets its own `WebhookRetryRequested`,
+    so the others are not called twice. `price_changed` and `scrape_failed` are not retried: a late one would
+    overwrite newer data in the receiver.
   The product link in a message is `Product.GetBestPricedUrl()`, the store that has the announced price,
   not the primary (first-added) URL.
 - **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).
