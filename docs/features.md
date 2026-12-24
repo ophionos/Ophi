@@ -52,7 +52,8 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
   item. Shipping uses the current rate for every day, and out-of-stock periods do not show.
 - A basket alert fires when the total at the best store, or at one chosen store, is at or under a
   target. The target takes the currency of that total. The check runs when an item's price changes; a
-  quantity or shipping-rate change waits for the next price change. Notifications link to the basket,
+  quantity or shipping-rate change waits for the next price change. If a store's prices were wrongly read as
+  dollars and the scraper corrects them, the target follows, as for product alerts. Notifications link to the basket,
   and webhooks get the `basket_alert_fired` event. Basket alerts have their own
   `Alerts:MaxAlertsPerUser` limit, apart from product alerts.
 

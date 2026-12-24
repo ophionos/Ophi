@@ -169,6 +169,42 @@ public class ProviderSensitiveTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task CorrectBasketAlerts_TwoProductsCorrectedAtTheSameTime_MovesTheAlert_OnPostgres()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        await using var tentCtx = fixture.CreateContext();
+        await using var lampCtx = fixture.CreateContext();
+        tentCtx.Users.Add(TestEntityFactory.User(userId).Build());
+        var basket = new Basket { Id = Guid.NewGuid(), UserId = userId, Name = "Camping" };
+        var urlIds = new List<Guid>();
+        foreach (var price in new[] { 4999m, 999m })
+        {
+            var product = TestEntityFactory.Product(userId).Priced(price).Build();
+            var url = TestEntityFactory.ProductUrl(product.Id).Priced(price).Build();
+            tentCtx.AddRange(product, url);
+            basket.AddItem(product.Id);
+            urlIds.Add(url.Id);
+        }
+        tentCtx.Baskets.Add(basket);
+        tentCtx.BasketAlerts.Add(new BasketAlert { Id = Guid.NewGuid(), BasketId = basket.Id, UserId = userId, TargetTotal = 5500m });
+        await tentCtx.SaveChangesAsync(ct);
+
+        // Both workers correct their own URL before either has saved.
+        var tent = await tentCtx.ProductUrls.Include(u => u.Product).SingleAsync(u => u.Id == urlIds[0], ct);
+        var lamp = await lampCtx.ProductUrls.Include(u => u.Product).SingleAsync(u => u.Id == urlIds[1], ct);
+        (await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(tentCtx, tent, tent.Product, 4999m, "INR", ct)).Should().BeTrue();
+        (await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(lampCtx, lamp, lamp.Product, 999m, "INR", ct)).Should().BeTrue();
+        await tentCtx.SaveChangesAsync(ct);
+        await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(tentCtx, tent, ct);
+        await lampCtx.SaveChangesAsync(ct);
+        await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(lampCtx, lamp, ct);
+
+        await using var fresh = fixture.CreateContext();
+        (await fresh.BasketAlerts.SingleAsync(a => a.BasketId == basket.Id, ct)).Currency.Should().Be("INR");
+    }
+
+    [Fact]
     public async Task GetPriceHistory_StableUrlCarryForward_TranslatesAndRuns_OnPostgres()
     {
         // The carry-forward lookup filters on a NULLABLE FK with `!= null` plus `.Contains(...)`

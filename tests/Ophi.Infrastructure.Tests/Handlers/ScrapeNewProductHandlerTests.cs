@@ -688,6 +688,29 @@ public class ScrapeNewProductHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task HandleAsync_RetryCorrectsAWrongUsdLabel_MovesTheBasketAlertToo()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var product = new Product { Id = Guid.NewGuid(), UserId = _testUserId, Name = "Tent", Currency = "USD", CurrentPrice = 4999m, Status = ProductStatus.Active };
+        var url = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://shop.example.in/tent", Currency = "USD", CurrentPrice = 4999m };
+        var basket = new Basket { Id = Guid.NewGuid(), UserId = _testUserId, Name = "Camping" };
+        basket.AddItem(product.Id);
+        _dbContext.AddRange(product, url, basket,
+            new BasketAlert { Id = Guid.NewGuid(), BasketId = basket.Id, UserId = _testUserId, TargetTotal = 4500m });
+        await _dbContext.SaveChangesAsync(ct);
+        _scrapingServiceMock
+            .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ScrapingResult { Success = true, Price = 4999m, Currency = "INR" });
+
+        await ScrapeNewProductHandler.HandleAsync(
+            new ScrapeProductUrlCommand(url.Id, Force: true), _dbContext, _scrapingServiceMock.Object,
+            _autoCreateStoreServiceMock.Object, _configProviderMock.Object, Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
+            TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, ct);
+
+        (await _dbContext.BasketAlerts.AsNoTracking().SingleAsync(ct)).Currency.Should().Be("INR");
+    }
+
+    [Fact]
     public async Task HandleAsync_ForcedRetryOutOfStockInOtherCurrency_KeepsPricedCurrencies()
     {
         // Arrange — the manual retry (Force:true) reaches products that already have a price. The

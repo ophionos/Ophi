@@ -122,7 +122,7 @@ public static class ScrapeNewProductHandler
                 ApplyDetails(product, result);
                 product.MarkActive();
 
-                await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
+                var labelCorrected = await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
                     dbContext, productUrl, product, result.Price.Value, result.Currency, cancellationToken);
                 productUrl.RecordSuccessfulScrape(result.Price.Value, result.Currency, now);
                 productUrl.Selector = result.DetectedSelector ?? productUrl.Selector;
@@ -158,6 +158,8 @@ public static class ScrapeNewProductHandler
                     stopwatch.ElapsedMilliseconds, storeDomain));
 
                 await dbContext.SaveChangesAsync(cancellationToken);
+                if (labelCorrected)
+                    await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(dbContext, productUrl, cancellationToken);
 
                 logger.LogInformation("Successfully scraped product URL {ProductUrlId}: {Name} - {Price} {Currency}",
                     command.ProductUrlId, product.Name, result.Price, result.Currency);

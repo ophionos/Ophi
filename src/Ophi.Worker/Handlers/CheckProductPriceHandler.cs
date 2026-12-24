@@ -219,7 +219,7 @@ public static class CheckProductPriceHandler
 
         // Back-in-stock transition: was OOS, now has price
         var wasOutOfStock = productUrl.IsOutOfStock;
-        await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
+        var labelCorrected = await ScrapeOutcomeWriter.CorrectCurrencyLabelAsync(
             dbContext, productUrl, product, result.Price.Value, result.Currency, cancellationToken);
         var oldProductPrice = product.CurrentPrice;
         // Captured with the old price, before ApplyAggregate can re-anchor the product onto a
@@ -269,6 +269,8 @@ public static class CheckProductPriceHandler
             stopwatch.ElapsedMilliseconds, storeDomain));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (labelCorrected)
+            await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(dbContext, productUrl, cancellationToken);
 
         logger.LogInformation("Updated price for {ProductName} (URL {ProductUrlId}): {Price} {Currency}",
             product.Name, productUrl.Id, result.Price, result.Currency);
