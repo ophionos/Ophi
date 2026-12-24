@@ -283,9 +283,14 @@ other kind of fact. Link to owners; don't restate them here.
   below/above target in the product's currency, compared upper-cased because Postgres text compare
   is case-sensitive.
 - **The watchlist's "at lowest" and its range bar share one 90-day window** (`GetProducts.RangeDays`,
-  `AtLowestSince`). The range includes the current price and the flag is `<=`, so a product in the
+  `AtRealLow`). The range includes the current price and the flag is `<=`, so a product in the
   "at their 90-day low" chip always sits at the left end of its bar. The sparkline is 30 days.
   The list has no silent favourites pin: favourites first is the explicit `sortBy=favourites`.
+- **Read "the price held at T" as the last point before T, one index lookup per URL** (`GetProducts.AtRealLow`,
+  `PriceSeriesLoader`). "No later point before T" gives the same rows but is quadratic in the history: the
+  watchlist took 9 s with 300 products and two years of prices. In a filter use a scalar
+  `OrderByDescending(…).Select(…).FirstOrDefault()`; `SelectMany(… Take(1))` becomes a `ROW_NUMBER` over the whole table.
+  The compose database runs with `jit=off`, because Postgres overestimates these queries and compiled each for ~700 ms.
 - **"Old price" reads `ProductUrl.LastSucceededAt`, never `LastCheckedAt`.** A failed check moves
   `LastCheckedAt`, and price points are written only when the price changes, so neither tells when a
   price was last read. Only `RecordSuccessfulScrape` sets it; the migration backfilled it from
