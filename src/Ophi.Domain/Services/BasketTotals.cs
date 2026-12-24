@@ -45,7 +45,8 @@ public static class BasketTotals
 
     public sealed record Result(IReadOnlyList<StoreTotal> Stores, string? BestStoreHost, Split? Split);
 
-    private sealed record Offer(Guid ProductId, string Host, decimal Price, string Currency);
+    /// <summary>A price an item can be bought at now. <see cref="Currency"/> is upper case.</summary>
+    public sealed record Offer(Guid ProductId, string Host, decimal Price, string Currency);
 
     public static Result Compute(IReadOnlyList<Item> items, Func<string, ShippingRate?> rateFor)
     {
@@ -64,7 +65,7 @@ public static class BasketTotals
 
         var stores = offers
             .GroupBy(o => o.Host, StringComparer.Ordinal)
-            .Select(g => StoreFor(g.Key, g.ToList(), items, quantities, rateFor))
+            .Select(g => StoreFor(g.Key, g, items, rateFor))
             .OrderBy(s => s.Complete ? 0 : 1)
             .ThenBy(s => s.Total ?? decimal.MaxValue)
             .ThenBy(s => s.MissingCount)
@@ -83,31 +84,33 @@ public static class BasketTotals
         return new Result(stores, best?.Host, SplitFor(items, offers, quantities, rateFor));
     }
 
-    private static StoreTotal StoreFor(string host, List<Offer> offers, IReadOnlyList<Item> items,
-        Dictionary<Guid, int> quantities, Func<string, ShippingRate?> rateFor)
+    /// <summary>The basket at one store, from that store's offers.</summary>
+    public static StoreTotal StoreFor(string host, IEnumerable<Offer> offers, IReadOnlyList<Item> items,
+        Func<string, ShippingRate?> rateFor)
     {
+        // Cheapest per item first, then the currency check: one item listed in two currencies at
+        // one host counts in the currency of its cheaper listing.
+        var cheapest = new Dictionary<Guid, Offer>();
+        foreach (var offer in offers)
+        {
+            if (!cheapest.TryGetValue(offer.ProductId, out var best) || offer.Price < best.Price
+                || (offer.Price == best.Price && string.CompareOrdinal(offer.Currency, best.Currency) < 0))
+                cheapest[offer.ProductId] = offer;
+        }
+
         var storeItems = items
-            .Select(item => offers
-                .Where(o => o.ProductId == item.ProductId)
-                .OrderBy(o => o.Price)
-                .ThenBy(o => o.Currency, StringComparer.Ordinal)
-                .Select(o => new StoreItem(item.ProductId, o.Price, o.Currency))
-                .FirstOrDefault() ?? new StoreItem(item.ProductId, null, null))
+            .Select(item => cheapest.TryGetValue(item.ProductId, out var offer)
+                ? new StoreItem(item.ProductId, offer.Price, offer.Currency)
+                : new StoreItem(item.ProductId, null, null))
             .ToList();
         var missing = storeItems.Count(i => i.Price == null);
 
-        // Cheapest per item first, then the currency check: one item listed in two currencies at
-        // one host counts in the currency of its cheaper listing.
-        var currencies = offers
-            .Where(o => storeItems.Any(i => i.ProductId == o.ProductId && i.Price == o.Price && i.Currency == o.Currency))
-            .Select(o => o.Currency)
-            .Distinct()
-            .ToList();
+        var currencies = storeItems.Where(i => i.Currency != null).Select(i => i.Currency!).Distinct().ToList();
         if (currencies.Count != 1)
             return new StoreTotal(host, null, storeItems, null, null, null, missing == 0, missing);
 
         var currency = currencies[0];
-        var subtotal = storeItems.Where(i => i.Price != null).Sum(i => i.Price!.Value * quantities[i.ProductId]);
+        var subtotal = items.Zip(storeItems, (item, at) => (at.Price ?? 0m) * item.Quantity).Sum();
         var shipping = LandedPrice.Shipping(subtotal, currency, rateFor(host));
         return new StoreTotal(host, currency, storeItems, subtotal, shipping, subtotal + shipping, missing == 0, missing);
     }

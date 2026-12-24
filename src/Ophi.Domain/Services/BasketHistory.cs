@@ -4,7 +4,7 @@ namespace Ophi.Domain.Services;
 
 /// <summary>
 /// The basket total per store over time (#150). At each instant where some URL's price changes, each
-/// URL holds its last price, and <see cref="BasketTotals"/> prices the basket from those held prices —
+/// URL holds its last price, and <see cref="BasketTotals"/> prices the store from those held prices —
 /// so the store, completeness, shipping and currency rules are the live ones. Shipping uses the
 /// current rate: rates are not versioned. Out-of-stock periods are not in the price history, so a
 /// URL that is still scraped holds its price through them.
@@ -34,42 +34,63 @@ public static class BasketHistory
     public static IReadOnlyList<StoreSeries> Compute(IReadOnlyList<Item> items, IReadOnlyList<string> hosts,
         Func<string, ShippingRate?> rateFor, DateTime now)
     {
-        var urls = items.SelectMany(i => i.Urls).ToList();
-        var instants = urls
-            .SelectMany(u => u.Points.Select(p => p.At)
-                .Concat(!u.ReachesNow && u.Points.Count > 0 ? [u.Points[^1].At.AddTicks(1)] : []))
-            .Append(now)
-            .Where(at => at <= now)
-            .Distinct()
-            .Order()
+        var basket = items.Select(i => new BasketTotals.Item(i.ProductId, i.Quantity, [])).ToList();
+        var urls = items
+            .SelectMany(i => i.Urls.Select(u => (i.ProductId, Host: SiteHost.Of(u.Url), History: u)))
             .ToList();
 
-        var totals = hosts.ToDictionary(h => h, _ => new List<(DateTime At, decimal Total, string Currency)>(), StringComparer.Ordinal);
-        foreach (var at in instants)
-        {
-            var snapshot = items
-                .Select(item => new BasketTotals.Item(item.ProductId, item.Quantity,
-                    item.Urls.Select(u => HeldAt(u, at) is { } held
-                        ? new ProductUrl { Url = u.Url, CurrentPrice = held.Amount, Currency = held.Currency }
-                        : new ProductUrl { Url = u.Url, CurrentPrice = null }).ToList()))
-                .ToList();
+        // Every change of a held price, in time order: a new price, or null where a URL that is no longer
+        // scraped lets go of its last one. OrderBy is stable, so of two prices at one instant the later wins.
+        var changes = urls
+            .SelectMany((u, index) => u.History.Points
+                .Select(p => (p.At, Url: index, Price: (Price?)p))
+                .Concat(!u.History.ReachesNow && u.History.Points.Count > 0
+                    ? [(u.History.Points[^1].At.AddTicks(1), index, null)]
+                    : []))
+            .Where(c => c.At <= now)
+            .OrderBy(c => c.At)
+            .ToList();
 
-            foreach (var store in BasketTotals.Compute(snapshot, rateFor).Stores)
+        // One pass over the changes. A change moves only its own store, so only that one is priced again.
+        var stores = hosts.ToDictionary(h => h, _ => new StoreState(), StringComparer.Ordinal);
+        var touched = new HashSet<string>(StringComparer.Ordinal);
+        DateTime? previous = null;
+        for (var i = 0; i < changes.Count;)
+        {
+            var at = changes[i].At;
+            touched.Clear();
+            for (; i < changes.Count && changes[i].At == at; i++)
             {
-                if (store is { Complete: true, Total: { } total, Currency: { } currency } &&
-                    totals.TryGetValue(store.Host, out var series))
-                {
-                    series.Add((at, total, currency));
-                }
+                var (productId, host, _) = urls[changes[i].Url];
+                if (host is null || !stores.TryGetValue(host, out var store)) continue;
+                touched.Add(host);
+                if (changes[i].Price is { } price)
+                    store.Offers[changes[i].Url] = new BasketTotals.Offer(productId, host, price.Amount, price.Currency.ToUpperInvariant());
+                else
+                    store.Offers.Remove(changes[i].Url);
             }
+
+            foreach (var host in touched)
+            {
+                var store = stores[host];
+                // The total held until here. Compute drops it again unless it ends the series.
+                if (previous is { } before) store.Record(before);
+                store.Current = BasketTotals.StoreFor(host, store.Offers.Values, basket, rateFor)
+                    is { Complete: true, Total: { } total, Currency: { } currency } ? (total, currency) : null;
+                store.Record(at);
+            }
+
+            previous = at;
         }
 
+        foreach (var store in stores.Values) store.Record(now);
+
         return hosts
-            .Where(h => totals[h].Count > 0)
+            .Where(h => stores[h].Totals.Count > 0)
             .Select(h =>
             {
-                var currency = totals[h][^1].Currency;
-                var inCurrency = totals[h].Where(t => t.Currency == currency).ToList();
+                var currency = stores[h].Totals[^1].Currency;
+                var inCurrency = stores[h].Totals.Where(t => t.Currency == currency).ToList();
                 var points = inCurrency
                     .Where((t, i) => i == 0 || i == inCurrency.Count - 1 || t.Total != inCurrency[i - 1].Total)
                     .Select(t => new Point(t.At, t.Total))
@@ -79,16 +100,19 @@ public static class BasketHistory
             .ToList();
     }
 
-    private static Price? HeldAt(UrlHistory url, DateTime at)
+    private sealed class StoreState
     {
-        Price? held = null;
-        foreach (var point in url.Points)
-        {
-            if (point.At > at) break;
-            held = point;
-        }
+        /// <summary>The held price of each of the store's URLs, by URL index.</summary>
+        public Dictionary<int, BasketTotals.Offer> Offers { get; } = [];
 
-        if (held is null || (!url.ReachesNow && at > url.Points[^1].At)) return null;
-        return held;
+        /// <summary>Null while the store is incomplete or has no total.</summary>
+        public (decimal Total, string Currency)? Current { get; set; }
+
+        public List<(DateTime At, decimal Total, string Currency)> Totals { get; } = [];
+
+        public void Record(DateTime at)
+        {
+            if (Current is { } c && (Totals.Count == 0 || Totals[^1].At != at)) Totals.Add((at, c.Total, c.Currency));
+        }
     }
 }
