@@ -1,3 +1,5 @@
+using Ophi.Domain.Messages.Events;
+
 namespace Ophi.Infrastructure.Webhooks;
 
 public static class WebhookEvents
@@ -32,11 +34,21 @@ public record BasketAlertWebhookPayload(
 
 public interface IWebhookDispatchService
 {
-    /// <summary>Dispatch to all matching, enabled targets for a user.</summary>
-    Task DispatchAsync(string eventType, Guid userId, WebhookPayload payload, CancellationToken ct = default);
+    /// <summary>
+    /// Dispatch to all matching, enabled targets for a user. Never throws for a target: it returns those that
+    /// failed for a reason that may pass (unreachable, 5xx, 408, 429), for the caller to publish or to ignore.
+    /// </summary>
+    Task<WebhookRetryRequested[]> DispatchAsync(string eventType, Guid userId, WebhookPayload payload, CancellationToken ct = default);
 
-    /// <summary>Dispatch <c>basket_alert_fired</c> to the user's enabled targets that subscribed to it.</summary>
-    Task DispatchBasketAlertAsync(Guid userId, BasketAlertWebhookPayload payload, CancellationToken ct = default);
+    /// <summary>Dispatch <c>basket_alert_fired</c> to the user's enabled targets that subscribed to it.
+    /// Returns the targets to retry, as <see cref="DispatchAsync"/> does.</summary>
+    Task<WebhookRetryRequested[]> DispatchBasketAlertAsync(Guid userId, BasketAlertWebhookPayload payload, CancellationToken ct = default);
+
+    /// <summary>
+    /// One retry. Throws while the failure may still pass; drops the message when the target rejects it, or was
+    /// deleted, disabled or unsubscribed meanwhile.
+    /// </summary>
+    Task RetryAsync(WebhookRetryRequested retry, CancellationToken ct = default);
 
     /// <summary>Send a synthetic test payload directly to a URL. Returns (success, errorMessage).</summary>
     Task<(bool Success, string? Error)> SendTestAsync(string url, CancellationToken ct = default);

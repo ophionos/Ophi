@@ -133,6 +133,26 @@ public static class WolverineConfig
     internal static readonly TimeSpan ScrapeTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// The messages that carry an alert out of the server. The alert is already claimed when one fails and
+    /// does not fire again, so a mail server that is down for an hour must not cost the user the alert.
+    /// </summary>
+    internal static readonly Type[] DeliveryMessages =
+    [
+        typeof(SendAlertEmailRequested), typeof(SendAlertDiscordRequested), typeof(SendAlertTelegramRequested),
+        typeof(SendAlertPushoverRequested), typeof(SendAlertNtfyRequested), typeof(WebhookRetryRequested)
+    ];
+
+    /// <summary>
+    /// When a failed delivery is tried again: about four hours in all, after which the price is old news.
+    /// Scheduled in the message store, so a waiting retry survives a restart and does not hold one of the
+    /// queue's few slots, as a cooldown does.
+    /// </summary>
+    internal static readonly TimeSpan[] DeliveryRetryDelays =
+    [
+        TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromHours(1), TimeSpan.FromHours(3)
+    ];
+
+    /// <summary>
     /// Retries for the worker's handlers only. The rules also apply inside <c>InvokeAsync</c>, so as global
     /// policies they held an API request in embedded mode for minutes before its exception came back.
     /// </summary>
@@ -142,6 +162,14 @@ public static class WolverineConfig
         {
             foreach (var chain in chains.Where(c => c.Handlers.Any(h => h.HandlerType.Assembly == typeof(WolverineConfig).Assembly)))
             {
+                if (DeliveryMessages.Contains(chain.MessageType))
+                {
+                    chain.OnException<Exception>()
+                        .ScheduleRetry(DeliveryRetryDelays.Select(Jitter).ToArray())
+                        .Then.MoveToErrorQueue();
+                    continue;
+                }
+
                 chain.OnException<HttpRequestException>()
                     .RetryWithCooldown(
                         Jitter(TimeSpan.FromSeconds(5)),

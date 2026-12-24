@@ -73,6 +73,21 @@ public class RecordPriceHistoryHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task HandleAsync_SameNumberInAnotherCurrency_IsRecorded()
+    {
+        // The user corrected the store's currency. Without a point in it the chart stayed empty.
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var currency in new[] { "USD", "EUR", "EUR" })
+        {
+            await RecordPriceHistoryHandler.HandleAsync(
+                new RecordPriceHistoryRequested(new PriceUpdatedEvent(_testProductId, null, 20m, currency, _testProductUrlId)),
+                _dbContext, TimeProvider.System, NullLogger.Instance, ct);
+        }
+
+        (await _dbContext.PricePoints.OrderBy(p => p.RecordedAt).Select(p => p.Currency).ToListAsync(ct)).Should().Equal("USD", "EUR");
+    }
+
+    [Fact]
     public async Task HandleAsync_PriceUnchanged_SkipsRecording()
     {
         // Seed an existing price point

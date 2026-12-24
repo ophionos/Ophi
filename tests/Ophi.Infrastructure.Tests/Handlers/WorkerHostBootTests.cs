@@ -65,6 +65,7 @@ public class WorkerHostBootTests : IDisposable
         typeof(SendAlertEmailRequested),
         typeof(SendAlertDiscordRequested),
         typeof(SendAlertWebhookRequested),
+        typeof(WebhookRetryRequested),
     ];
 
     [Fact]
@@ -118,6 +119,37 @@ public class WorkerHostBootTests : IDisposable
         TimeSpan.FromSeconds(chain!.ExecutionTimeoutInSeconds!.Value).Should()
             .BeGreaterThan(TimeSpan.FromMinutes(3))
             .And.BeLessThan(Ophi.Worker.Handlers.ScrapeNewProductHandler.InitialScrapeLease);
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(typeof(SendAlertEmailRequested))]
+    [InlineData(typeof(SendAlertDiscordRequested))]
+    [InlineData(typeof(SendAlertTelegramRequested))]
+    [InlineData(typeof(SendAlertPushoverRequested))]
+    [InlineData(typeof(SendAlertNtfyRequested))]
+    [InlineData(typeof(WebhookRetryRequested))]
+    public async Task WorkerHost_KeepsTryingToDeliverAnAlertForHours(Type messageType)
+    {
+        // The alert is claimed and does not fire again, so giving up after minutes lost it for good.
+        using var host = BuildWorkerHost();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        HandlerChain chain = host.Services.GetRequiredService<HandlerGraph>().ChainFor(messageType)!;
+
+        string ContinuationAfter(int attempts, Exception ex)
+        {
+            var slot = chain.Failures.First(rule => rule.Match.Matches(ex))[attempts];
+            return slot!.Build(ex, new Envelope { Attempts = attempts })!.GetType().Name;
+        }
+
+        foreach (var ex in new Exception[] { new HttpRequestException("down"), new IOException("smtp down") })
+        {
+            for (var attempt = 1; attempt <= WolverineConfig.DeliveryRetryDelays.Length; attempt++)
+                ContinuationAfter(attempt, ex).Should().Be("ScheduledRetryContinuation", $"attempt {attempt} failed");
+            ContinuationAfter(WolverineConfig.DeliveryRetryDelays.Length + 1, ex).Should().Be("MoveToErrorQueue");
+        }
+        WolverineConfig.DeliveryRetryDelays.Aggregate(TimeSpan.Zero, (a, b) => a + b).Should().BeGreaterThan(TimeSpan.FromHours(3));
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
