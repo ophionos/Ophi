@@ -99,7 +99,7 @@
 		{
 			value: 'percentDrop',
 			label: 'Price drops by percentage',
-			description: 'Get notified when price drops by a percentage from reference'
+			description: 'Get notified when the price falls a percentage below its highest since you set the alert'
 		}
 	];
 </script>
@@ -193,7 +193,7 @@
 		</div>
 		{#if condition === 'percentDrop'}
 			<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-				e.g., Enter 10 to be notified when price drops by 10% from reference
+				Enter 10 to be notified at 10% below the highest price since you set the alert. It also adds up small drops.
 			</p>
 		{:else}
 			<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">

@@ -119,6 +119,33 @@ public class AlertCurrencyBackfillTests(PostgresFixture fixture)
         reloaded.ShouldTrigger(40m, product.Currency).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task RestartPercentDropReference_StartsFromTodaysPrice_AndLeavesPriceTargetsAlone()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ctx = fixture.CreateContext();
+        var user = TestEntityFactory.User().Build();
+        ctx.Users.Add(user);
+        var priced = NewProduct(user.Id, "EUR");
+        var unpriced = NewProduct(user.Id, "GBP");
+        unpriced.CurrentPrice = null;
+        ctx.Products.AddRange(priced, unpriced);
+        Alert Old(Product product, AlertCondition condition) => TestEntityFactory.Alert(product.Id, user.Id)
+            .WithTarget(20m).WithReference(99m).WithCurrency("USD").WithCondition(condition).Build();
+        var (drop, dropUnpriced, below) =
+            (Old(priced, AlertCondition.PercentDrop), Old(unpriced, AlertCondition.PercentDrop), Old(priced, AlertCondition.Below));
+        ctx.Alerts.AddRange(drop, dropUnpriced, below);
+        await ctx.SaveChangesAsync(ct);
+
+        await ctx.Database.ExecuteSqlRawAsync(RestartPercentDropReference.RestartSql, ct);
+
+        var rows = await ctx.Alerts.AsNoTracking().Where(a => a.UserId == user.Id)
+            .ToDictionaryAsync(a => a.Id, a => (a.ReferencePrice, a.Currency), ct);
+        rows[drop.Id].Should().Be((50m, "EUR"));
+        rows[dropUnpriced.Id].Should().Be((0m, "GBP"));
+        rows[below.Id].Should().Be((99m, "USD"));
+    }
+
     private static Product NewProduct(Guid userId, string currency) => new()
     {
         Id = Guid.NewGuid(),

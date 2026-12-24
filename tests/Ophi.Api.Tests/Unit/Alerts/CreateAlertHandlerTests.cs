@@ -257,7 +257,7 @@ public class CreateAlertHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Handle_WithPercentDrop_WhenCurrentPriceIsNull_UsesTargetPriceAsReference()
+    public async Task Handle_WithPercentDrop_WhenCurrentPriceIsNull_HasNoReferenceYet()
     {
         // Arrange
         var product = CreateProduct();
@@ -272,7 +272,7 @@ public class CreateAlertHandlerTests : IDisposable
 
         // Assert
         var savedAlert = await _dbContext.Alerts.FindAsync([result.Id], TestContext.Current.CancellationToken);
-        savedAlert!.ReferencePrice.Should().Be(50.00m);
+        savedAlert!.ReferencePrice.Should().Be(0m, "50 is a percentage, not a price");
     }
 
     [Fact]

@@ -11,8 +11,6 @@
 		/** The product's current currency — what a dormant alert must be re-denominated into. */
 		productCurrency: string;
 		productCurrentPrice?: number;
-		/** The price before the product's last change — the baseline a percent-drop alert fires against. */
-		productPreviousPrice?: number;
 		/** Shown as a thumbnail when the row names its product. */
 		productImageUrl?: string;
 		/** When set, the row names and links its product (used where alerts span products). */
@@ -31,7 +29,6 @@
 		alert,
 		productCurrency,
 		productCurrentPrice,
-		productPreviousPrice,
 		productImageUrl,
 		product,
 		onDelete,
@@ -74,20 +71,14 @@
 	}
 
 	// Not dormant means the target and the product price share productCurrency, so they compare.
-	// A percent-drop alert fires on one change between two checks, so it has no standing distance:
-	// show the last change instead.
 	const distance = $derived.by(() => {
 		if (alert.hasCurrencyMismatch || productCurrentPrice == null) return null;
 		const now = `${formatPrice(productCurrentPrice, productCurrency)} now`;
 		if (alert.condition === 'percentDrop') {
-			if (!productPreviousPrice || productPreviousPrice === productCurrentPrice) return { text: now, reached: false };
-			const change = ((productCurrentPrice - productPreviousPrice) / productPreviousPrice) * 100;
-			const pct = Math.abs(change).toFixed(1).replace(/\.0$/, '');
-			const sign = change < 0 ? '−' : '+';
-			return {
-				text: `${now} · last change ${sign}${pct}% from ${formatPrice(productPreviousPrice, productCurrency)}`,
-				reached: false
-			};
+			const reference = alert.referencePrice;
+			if (!reference || reference <= productCurrentPrice) return { text: now, reached: false };
+			const pct = (((reference - productCurrentPrice) / reference) * 100).toFixed(1).replace(/\.0$/, '');
+			return { text: `${now} · ${pct}% below ${formatPrice(reference, productCurrency)}`, reached: false };
 		}
 		const gap = alert.condition === 'below' ? productCurrentPrice - alert.targetPrice : alert.targetPrice - productCurrentPrice;
 		if (gap <= 0) return { text: `${now} · target reached`, reached: true };
@@ -173,7 +164,7 @@
 						? 'font-medium text-success'
 						: 'text-gray-600 dark:text-gray-300'}"
 					title={alert.condition === 'percentDrop'
-						? `Fires when one price change between two checks is a drop of ${alert.targetPrice.toFixed(0)}% or more`
+						? `Fires at ${alert.targetPrice.toFixed(0)}% below the highest price since the alert was set, resumed or last fired`
 						: undefined}
 				>
 					{distance.text}

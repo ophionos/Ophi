@@ -928,6 +928,8 @@ export interface ProductAlert {
 	currency: string;
 	/** True when the target's currency no longer matches the product's, so the alert is dormant. */
 	hasCurrencyMismatch: boolean;
+	/** What a percent-drop alert measures from, in the product's currency: the highest price since it was set, resumed or last fired. */
+	referencePrice?: number | null;
 }
 
 export interface PriceHistory {
@@ -966,8 +968,8 @@ export interface Alert {
 	productCurrency: string;
 	/** True when the two differ and the alert is therefore dormant. */
 	hasCurrencyMismatch: boolean;
-	/** The price before the product's last change, in `productCurrency`. */
-	previousPrice?: number;
+	/** What a percent-drop alert measures from, in the product's currency: the highest price since it was set, resumed or last fired. */
+	referencePrice?: number | null;
 	productImageUrl?: string;
 }
 

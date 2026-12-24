@@ -22,9 +22,12 @@ public static class GetAlerts
     /// True when the two currencies differ and the alert is therefore dormant.
     /// </param>
     /// <param name="PreviousPrice">
-    /// The product price before its last change, in <paramref name="ProductCurrency"/>. A percent-drop
-    /// alert fires on one change of at least its target, so this is that alert's baseline — not the
-    /// price when the alert was created.
+    /// The product price before its last change, in <paramref name="ProductCurrency"/>.
+    /// </param>
+    /// <param name="ReferencePrice">
+    /// What a percent-drop alert measures its drop from, in <paramref name="ProductCurrency"/>: the highest
+    /// price since it was set, resumed or last fired. Null for other conditions and until the next check
+    /// after a resume.
     /// </param>
     public record Dto(
         Guid Id,
@@ -39,7 +42,8 @@ public static class GetAlerts
         string ProductCurrency,
         bool HasCurrencyMismatch,
         decimal? PreviousPrice,
-        string? ProductImageUrl
+        string? ProductImageUrl,
+        decimal? ReferencePrice
     );
 
     public class Handler(OphiDbContext dbContext, ILogger<Handler> logger)
@@ -66,6 +70,7 @@ public static class GetAlerts
                     ProductImageUrl = a.Product.ImageUrl,
                     ProductCurrency = a.Product.Currency,
                     a.TargetPrice,
+                    a.ReferencePrice,
                     a.Currency,
                     a.Condition,
                     a.IsActive,
@@ -87,7 +92,8 @@ public static class GetAlerts
                     r.ProductCurrency,
                     Alert.IsCurrencyMismatch(r.Currency, r.Condition, r.ProductCurrency),
                     r.PreviousPrice,
-                    r.ProductImageUrl
+                    r.ProductImageUrl,
+                    Alert.ShownReference(r.Condition, r.ReferencePrice, r.Currency, r.ProductCurrency)
                 ))
                 .ToList();
 

@@ -38,7 +38,7 @@ public class SetAlertActiveConcurrencyTests(PostgresFixture fixture)
         await using (var otherCtx = fixture.CreateContext())
         {
             var other = await otherCtx.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken);
-            other.ClaimFiring(firedAt);
+            other.ClaimFiring(firedAt, 40m);
             await otherCtx.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

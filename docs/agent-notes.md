@@ -27,18 +27,20 @@ other kind of fact. Link to owners; don't restate them here.
   read "€75, below your €80 target".
   - `ShouldTrigger` takes `currentCurrency` as a **required** parameter so the compiler enumerates
     every caller. An optional "skip the check" default is how a call site silently opts out.
-  - `PercentDrop` is exempt from the alert-vs-product guard (a percentage survives re-denomination),
-    but `(old - new) / old` is meaningless across a mid-flight re-anchor. `PriceUpdatedEvent.OldCurrency`
-    (captured before `ApplyAggregate`, in `CheckProductPriceHandler` and `ScrapeNewProductHandler`)
-    closes that. Null means unknown and is treated as unchanged; it is declared last with a null
-    default so queued messages still deserialize.
+  - `PercentDrop` is exempt from the alert-vs-product guard (a percentage survives re-denomination).
+    Its `Alert.Currency` is the denomination of `ReferencePrice` and follows the product.
   - The dormancy rule has one definition, `Alert.IsCurrencyMismatch`. `GetAlerts` calls the static
     because that query projects columns. Don't re-implement the comparison per read path.
-  - `PercentDrop` fires on **one** price change between two checks, not on a drop from
-    `Alert.ReferencePrice` (the price at creation, which no evaluation reads). So the alert row shows
-    the last change against `Product.PreviousPrice` and no "distance to target". `GetAlerts`,
-    `SetAlertActive` and `RedenominateAlert` return the same row fields, because the alerts page swaps
-    the returned DTO into its list.
+  - **`PercentDrop` measures from `Alert.ReferencePrice`, the highest price since the alert was set,
+    resumed or last fired** (`Alert.TrackReference`, on every check, during the cooldown too). It used to
+    compare one check with the one before, so a price that slid down in small steps never fired, and a drop
+    during the cooldown was lost. `PriceUpdatedEvent.OldPrice` / `OldCurrency` only raise the reference, for
+    a drop on the first check after a resume; never pass them during the cooldown, or an event queued
+    before the firing brings the old price back and the same drop fires twice.
+  - 0 means "not known yet" (no price at creation, resumed, imported). Migration
+    `RestartPercentDropReference` started existing alerts from the price of the day.
+  - `GetAlerts` and `SetAlertActive` return the same row fields, because the alerts page swaps the returned
+    DTO into its list.
   - Migration `AddAlertCurrency` backfills from each alert's product; the scaffolded `""` default would
     have muted every existing alert. `AlertCurrencyBackfillTests` (Postgres tier) guards it.
   - **Recovery is `RedenominateAlert`, and it requires a new target.** Reusing the old number under a
