@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using AngleSharp;
 using AngleSharp.Dom;
 using Microsoft.Extensions.Logging;
+using Ophi.Infrastructure.Formatting;
+using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Scraping.Adapters;
 
 namespace Ophi.Infrastructure.Scraping;
@@ -17,7 +19,7 @@ public partial class AutoCreateStoreService(ILogger<AutoCreateStoreService> logg
         {
             var browsingConfig = Configuration.Default;
             using var context = BrowsingContext.New(browsingConfig);
-            var document = await context.OpenAsync(req => req.Content(html), cancellationToken);
+            var document = await HtmlCharset.ParseAsync(context, html, cancellationToken);
 
             var priceSelectors = DetectPriceSelectors(document);
             if (priceSelectors.Count == 0)
@@ -178,7 +180,7 @@ public partial class AutoCreateStoreService(ILogger<AutoCreateStoreService> logg
         // Try og:site_name first
         var siteName = document.QuerySelector("meta[property='og:site_name']")?.GetAttribute("content")?.Trim();
         if (!string.IsNullOrEmpty(siteName))
-            return siteName;
+            return TextTruncator.Truncate(siteName, StoreConfigurationConfiguration.NameMaxLength, suffix: "");
 
         // Fall back to capitalizing domain
         var parts = domain.Split('.');

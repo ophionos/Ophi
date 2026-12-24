@@ -11,7 +11,7 @@ namespace Ophi.Infrastructure.Scraping.Adapters;
 /// </summary>
 public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfigProvider codeProvider, IMemoryCache cache) : IStoreConfigProvider
 {
-    private static readonly TimeSpan CacheExpiration = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CacheExpiration = TimeSpan.FromMinutes(1);
     private const string CacheKeyPrefix = "store-configs-";
 
     /// <summary>
@@ -96,7 +96,8 @@ public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfi
 
         cache.Set<IReadOnlyList<StoreConfig>>(cacheKey, configs, new MemoryCacheEntryOptions
         {
-            SlidingExpiration = CacheExpiration
+            // Absolute: InvalidateCache cannot reach the split worker's copy, and reads would keep a sliding entry alive
+            AbsoluteExpirationRelativeToNow = CacheExpiration
         });
 
         return configs;
@@ -136,6 +137,6 @@ public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfi
 
     private static StoreConfig? FindMatchingConfig(IReadOnlyList<StoreConfig> configs, string host) =>
         configs.FirstOrDefault(config =>
-            config.DomainPatterns.Select(pattern => pattern.ToLowerInvariant()).Any(lowerPattern =>
+            config.DomainPatterns.Select(NormalizeHost).Any(lowerPattern =>
                 host == lowerPattern || host.EndsWith($".{lowerPattern}", StringComparison.Ordinal)));
 }

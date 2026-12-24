@@ -8,6 +8,8 @@ public class StoreConfigurationConfiguration : IEntityTypeConfiguration<StoreCon
 {
     // Public so the API validators bound input by the same numbers; a longer value passes SQLite
     // (which ignores varchar bounds) and fails Postgres with a 500.
+    public const int StoreIdMaxLength = 50;
+    public const int NameMaxLength = 100;
     public const int DomainPatternsJsonMaxLength = 2000;
     public const int SelectorsJsonMaxLength = 10000;
     public const int PriceLocaleMaxLength = 10;
@@ -18,11 +20,11 @@ public class StoreConfigurationConfiguration : IEntityTypeConfiguration<StoreCon
 
         builder.Property(s => s.StoreId)
             .IsRequired()
-            .HasMaxLength(50);
+            .HasMaxLength(StoreIdMaxLength);
 
         builder.Property(s => s.Name)
             .IsRequired()
-            .HasMaxLength(100);
+            .HasMaxLength(NameMaxLength);
 
         builder.Property(s => s.DomainPatternsJson)
             .IsRequired()

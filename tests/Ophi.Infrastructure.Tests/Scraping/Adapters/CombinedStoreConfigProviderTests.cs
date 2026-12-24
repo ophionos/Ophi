@@ -368,4 +368,48 @@ public class CombinedStoreConfigProviderTests : IDisposable
             SelectorsJson = JsonSerializer.Serialize(selectors)
         };
     }
+
+
+    [Fact]
+    public async Task GetConfigForUrlAsync_WhenReadMoreOftenThanTheLifetime_SeesAChangedRowAfterOneMinute()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FakeClock();
+        using var cache = new MemoryCache(new MemoryCacheOptions { Clock = clock });
+        var provider = new CombinedStoreConfigProvider(_dbContext, new CodeStoreConfigProvider(), cache);
+        var store = CreateUserStoreConfig("shop", "Before", ["shop.example"]);
+        _dbContext.StoreConfigurations.Add(store);
+        await _dbContext.SaveChangesAsync(ct);
+        const string url = "https://shop.example/p";
+
+        (await provider.GetConfigForUrlAsync(url, _testUserId, ct))!.Name.Should().Be("Before");
+        store.Name = "After";
+        await _dbContext.SaveChangesAsync(ct);
+
+        clock.UtcNow += TimeSpan.FromSeconds(40);
+        (await provider.GetConfigForUrlAsync(url, _testUserId, ct))!.Name.Should().Be("Before");
+        clock.UtcNow += TimeSpan.FromSeconds(40);
+        (await provider.GetConfigForUrlAsync(url, _testUserId, ct))!.Name.Should().Be("After");
+    }
+
+    [Theory]
+    [InlineData("https://www.shop.example/p")]
+    [InlineData("https://shop.example/p")]
+    [InlineData("https://eu.shop.example/p")]
+    public async Task GetConfigForUrlAsync_WithWwwDomainPattern_Matches(string url)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _dbContext.StoreConfigurations.Add(CreateUserStoreConfig("shop", "Shop", ["WWW.shop.example"]));
+        await _dbContext.SaveChangesAsync(ct);
+
+        var config = await _provider.GetConfigForUrlAsync(url, _testUserId, ct);
+
+        config.Should().NotBeNull();
+        config!.Id.Should().Be("shop");
+    }
+
+    private sealed class FakeClock : Microsoft.Extensions.Internal.ISystemClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    }
 }

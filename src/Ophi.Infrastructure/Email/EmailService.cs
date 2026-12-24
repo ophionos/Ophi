@@ -3,6 +3,7 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using Ophi.Domain.Enums;
 using Ophi.Infrastructure.Formatting;
 
 namespace Ophi.Infrastructure.Email;
@@ -17,7 +18,7 @@ public class EmailService(IOptions<EmailSettings> settings, ILogger<EmailService
         var basket = alert.Store is not null;
         var subject = basket
             ? $"Basket Alert: {alert.ProductName} total at {alert.Store} dropped to {alert.Currency} {alert.CurrentPrice:F2}!"
-            : $"Price Alert: {alert.ProductName} dropped to {alert.Currency} {alert.CurrentPrice:F2}!";
+            : $"Price Alert: {alert.ProductName} {(alert.Condition == AlertCondition.Above ? "rose" : "dropped")} to {alert.Currency} {alert.CurrentPrice:F2}!";
         var intro = basket
             ? "Great news! A basket you're tracking has reached your target total."
             : "Great news! The product you're tracking has reached your target price.";

@@ -182,4 +182,40 @@ public class PriceParserTests
     }
 
     #endregion
+
+    [Theory]
+    // The dot of an abbreviation is not a decimal separator: "Rs. 499" was read as 0.499.
+    [InlineData("Rs. 499", "en-US", 499)]
+    [InlineData("Rs. 1,299", "en-US", 1299)]
+    [InlineData("Rs. 1,299.00", "en-US", 1299)]
+    [InlineData("Rs.499.50", "en-US", 499.5)]
+    [InlineData("1.299,00 kr.", "da-DK", 1299)]
+    // French grouping is U+202F, Swiss an apostrophe, others a thin space.
+    [InlineData("1\u202F299,00 \u20AC", "en-US", 1299)]
+    [InlineData("1\u2009299,00 \u20AC", "fr-FR", 1299)]
+    [InlineData("1 299,00 \u20AC", "en-US", 1299)]
+    [InlineData("CHF 1'299.50", "de-CH", 1299.5)]
+    [InlineData("1\u2019299.50", "de-CH", 1299.5)]
+    // ",-" and ".-" mean "no decimals".
+    [InlineData("49,-", "en-US", 49)]
+    [InlineData("1.299,-", "de-DE", 1299)]
+    [InlineData("CHF 49.\u2013", "de-CH", 49)]
+    [InlineData("1,234,567.89", "en-US", 1234567.89)]
+    [InlineData(".99", "en-US", 0.99)]
+    public void ParsePrice_CommonStoreFormats_AreReadAsThePrice(string text, string locale, double expected) =>
+        PriceParser.Parse(text, locale)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Theory]
+    // Joining the digits gave 3525. Which of the two is the price is unknown, so neither is.
+    [InlineData("$35 $25")]
+    [InlineData("$35.00 $25.00")]
+    [InlineData("$10 - $20")]
+    [InlineData("Was $35.00 now $25.00")]
+    public void ParsePrice_SeveralAmounts_ReturnsNull(string text) =>
+        PriceParser.Parse(text, "en-US").Should().BeNull();
+
+    [Fact]
+    public void ParsePrice_TheSameAmountTwice_ReturnsIt() =>
+        // Amazon's .a-price holds the price for screen readers and again for the eye.
+        PriceParser.Parse("$1,299.99$1,299.99", "en-US")!.Value.Amount.Should().Be(1299.99m);
 }

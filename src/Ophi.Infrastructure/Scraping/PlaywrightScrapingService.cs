@@ -587,9 +587,9 @@ public class PlaywrightScrapingService(
                         ?? await element.GetAttributeAsync("content");
                 }
 
-                if (!string.IsNullOrEmpty(src))
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                 {
-                    return NormalizeImageUrl(src, baseUrl);
+                    return imageUrl;
                 }
             }
             catch (Exception ex)
@@ -602,9 +602,12 @@ public class PlaywrightScrapingService(
         if (config.ImageJsonPaths is { Length: > 0 })
         {
             jsonLdContents ??= await GetJsonLdContentsAsync(page);
-            var src = JsonPathExtractor.ExtractFirst(jsonLdContents, config.ImageJsonPaths);
-            if (!string.IsNullOrEmpty(src))
-                return NormalizeImageUrl(src, baseUrl);
+            foreach (var jsonPath in config.ImageJsonPaths)
+            {
+                var src = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
+                    return imageUrl;
+            }
         }
 
         // Fall back to regex patterns
@@ -620,9 +623,9 @@ public class PlaywrightScrapingService(
                     if (match is { Success: true, Groups.Count: > 1 })
                     {
                         var src = match.Groups[1].Value;
-                        if (!string.IsNullOrEmpty(src))
+                        if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                         {
-                            return NormalizeImageUrl(src, baseUrl);
+                            return imageUrl;
                         }
                     }
                 }
@@ -675,7 +678,7 @@ public class PlaywrightScrapingService(
     private static (string Selector, string? AttributeName) ParseSelectorSpec(string selectorSpec) =>
         ScrapeHelpers.ParseSelectorSpec(selectorSpec);
 
-    private static string NormalizeImageUrl(string src, string baseUrl) =>
+    private static string? NormalizeImageUrl(string src, string baseUrl) =>
         ScrapeHelpers.NormalizeImageUrl(src, baseUrl);
 
     /// <summary>

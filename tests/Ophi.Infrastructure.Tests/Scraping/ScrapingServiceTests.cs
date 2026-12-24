@@ -623,6 +623,8 @@ public class ScrapingServiceTests
     [InlineData("""{"@type":"Product","offers":{"@type":"AggregateOffer","lowPrice":"25.99","highPrice":"30.00"}}""")]
     [InlineData("""{"@type":"Product","offers":[{"@type":"Offer","priceSpecification":{"price":"25.99"}}]}""")]
     [InlineData("""[{"@type":"WebPage"},{"@type":["Product","Thing"],"offers":{"price":"25.99"}}]""")]
+    [InlineData("""{"@type":"Product","offers":{"priceSpecification":[{"@type":"UnitPriceSpecification","price":"25.99"},{"price":"30.00"}]}}""")]
+    [InlineData("""{"@type":"Product","offers":{"priceSpecification":[{"priceCurrency":"USD"},"x",{"price":{"v":1}},{"price":25.99}]}}""")]
     public async Task ScrapeProductAsync_GenericJsonLdOfferShapes_ExtractsProductPrice(string jsonLd)
     {
         const string url = "https://shop.example/product/shape/";
@@ -1571,4 +1573,111 @@ public class ScrapingServiceTests
     }
 
     #endregion
+
+
+    [Theory]
+    [InlineData("data:image/gif;base64,R0lGODlhAQABAAAAACw=")]
+    [InlineData("ftp://cdn.shop.example/a.png")]
+    public async Task ScrapeProductAsync_FirstImageSelectorUnusable_TriesTheNext(string placeholder)
+    {
+        const string url = "https://shop.example/product/img/";
+        _mockHttp.When(url).Respond("text/html", $"""
+            <html><head><title>Thing</title><meta property="og:image" content="{placeholder}"></head>
+            <body><h1>Thing</h1><span class="price">$5.00</span>
+            <img itemprop="image" src="/real.jpg"></body></html>
+            """);
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ImageUrl.Should().Be("https://shop.example/real.jpg");
+    }
+
+    [Theory]
+    [InlineData("iso-8859-1", "")]
+    [InlineData("\"ISO-8859-1\"", "")]
+    [InlineData(null, "<meta charset=\"ISO-8859-1\">")]
+    [InlineData(null, "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\">")]
+    [InlineData("not-a-charset", "<meta charset='iso-8859-1'>")]
+    public async Task ScrapeProductAsync_DeclaredCharset_DecodesThePage(string? headerCharset, string meta)
+    {
+        var page = $"<html><head>{meta}<title>Caf\u00e9</title></head><body><h1>Caf\u00e9</h1><span class=\"price\">\u00a349.99</span></body></html>";
+
+        var result = await ScrapeBytesAsync(System.Text.Encoding.Latin1.GetBytes(page), headerCharset);
+
+        result.Name.Should().Be("Caf\u00e9");
+        result.Price.Should().Be(49.99m);
+        result.Currency.Should().Be("GBP");
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_ShiftJisHeader_DecodesThePage()
+    {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        const string page = "<html><body><h1>\u65e5\u672c</h1><span class=\"price\">$5.00</span></body></html>";
+
+        var result = await ScrapeBytesAsync(System.Text.Encoding.GetEncoding("shift_jis").GetBytes(page), "Shift_JIS");
+
+        result.Name.Should().Be("\u65e5\u672c");
+    }
+
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("utf-7")]
+    [InlineData(null)]
+    public async Task ScrapeProductAsync_UnknownOrNoCharset_ReadsUtf8(string? headerCharset)
+    {
+        const string page = "<html><body><h1>Caf\u00e9</h1><span class=\"price\">\u00a349.99</span></body></html>";
+
+        var result = await ScrapeBytesAsync(System.Text.Encoding.UTF8.GetBytes(page), headerCharset);
+
+        result.Name.Should().Be("Caf\u00e9");
+        result.Price.Should().Be(49.99m);
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_ByteOrderMark_WinsOverTheHeader()
+    {
+        const string page = "<html><body><h1>Caf\u00e9</h1><span class=\"price\">\u00a349.99</span></body></html>";
+        byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(page)];
+
+        var result = await ScrapeBytesAsync(bytes, "iso-8859-1");
+
+        result.Name.Should().Be("Caf\u00e9");
+        result.Price.Should().Be(49.99m);
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_BodyOverTheSizeCapWithoutContentLength_Fails()
+    {
+        const string url = "https://shop.example/product/huge/";
+        _mockHttp.When(url).Respond(() =>
+        {
+            var content = new StreamContent(new NonSeekableStream(new byte[10 * 1024 * 1024 + 1]));
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        });
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("size limit");
+    }
+
+    private async Task<ScrapingResult> ScrapeBytesAsync(byte[] body, string? headerCharset)
+    {
+        const string url = "https://shop.example/product/charset/";
+        _mockHttp.When(url).Respond(() =>
+        {
+            var content = new ByteArrayContent(body);
+            content.Headers.TryAddWithoutValidation("Content-Type",
+                headerCharset == null ? "text/html" : $"text/html; charset={headerCharset}");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        });
+
+        return await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+    }
 }

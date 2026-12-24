@@ -112,7 +112,7 @@ internal static class JsonPathExtractor
     /// Enumerates the offer prices of every JSON-LD <c>Product</c> node, in document order: at any
     /// depth (so inside <c>@graph</c> or an array), with <c>@type</c> as a string or an array, and
     /// <c>offers</c> as an object or an array. Per offer it takes <c>price</c>, then <c>lowPrice</c>
-    /// (AggregateOffer), then <c>priceSpecification.price</c>.
+    /// (AggregateOffer), then <c>priceSpecification.price</c> (of the first entry that has one).
     /// Anchored on the Product node because a plain <c>$..offers.price</c> also matches offers in an
     /// <c>ItemList</c> of related products, which some themes emit ahead of the product (#136).
     /// </summary>
@@ -156,7 +156,7 @@ internal static class JsonPathExtractor
                     if (offer is not JsonObject offerObj) continue;
                     var price = ScalarOrNull(offerObj["price"])
                         ?? ScalarOrNull(offerObj["lowPrice"])
-                        ?? ScalarOrNull(offerObj["priceSpecification"]?["price"]);
+                        ?? SpecificationPrice(offerObj["priceSpecification"]);
                     if (price != null) prices.Add(price);
                 }
                 break;
@@ -167,6 +167,14 @@ internal static class JsonPathExtractor
                 break;
         }
     }
+
+    // An object, or an array of them (unit price, list price...): the first scalar price.
+    private static string? SpecificationPrice(JsonNode? specification) => specification switch
+    {
+        JsonObject obj => ScalarOrNull(obj["price"]),
+        JsonArray array => array.OfType<JsonObject>().Select(o => ScalarOrNull(o["price"])).FirstOrDefault(p => p != null),
+        _ => null
+    };
 
     private static bool IsProduct(JsonNode? type) => type switch
     {

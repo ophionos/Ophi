@@ -71,4 +71,24 @@ public class ScrapeHelpersTests
         selector.Should().Be(expectedSelector);
         attribute.Should().Be(expectedAttribute);
     }
+
+
+    [Theory]
+    [InlineData("data:image/gif;base64,R0lGODlhAQABAAAAACw=")]
+    [InlineData("ftp://cdn.example.com/a.png")]
+    [InlineData("javascript:void(0)")]
+    public void NormalizeImageUrl_NonHttpResult_ReturnsNull(string src)
+    {
+        ScrapeHelpers.NormalizeImageUrl(src, "https://shop.example.com/p/1").Should().BeNull();
+    }
+
+    [Fact]
+    public void NormalizeImageUrl_LongerThanTheColumn_ReturnsNull()
+    {
+        const string prefix = "https://cdn.example.com/";
+        var atLimit = prefix + new string('a', 2048 - prefix.Length);
+
+        ScrapeHelpers.NormalizeImageUrl(atLimit, "https://shop.example.com/").Should().Be(atLimit);
+        ScrapeHelpers.NormalizeImageUrl(atLimit + "a", "https://shop.example.com/").Should().BeNull();
+    }
 }

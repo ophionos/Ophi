@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -121,17 +122,14 @@ public class WebhookDispatchService(
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(10));
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
-                var response = await httpClient.PostAsync(url, content, cts.Token);
-
-                // 4xx client errors = don't retry (misconfiguration, not transient), but still report failure
-                if ((int)response.StatusCode is >= 400 and < 500)
-                    throw new HttpRequestException($"Webhook target returned HTTP {(int)response.StatusCode}");
+                using var response = await httpClient.PostAsync(url, content, cts.Token);
 
                 if (response.IsSuccessStatusCode)
                     return;
 
-                // 5xx server error = transient, retry
-                lastException = new HttpRequestException($"Webhook target returned HTTP {(int)response.StatusCode}");
+                // 5xx, 408 and 429 are transient; any other 4xx is rejected below the try
+                lastException = new HttpRequestException(
+                    $"Webhook target returned HTTP {(int)response.StatusCode}", null, response.StatusCode);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -141,6 +139,12 @@ public class WebhookDispatchService(
             {
                 lastException = ex;
             }
+
+            // Outside the try, or the catch above would swallow it and retry a misconfigured target
+            if (lastException is HttpRequestException { StatusCode: { } status }
+                && (int)status is >= 400 and < 500
+                && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests))
+                throw lastException;
         }
 
         throw lastException!;

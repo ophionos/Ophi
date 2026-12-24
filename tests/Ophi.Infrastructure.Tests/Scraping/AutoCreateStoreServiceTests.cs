@@ -435,4 +435,27 @@ public class AutoCreateStoreServiceTests
         result.Selectors.PriceSelectors.Should().Contain(".price");
         result.Selectors.PriceSelectors.Count().Should().BeGreaterThan(2);
     }
+
+
+    [Fact]
+    public async Task AnalyzeHtmlAsync_LongSiteName_IsTrimmedAndCutToTheNameColumn()
+    {
+        // The emoji straddles the limit: a cut through its surrogate pair would not be valid UTF-8.
+        var siteName = "  " + new string('a', 99) + "\ud83d\ude00" + new string('b', 50);
+        var html = $"<html><head><meta property=\"og:site_name\" content=\"{siteName}\"><meta property=\"og:price:amount\" content=\"5.00\"></head><body></body></html>";
+
+        var result = await _service.AnalyzeHtmlAsync(html, "https://shop.example/p", TestContext.Current.CancellationToken);
+
+        result!.StoreName.Should().Be(new string('a', 99));
+    }
+
+    [Fact]
+    public async Task AnalyzeHtmlAsync_PageDeclaringALegacyCharset_DoesNotDecodeTheStringAgain()
+    {
+        const string html = "<html><head><meta charset=\"iso-8859-1\"><meta property=\"og:site_name\" content=\"Caf\u00e9\"><meta property=\"og:price:amount\" content=\"5.00\"></head><body></body></html>";
+
+        var result = await _service.AnalyzeHtmlAsync(html, "https://shop.example/p", TestContext.Current.CancellationToken);
+
+        result!.StoreName.Should().Be("Caf\u00e9");
+    }
 }

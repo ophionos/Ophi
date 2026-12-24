@@ -23,51 +23,51 @@ public static partial class PriceParser
         if (string.IsNullOrWhiteSpace(priceText))
             return null;
 
-        priceText = priceText.Trim();
-
-        // Detect currency from symbols
         var currency = DetectCurrency(priceText);
 
-        // Strip currency symbols, keep only digits, commas, periods
-        var cleaned = StripCurrencySymbols(priceText);
-
-        if (string.IsNullOrWhiteSpace(cleaned))
-            return null;
-
-        // Try to auto-detect the format from the string itself before falling back to locale
-        var detectedFormat = DetectFormat(cleaned);
-
-        if (detectedFormat != NumberFormat.Ambiguous)
+        // An element can hold the same price twice (once for screen readers) or several prices ("was $35 now
+        // $25"). Which of several is the price is unknown, so the caller must try its next selector.
+        decimal? price = null;
+        foreach (Match token in AmountPattern().Matches(priceText))
         {
-            var normalized = NormalizeWithFormat(cleaned, detectedFormat);
-            if (decimal.TryParse(normalized, NumberStyles.Number | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var detected))
+            if (ParseAmount(token, priceLocale) is not { } amount) return null;
+            if (price is not null && price != amount) return null;
+            price = amount;
+        }
+
+        return price is { } value ? AsPrice(value, currency) : null;
+    }
+
+    private static decimal? ParseAmount(Match token, string? priceLocale)
+    {
+        var digits = GroupingPattern().Replace(token.Groups["number"].Value, "");
+
+        string normalized;
+        if (token.Groups["whole"].Success)
+        {
+            // "1.299,-": the dash stands for the decimals, so every separator before it is grouping.
+            normalized = digits.Replace(".", "").Replace(",", "");
+        }
+        else
+        {
+            var format = DetectFormat(digits);
+            if (format == NumberFormat.Ambiguous)
             {
-                return AsPrice(detected, currency);
+                format = GetCulture(priceLocale).NumberFormat.NumberDecimalSeparator == ","
+                    ? NumberFormat.European : NumberFormat.UsUk;
             }
+            normalized = NormalizeWithFormat(digits, format);
         }
 
-        // Fall back to locale-based parsing
-        var culture = GetCulture(priceLocale);
-        var decimalSeparator = culture.NumberFormat.NumberDecimalSeparator;
-
-        var localNormalized = NormalizeWithFormat(cleaned,
-            decimalSeparator == "," ? NumberFormat.European : NumberFormat.UsUk);
-
-        if (decimal.TryParse(localNormalized, NumberStyles.Number | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var amount))
-        {
-            return AsPrice(amount, currency);
-        }
-
-        return null;
+        if (!decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+            return null;
+        return token.Groups["minus"].Success ? -amount : amount;
     }
 
     /// <summary>
     /// Gates a successfully-parsed number on actually being a price. Scraped pages routinely yield
     /// savings/discount elements ("-$15.00") and placeholders ("$0.00") that parse cleanly but are
-    /// not prices — the strip regex deliberately keeps the ASCII hyphen, so a leading minus survives
-    /// into <see cref="decimal.TryParse(string, NumberStyles, IFormatProvider, out decimal)"/>.
+    /// not prices — so <see cref="AmountPattern"/> keeps a minus sign in front of the number.
     /// Returning null makes every caller treat it as "this selector produced nothing" and fall
     /// through to the next selector/JSONPath/regex, instead of recording a non-positive price that
     /// would win the cross-URL MIN in <c>ProductPriceAggregator</c> and fire every "below X" alert.
@@ -124,30 +124,15 @@ public static partial class PriceParser
         return NumberFormat.Ambiguous;
     }
 
-    private static string NormalizeWithFormat(string cleaned, NumberFormat format)
-    {
-        if (format == NumberFormat.European)
-        {
-            return cleaned
-                .Replace(" ", "")
-                .Replace("\u00A0", "")
-                .Replace(".", "")
-                .Replace(",", ".");
-        }
-
-        // US/UK
-        return cleaned
-            .Replace(" ", "")
-            .Replace("\u00A0", "")
-            .Replace(",", "");
-    }
+    private static string NormalizeWithFormat(string digits, NumberFormat format) =>
+        format == NumberFormat.European
+            ? digits.Replace(".", "").Replace(",", ".")
+            : digits.Replace(",", "");
 
     private static string DetectCurrency(string priceText) =>
         priceText.Contains('£') ? "GBP" :
         priceText.Contains('€') ? "EUR" :
         priceText.Contains('¥') ? "JPY" : "USD";
-
-    private static string StripCurrencySymbols(string priceText) => CurrencySymbolRegex().Replace(priceText, "").Trim();
 
     private static CultureInfo GetCulture(string? priceLocale)
     {
@@ -164,8 +149,24 @@ public static partial class PriceParser
         }
     }
 
-    [GeneratedRegex(@"[^\d.,\s\u00A0-]")]
-    private static partial Regex CurrencySymbolRegex();
+    /// <summary>
+    /// One amount: digits grouped by a space of any kind or an apostrophe, digits with dots and commas, or
+    /// bare cents (".99"). A dot after a letter ("Rs.499") belongs to the word, not the number.
+    /// "minus" is a sign before the number or its currency symbol; "whole" is a ",-" or ".–" after it.
+    /// </summary>
+    [GeneratedRegex("""
+        (?<minus>[-\u2212]\s*\p{Sc}?\s*)?
+        (?<number>
+            [0-9]{1,3}(?<group>[\s'\u2019])[0-9]{3}(?:\k<group>[0-9]{3})*(?![0-9])(?:[.,][0-9]+)?
+          | [0-9]+(?:[.,][0-9]+)*
+          | (?<![\p{L}0-9])[.,][0-9]{1,2}(?![0-9.,])
+        )
+        (?<whole>[.,]\s?[-\u2013\u2014])?
+        """, RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex AmountPattern();
+
+    [GeneratedRegex(@"[\s'\u2019]")]
+    private static partial Regex GroupingPattern();
 
     /// <summary>
     /// Matches the portion after the last comma: e.g., "499,90" captures "90".

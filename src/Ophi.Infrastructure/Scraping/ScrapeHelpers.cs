@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Scraping.Adapters;
 
 namespace Ophi.Infrastructure.Scraping;
@@ -66,12 +67,16 @@ internal static class ScrapeHelpers
 
     /// <summary>
     /// Resolves an image <c>src</c> against the page URL the way a browser does, keeping the page's
-    /// scheme and port. A value that cannot be resolved is returned unchanged.
+    /// scheme and port. Null when the result is not an http(s) URL that fits
+    /// <c>Products.ImageUrl</c> (a lazy-load <c>data:</c> placeholder, for one): Postgres would reject
+    /// the whole save, so the caller tries its next selector.
     /// </summary>
-    public static string NormalizeImageUrl(string src, string baseUrl) =>
+    public static string? NormalizeImageUrl(string src, string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var page) && Uri.TryCreate(page, src, out var resolved)
+        && (resolved.Scheme == Uri.UriSchemeHttp || resolved.Scheme == Uri.UriSchemeHttps)
+        && resolved.AbsoluteUri.Length <= ProductConfiguration.ImageUrlMaxLength
             ? resolved.AbsoluteUri
-            : src;
+            : null;
 
     /// <summary>
     /// Normalizes a URI host by lowercasing and stripping the "www." prefix.

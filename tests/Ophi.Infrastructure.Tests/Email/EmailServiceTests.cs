@@ -609,4 +609,18 @@ public class EmailServiceTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData(AlertCondition.Above, "rose to USD")]
+    [InlineData(AlertCondition.Below, "dropped to USD")]
+    [InlineData(AlertCondition.PercentDrop, "dropped to USD")]
+    [InlineData(null, "dropped to USD")]
+    public async Task SendPriceAlertAsync_SubjectNamesTheDirectionOfTheAlert(AlertCondition? condition, string expected)
+    {
+        await _service.SendPriceAlertAsync(
+            new PriceAlertEmail("user@example.com", "Test User", "Sony", "https://a.example/p", 120m, 100m, "USD", condition),
+            TestContext.Current.CancellationToken);
+
+        _capturedMessage!.Subject.Should().Contain(expected);
+    }
 }

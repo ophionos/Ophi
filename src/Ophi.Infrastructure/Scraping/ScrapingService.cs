@@ -43,7 +43,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
 
             var browsingConfig = Configuration.Default;
             using var context = BrowsingContext.New(browsingConfig);
-            var document = await context.OpenAsync(req => req.Content(fetch.Html), cancellationToken);
+            var document = await HtmlCharset.ParseAsync(context, fetch.Html, cancellationToken);
 
             var challenge = DetectChallenge(document, url, fetch);
             if (challenge != null)
@@ -210,7 +210,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
 
         var browsingConfig = Configuration.Default;
         using var context = BrowsingContext.New(browsingConfig);
-        var document = await context.OpenAsync(req => req.Content(fetch.Html), cancellationToken);
+        var document = await HtmlCharset.ParseAsync(context, html, cancellationToken);
 
         var challenge = DetectChallenge(document, url, fetch);
         if (challenge != null)
@@ -367,7 +367,12 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(new LimitedStream(stream, MaxResponseSizeBytes));
+        using var body = new MemoryStream();
+        await new LimitedStream(stream, MaxResponseSizeBytes).CopyToAsync(body, cancellationToken);
+        var encoding = HtmlCharset.Detect(
+            response.Content.Headers.ContentType?.CharSet, body.GetBuffer().AsSpan(0, (int)body.Length));
+        body.Position = 0;
+        using var reader = new StreamReader(body, encoding, detectEncodingFromByteOrderMarks: true);
         var html = await reader.ReadToEndAsync(cancellationToken);
         return new FetchResult(html, finalUrl, statusCode, true);
     }
@@ -601,9 +606,9 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             try
             {
                 var src = ExtractImageWithSelector(document, selectorSpec);
-                if (!string.IsNullOrEmpty(src))
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                 {
-                    return NormalizeImageUrl(src, baseUrl);
+                    return imageUrl;
                 }
             }
             catch (Exception ex)
@@ -616,9 +621,12 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         if (config.ImageJsonPaths is { Length: > 0 })
         {
             jsonLdContents ??= JsonPathExtractor.GetJsonLdContents(document);
-            var src = JsonPathExtractor.ExtractFirst(jsonLdContents, config.ImageJsonPaths);
-            if (!string.IsNullOrEmpty(src))
-                return NormalizeImageUrl(src, baseUrl);
+            foreach (var jsonPath in config.ImageJsonPaths)
+            {
+                var src = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
+                if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
+                    return imageUrl;
+            }
         }
 
         // Fall back to regex patterns on raw HTML
@@ -634,9 +642,9 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                     if (match is { Success: true, Groups.Count: > 1 })
                     {
                         var src = match.Groups[1].Value;
-                        if (!string.IsNullOrEmpty(src))
+                        if (!string.IsNullOrEmpty(src) && NormalizeImageUrl(src, baseUrl) is { } imageUrl)
                         {
-                            return NormalizeImageUrl(src, baseUrl);
+                            return imageUrl;
                         }
                     }
                 }
@@ -724,6 +732,6 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
     private static (string Selector, string? AttributeName) ParseSelectorSpec(string selectorSpec) =>
         ScrapeHelpers.ParseSelectorSpec(selectorSpec);
 
-    private static string NormalizeImageUrl(string src, string baseUrl) =>
+    private static string? NormalizeImageUrl(string src, string baseUrl) =>
         ScrapeHelpers.NormalizeImageUrl(src, baseUrl);
 }
