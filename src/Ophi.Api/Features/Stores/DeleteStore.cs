@@ -34,8 +34,7 @@ public static class DeleteStore
             var store = await dbContext.StoreConfigurations
                 .FirstOrDefaultAsync(s => s.Id == request.Id && s.UserId == request.UserId, cancellationToken) ?? throw new NotFoundException("Store not found");
             
-            dbContext.StoreConfigurations.Remove(store);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(store, dbContext.StoreConfigurations.Where(x => x.Id == store.Id), cancellationToken);
 
             // Invalidate cache for this user
             configProvider.InvalidateCache(request.UserId);

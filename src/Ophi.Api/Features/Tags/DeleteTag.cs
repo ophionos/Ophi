@@ -34,8 +34,7 @@ public static class DeleteTag
                 .FirstOrDefaultAsync(t => t.Id == request.TagId && t.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("Tag not found");
 
-            dbContext.Tags.Remove(tag);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(tag, dbContext.Tags.Where(x => x.Id == tag.Id), cancellationToken);
             logger.LogInformation("Tag {TagId} deleted by user {UserId}", request.TagId, request.UserId);
         }
     }

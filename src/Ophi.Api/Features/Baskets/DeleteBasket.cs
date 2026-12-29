@@ -19,8 +19,7 @@ public static class DeleteBasket
                 .FirstOrDefaultAsync(b => b.Id == request.Id && b.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("Basket not found");
 
-            dbContext.Baskets.Remove(basket);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(basket, dbContext.Baskets.Where(x => x.Id == basket.Id), cancellationToken);
 
             logger.LogInformation("Basket {BasketId} deleted", request.Id);
         }

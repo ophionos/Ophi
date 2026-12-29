@@ -49,9 +49,15 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
 
         context.Response.ContentType = "application/json";
 
+        var clientError = ClientError(context, exception);
         ErrorResponse response;
         switch (exception)
         {
+            case not null when clientError is { } error:
+                logger.LogInformation(exception, "{Error} on {Method} {Path}",
+                    error.Response.Error, context.Request.Method, context.Request.Path.Value);
+                response = error.Response;
+                break;
             case ValidationException validationEx:
                 response = new ErrorResponse
                 {
@@ -102,7 +108,7 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             }
         }
 
-        context.Response.StatusCode = exception switch
+        context.Response.StatusCode = clientError?.Status ?? exception switch
         {
             ValidationException => 400,
             ApiException apiEx => apiEx.StatusCode,
@@ -114,6 +120,27 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
 
         await context.Response.WriteAsync(json);
     }
+
+    // Failures that are the request's fault but do not arrive as our own exception types. The messages
+    // are fixed: a database error's own text names tables and values.
+    private static (int Status, ErrorResponse Response)? ClientError(HttpContext context, Exception exception) => exception switch
+    {
+        BadHttpRequestException { StatusCode: 413 } =>
+            (413, new ErrorResponse { Error = "PayloadTooLarge", Message = "The request body is too large." }),
+        BadHttpRequestException bad =>
+            (bad.StatusCode, new ErrorResponse { Error = "BadRequest", Message = "The request could not be read." }),
+        InvalidDataException when context.Request.HasFormContentType =>
+            (400, new ErrorResponse { Error = "BadRequest", Message = "The uploaded form could not be read." }),
+        DbUpdateConcurrencyException =>
+            (409, new ErrorResponse { Error = "Conflict", Message = "This changed while you were saving. Reload the page and try again." }),
+        _ when IsUntranslatableText(exception) || IsUntranslatableText(exception.InnerException) =>
+            (400, new ErrorResponse { Error = "InvalidText", Message = "The text contains a character that cannot be stored." }),
+        _ => null
+    };
+
+    // Postgres refuses a NUL (22021) and a character its encoding lacks (22P05).
+    private static bool IsUntranslatableText(Exception? exception) =>
+        exception is DbException { SqlState: "22021" or "22P05" };
 
     // Two simultaneous requests both pass a handler's "already exists" check; the unique index stops the second.
     private static bool IsUniqueViolation(Exception exception) =>

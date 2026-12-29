@@ -60,8 +60,10 @@ public static class RedenominateAlert
             RuleFor(x => x.AlertId)
                 .NotEmpty();
 
+            // The column is numeric(18,2).
             RuleFor(x => x.TargetPrice)
-                .GreaterThan(0);
+                .GreaterThanOrEqualTo(0.01m)
+                .PrecisionScale(18, 2, true);
 
             RuleFor(x => x.ExpectedCurrency)
                 .NotEmpty()

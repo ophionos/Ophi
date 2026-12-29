@@ -67,7 +67,7 @@ public static class PutShippingRate
 
             RuleFor(x => x.Currency)
                 .NotEmpty()
-                .Matches("^[A-Za-z]{3}$")
+                .Matches(@"^[A-Za-z]{3}\z")
                 .WithMessage("Currency must be a 3-letter code (e.g. EUR)");
         }
     }

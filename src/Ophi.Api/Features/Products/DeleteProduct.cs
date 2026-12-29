@@ -32,8 +32,7 @@ public static class DeleteProduct
         {
             var product = await dbContext.Products
                 .FirstOrDefaultAsync(p => p.Id == request.ProductId && p.UserId == request.UserId, cancellationToken) ?? throw new NotFoundException("Product not found");
-            dbContext.Products.Remove(product);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(product, dbContext.Products.Where(x => x.Id == product.Id), cancellationToken);
             logger.LogInformation("Product {ProductId} deleted by user {UserId}", request.ProductId, request.UserId);
         }
     }

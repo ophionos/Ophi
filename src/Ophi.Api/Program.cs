@@ -2,6 +2,7 @@ using FluentValidation;
 using JasperFx;
 using JasperFx.CodeGeneration;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Ophi.Api.Common.Exceptions;
@@ -55,6 +56,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddOpenApi(options =>
 {
+    // Every slice nests a Request and a Response, which would otherwise share one schema each.
+    options.CreateSchemaReferenceId = type =>
+    {
+        var id = OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+        return id is null || type.Type.DeclaringType is not { } slice ? id : slice.Name + id;
+    };
     options.AddDocumentTransformer((document, _, _) =>
     {
         document.Info.Title = "Ophi API";

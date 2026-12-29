@@ -55,8 +55,10 @@ public static class CreateAlert
             RuleFor(x => x.ProductId)
                 .NotEmpty();
 
+            // The column is numeric(18,2).
             RuleFor(x => x.TargetPrice)
-                .GreaterThan(0);
+                .GreaterThanOrEqualTo(0.01m)
+                .PrecisionScale(18, 2, true);
 
             // A price is > 0, so a drop of 100 % or more can never happen.
             RuleFor(x => x.TargetPrice)
