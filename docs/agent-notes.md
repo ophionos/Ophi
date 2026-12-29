@@ -16,7 +16,8 @@ other kind of fact. Link to owners; don't restate them here.
   emits no DDL.
   - The `LastTriggeredAt` save in `CheckAlertsHandler` is the claim: on `DbUpdateConcurrencyException`
     it returns `[]` (the winner fires the whole eligible set). `SendAlertNotificationHandler` catches
-    the same exception and must NOT rethrow — a retry would persist a duplicate notification.
+    the same exception, reloads and saves again (`SaveFiringAsync`): the claim allows one event per firing, so the
+    other writer is the user or a price check, and giving up lost an alert that was already in cooldown.
     `LocalQueue("events").MaximumParallelMessages(1)` is only an in-process optimization.
   - A naive "two concurrent events → one notification" test passes via the cooldown without xmin
     engaging. The real proofs are `Ophi.Postgres.Tests/AlertConcurrencyTests` (deterministic
@@ -180,6 +181,12 @@ other kind of fact. Link to owners; don't restate them here.
 - **An element with several different amounts has no price.** `PriceParser` reads each amount as a token and
   returns null when they differ ("$35 $25"), so the next selector is tried. Stripping everything but digits
   and separators joined them into 3525, and read "Rs. 499" as 0.499.
+- **A lone dot before three digits is thousands in a currency whose shops group with dots** (`DotGroupingCurrencies`):
+  "1.299 €" was read as €1.30 and fired every "below" alert. JSON-LD is exempt, because schema.org prices have a
+  decimal point ("499.000"); there only the store's `PriceLocale` can say otherwise. A separator before any other
+  number of digits (not three) is a decimal point in every locale.
+- **Prices are rounded to the two decimals of the column in `PriceParser.AsPrice`.** An unrounded 82.6446 never equals
+  the stored 82.64, so every check looked like a price change.
 - **Never turn a `double` into a money `decimal`.** From .NET 11, `(decimal)499.9` is the exact binary
   value `499.8999999999999772…`, not `499.9`. Prices reach `decimal` only through strings
   (`PriceParser`, `JsonValue.ToString()`). Test data from `[InlineData]` doubles goes through a
@@ -224,6 +231,12 @@ other kind of fact. Link to owners; don't restate them here.
   site filters them out, and both auto-pauses in `CheckProductPriceHandler` re-aggregate without the
   paused URL; otherwise its price held the MIN until a sibling's next scrape, or forever on a
   single-URL product (which now shows no price). No `PriceUpdatedEvent` follows a pause.
+  - **`Resume()` drops a paused URL's price**, so the frozen number cannot rejoin the MIN before a scrape works.
+- **The price on another page is not stored** (`ScrapeHealthAnalyzer`, `WrongPage`: a redirect or a soft 404). It is the
+  first card on the home page, and it fired alerts. A price anomaly on the right page is stored and flagged, as it can be a real sale.
+- **A scrape outcome is applied under a lock on the product row** (`ScrapeOutcomeWriter.LockProductAsync`, taken after the
+  scrape). Two URLs of one product otherwise each aggregate over the other's old price, and the last save keeps the wrong
+  MIN. `SaveAsync` commits; do it before any network call. Guard: `SiblingUrlConcurrencyTests`.
 - **`RemoveProductUrl` must go through the aggregator.** Direct assignment left `Currency` pointing at
   the removed URL and skipped the `PreviousPrice` capture. `ApplyAggregate` no-ops on an empty set (a
   scrape that found nothing must not clobber a price); a caller passing the complete live set after a
@@ -269,7 +282,8 @@ other kind of fact. Link to owners; don't restate them here.
   `ScrapingService.DetectChallenge`** (including `ScrapeWithConfigAsync`, behind `TestStore`).
 - **Geo gates are not anti-bot; don't reuse `AntiBot` for them.** Add a geo category only for a signal
   observed on the product page itself — the scraper requests only that URL, never a homepage.
-- **An `AntiBot` failure at the threshold pauses the URL, not just the product.** `MarkAsError` fires
+- **An `AntiBot` or `NotFound` failure at the threshold pauses the URL, not just the product.** A removed page kept its
+  last price in the product MIN for ever (alerts at a price nobody asks, linking to a dead page). `MarkAsError` fires
   only when every URL is at the threshold, and the dispatcher filters on product status, so a blocked
   URL beside a healthy sibling was re-scraped (for `RequiresJavaScript`, a Chromium launch) every
   cycle. Strictly category-gated — `RateLimited`/`NetworkError`/`ServerError` can clear on their own.

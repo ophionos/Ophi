@@ -79,22 +79,12 @@ public static class SendAlertNotificationHandler
         };
         dbContext.Notifications.Add(notification);
 
-        alert.Trigger(timeProvider.GetUtcNow().UtcDateTime);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        alert.Trigger(now);
 
-        // Defense-in-depth: CheckAlertsHandler's xmin claim already prevents two AlertTriggeredEvents
-        // for one firing, so a conflict here is not expected. But if a genuinely concurrent write to
-        // this alert row lands, the notification insert and the alert.Trigger() update share one
-        // transaction — a conflict rolls back both, so we discard quietly rather than rethrow (a retry
-        // would otherwise persist a duplicate notification, since this handler has no idempotency guard
-        // of its own; identical-envelope redelivery is deduped by Wolverine's durable inbox, not here).
-        try
+        if (!await SendAlertNotificationHandler.SaveFiringAsync(dbContext, alert, () => alert.Trigger(now), cancellationToken))
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            logger.LogInformation(ex,
-                "Alert {AlertId} was concurrently updated; skipping duplicate notification", @event.AlertId);
+            logger.LogInformation("Alert {AlertId} was deleted while it fired", @event.AlertId);
             return outgoing;
         }
 
@@ -191,5 +181,32 @@ public static class SendAlertNotificationHandler
         outgoing.Add(new LiveUpdate(alert.UserId, LiveUpdate.Notification, alert.ProductId));
 
         return outgoing;
+    }
+
+    /// <summary>
+    /// Saves the notification and the trigger. The claim (<c>LastTriggeredAt</c>) already allows one event per
+    /// firing, so a conflict here is another writer (the user pauses the alert, or a price check moves its
+    /// reference price), not a second firing. Giving up would lose the alert: it is claimed and in cooldown.
+    /// The failed save wrote nothing, so trying again cannot store a second notification.
+    /// False when the alert was deleted.
+    /// </summary>
+    internal static async Task<bool> SaveFiringAsync(
+        OphiDbContext dbContext, object alert, Action trigger, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 5)
+            {
+                var entry = dbContext.Entry(alert);
+                await entry.ReloadAsync(cancellationToken);
+                if (entry.State == EntityState.Detached) return false;
+                trigger();
+            }
+        }
     }
 }

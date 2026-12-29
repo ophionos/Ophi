@@ -40,14 +40,21 @@ public static class ProductAttention
     public static bool IsAction(AttentionKind kind) => kind <= AttentionKind.PriceAnomaly;
 
     /// <summary>
-    /// One URL's state. Only anti-bot blocks auto-pause a URL, and the pause keeps the error, so a
-    /// paused URL whose last error is anti-bot was paused by the worker and still needs the user.
+    /// One URL's state. Repeated anti-bot blocks and "not found" answers auto-pause a URL, and the pause
+    /// keeps the error, so a paused URL with such an error was paused by the worker and still needs the user.
     /// A rate limit retries by itself and never needs the user.
     /// </summary>
     public static AttentionKind? Classify(ProductUrl url)
     {
         if (url.Status == ProductUrlStatus.Paused)
-            return url.LastErrorCategory == ScrapeErrorCategory.AntiBot ? AttentionKind.Blocked : AttentionKind.Paused;
+        {
+            return url.LastErrorCategory switch
+            {
+                ScrapeErrorCategory.AntiBot => AttentionKind.Blocked,
+                ScrapeErrorCategory.NotFound => AttentionKind.Failing,
+                _ => AttentionKind.Paused
+            };
+        }
 
         if (url.LastError != null)
         {
@@ -89,7 +96,8 @@ public static class ProductAttention
     /// ProductAttentionTests runs both over the same cases.
     /// </summary>
     public static readonly Expression<Func<Product, bool>> NeedsAction = p => p.ProductUrls.Any(u =>
-        (u.Status == ProductUrlStatus.Paused && u.LastErrorCategory == ScrapeErrorCategory.AntiBot) ||
+        (u.Status == ProductUrlStatus.Paused && (
+            u.LastErrorCategory == ScrapeErrorCategory.AntiBot || u.LastErrorCategory == ScrapeErrorCategory.NotFound)) ||
         (u.Status != ProductUrlStatus.Paused && (
             (u.LastError != null && (
                 u.LastErrorCategory == ScrapeErrorCategory.AntiBot ||

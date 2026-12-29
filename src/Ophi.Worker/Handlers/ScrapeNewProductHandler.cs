@@ -109,6 +109,8 @@ public static class ScrapeNewProductHandler
                 cancellationToken: cancellationToken);
             stopwatch.Stop();
 
+            await using var productLock = await ScrapeOutcomeWriter.LockProductAsync(dbContext, product.Id, cancellationToken);
+
             // A scrape takes up to minutes; apply its result to the rows as they are now.
             if (!await ScrapeOutcomeWriter.ReloadAsync(dbContext, productUrl, product, cancellationToken))
             {
@@ -157,7 +159,7 @@ public static class ScrapeNewProductHandler
                     product.Id, productUrl.Id, result.Price.Value,
                     stopwatch.ElapsedMilliseconds, storeDomain));
 
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
                 if (labelCorrected)
                     await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(dbContext, productUrl, cancellationToken);
 
@@ -215,7 +217,7 @@ public static class ScrapeNewProductHandler
                     Type = NotificationType.OutOfStock
                 });
 
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
 
                 logger.LogInformation("Product URL {ProductUrlId} scraped but out of stock: {Name}",
                     command.ProductUrlId, product.Name);
@@ -236,7 +238,7 @@ public static class ScrapeNewProductHandler
                 product.Id, productUrl.Id, result.Error ?? "Failed to extract price",
                 stopwatch.ElapsedMilliseconds, storeDomain));
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
 
             logger.LogWarning("Failed to scrape product URL {ProductUrlId}: {Error}",
                 command.ProductUrlId, result.Error);

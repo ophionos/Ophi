@@ -268,9 +268,13 @@ public class ProductUrl : BaseEntity
     /// returns its retry budget by zeroing <see cref="FailureCount"/> and <see cref="SuspiciousCount"/>.
     /// The user is signaling "I think this is fixed" — without the reset, one bad scrape would
     /// re-trip the auto-pause threshold.
+    /// A paused URL also forgets its price. That price froze at the pause, and the URL counts for the product
+    /// again from now on; a store that is still blocked would fire alerts at the old number.
     /// </summary>
     public void Resume()
     {
+        if (_status == ProductUrlStatus.Paused)
+            CurrentPrice = null;
         _status = ProductUrlStatus.Active;
         _suspiciousCount = 0;
         _suspiciousReason = null;

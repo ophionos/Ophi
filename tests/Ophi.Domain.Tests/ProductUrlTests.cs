@@ -412,4 +412,16 @@ public class ProductUrlTests
         url.ConsecutiveFailures.Should().Be(0);
         url.BackoffUntil.Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(ProductUrlStatus.Paused, null)]
+    [InlineData(ProductUrlStatus.Active, 25)]
+    public void Resume_ForgetsThePriceOnlyWhenItFrozeAtAPause(ProductUrlStatus status, int? expected)
+    {
+        var url = new ProductUrl { Status = status, CurrentPrice = 25m };
+
+        url.Resume();
+
+        url.CurrentPrice.Should().Be(expected);
+    }
 }

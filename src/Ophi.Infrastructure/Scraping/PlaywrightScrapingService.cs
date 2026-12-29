@@ -108,7 +108,7 @@ public class PlaywrightScrapingService(
                 var selectorConfig = config.Selectors;
                 var priceLocale = config.PriceLocale;
                 var jsonLdContents = await GetJsonLdContentsAsync(page);
-                var price = await ExtractPriceAsync(page, null, selectorConfig, priceLocale, config.CurrencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+                var price = await ExtractPriceAsync(page, null, selectorConfig, priceLocale, config.CurrencyOverride, jsonLdContents, url);
                 var name = await ExtractNameAsync(page, selectorConfig, jsonLdContents);
                 var imageUrl = await ExtractImageUrlAsync(page, url, selectorConfig, jsonLdContents);
                 var pageTitle = await page.TitleAsync();
@@ -257,7 +257,7 @@ public class PlaywrightScrapingService(
                 var priceLocale = storeConfig?.PriceLocale ?? "en-US";
                 var currencyOverride = storeConfig?.CurrencyOverride;
                 var jsonLdContents = await GetJsonLdContentsAsync(page);
-                var price = await ExtractPriceAsync(page, selector, config, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+                var price = await ExtractPriceAsync(page, selector, config, priceLocale, currencyOverride, jsonLdContents, url);
                 var name = await ExtractNameAsync(page, config, jsonLdContents);
                 var imageUrl = await ExtractImageUrlAsync(page, url, config, jsonLdContents);
 
@@ -267,7 +267,7 @@ public class PlaywrightScrapingService(
                 {
                     logger.LogDebug("Store-specific extraction failed for {Url}, trying generic fallback", url);
                     var genericConfig = configProvider.GetGenericConfig().Selectors;
-                    price = await ExtractPriceAsync(page, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+                    price = await ExtractPriceAsync(page, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, url);
                     name ??= await ExtractNameAsync(page, genericConfig, jsonLdContents);
                     imageUrl ??= await ExtractImageUrlAsync(page, url, genericConfig, jsonLdContents);
                 }
@@ -406,10 +406,12 @@ public class PlaywrightScrapingService(
         string priceLocale = "en-US",
         string? currencyOverride = null,
         string[]? jsonLdContents = null,
-        string? siteCurrency = null)
+        string? url = null)
     {
         // Currency priority: store config override > metadata > symbol and country domain
         var metadataCurrency = currencyOverride ?? await ExtractCurrencyAsync(page, jsonLdContents);
+        // For a text without a symbol ("1.299"), which also decides whether its dot groups thousands.
+        var siteCurrency = metadataCurrency ?? (url is null ? null : CurrencyDetector.ForSite(url));
         var selectors = ScrapeHelpers.PriceSelectorsWith(customSelector, config);
 
         // Try CSS selectors
@@ -420,11 +422,11 @@ public class PlaywrightScrapingService(
                 if (selectorSpec == CommonSelectors.JsonLdProductPrice)
                 {
                     jsonLdContents ??= await GetJsonLdContentsAsync(page);
-                    foreach (var jsonLdPrice in JsonPathExtractor.ExtractProductOfferPrices(jsonLdContents))
+                    foreach (var offer in JsonPathExtractor.ExtractProductOfferPrices(jsonLdContents, url))
                     {
-                        var parsedJsonLd = PriceParser.Parse(jsonLdPrice, priceLocale, siteCurrency);
+                        var parsedJsonLd = PriceParser.Parse(offer.Price, priceLocale, currencyOverride ?? offer.Currency ?? siteCurrency, fromJsonLd: true);
                         if (parsedJsonLd != null)
-                            return (parsedJsonLd.Value.Amount, metadataCurrency ?? parsedJsonLd.Value.Currency, selectorSpec);
+                            return (parsedJsonLd.Value.Amount, currencyOverride ?? offer.Currency ?? metadataCurrency ?? parsedJsonLd.Value.Currency, selectorSpec);
                     }
                     continue;
                 }
@@ -484,7 +486,7 @@ public class PlaywrightScrapingService(
                     var priceText = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
                     if (priceText == null) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency, fromJsonLd: true);
                     if (parsed != null)
                     {
                         var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -663,10 +665,9 @@ public class PlaywrightScrapingService(
                     ? await element.GetAttributeAsync(attributeName)
                     : await element.TextContentAsync();
 
-                currency = currency?.Trim().ToUpperInvariant();
-                if (!string.IsNullOrEmpty(currency) && currency.Length == 3)
+                if (JsonPathExtractor.CurrencyCode(currency) is { } code)
                 {
-                    return currency;
+                    return code;
                 }
             }
             catch

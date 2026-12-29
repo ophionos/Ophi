@@ -56,7 +56,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             var priceLocale = storeConfig?.PriceLocale ?? "en-US";
             var currencyOverride = storeConfig?.CurrencyOverride;
             var jsonLdContents = JsonPathExtractor.GetJsonLdContents(document);
-            var price = ExtractPrice(document, selector, config, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+            var price = ExtractPrice(document, selector, config, priceLocale, currencyOverride, jsonLdContents, url);
             var name = ExtractName(document, config, jsonLdContents);
             var imageUrl = ExtractImageUrl(document, url, config, jsonLdContents);
             var pageTitle = document.Title;
@@ -67,7 +67,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             {
                 logger.LogDebug("Store-specific extraction failed for {Url}, trying generic fallback", url);
                 var genericConfig = configProvider.GetGenericConfig().Selectors;
-                price = ExtractPrice(document, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+                price = ExtractPrice(document, selector, genericConfig, priceLocale, currencyOverride, jsonLdContents, url);
                 name ??= ExtractName(document, genericConfig, jsonLdContents);
                 imageUrl ??= ExtractImageUrl(document, url, genericConfig, jsonLdContents);
             }
@@ -221,7 +221,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         }
 
         var jsonLdContents = JsonPathExtractor.GetJsonLdContents(document);
-        var price = ExtractPrice(document, null, selectorConfig, priceLocale, currencyOverride, jsonLdContents, CurrencyDetector.ForSite(url));
+        var price = ExtractPrice(document, null, selectorConfig, priceLocale, currencyOverride, jsonLdContents, url);
         var name = ExtractName(document, selectorConfig, jsonLdContents);
         var imageUrl = ExtractImageUrl(document, url, selectorConfig, jsonLdContents);
         var pageTitle = document.Title;
@@ -386,10 +386,12 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         string priceLocale = "en-US",
         string? currencyOverride = null,
         string[]? jsonLdContents = null,
-        string? siteCurrency = null)
+        string? url = null)
     {
         // Currency priority: store config override > metadata > symbol and country domain
         var metadataCurrency = currencyOverride ?? ExtractCurrency(document);
+        // For a text without a symbol ("1.299"), which also decides whether its dot groups thousands.
+        var siteCurrency = metadataCurrency ?? (url is null ? null : CurrencyDetector.ForSite(url));
         var selectors = ScrapeHelpers.PriceSelectorsWith(customSelector, config);
 
         // Try CSS selectors first
@@ -403,17 +405,19 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                 // first match that actually parses. (See PlaywrightScrapingService for the
                 // Amazon `.a-price-whole` "17." -> 17.0 USD failure mode this guards against.)
                 var candidates = selectorSpec == CommonSelectors.JsonLdProductPrice
-                    ? JsonPathExtractor.ExtractProductOfferPrices(jsonLdContents ??= JsonPathExtractor.GetJsonLdContents(document))
-                    : ExtractAllWithSelector(document, selectorSpec, config.ExcludeRelatedProducts);
-                foreach (var priceText in candidates)
+                    ? JsonPathExtractor.ExtractProductOfferPrices(jsonLdContents ??= JsonPathExtractor.GetJsonLdContents(document), url)
+                    : ExtractAllWithSelector(document, selectorSpec, config.ExcludeRelatedProducts)
+                        .Select(text => new JsonPathExtractor.OfferPrice(text ?? "", null));
+                foreach (var (priceText, offerCurrency) in candidates)
                 {
                     if (string.IsNullOrWhiteSpace(priceText)) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, currencyOverride ?? offerCurrency ?? siteCurrency,
+                        fromJsonLd: selectorSpec == CommonSelectors.JsonLdProductPrice);
                     if (parsed != null)
                     {
-                        // Use metadata currency if available, otherwise use detected currency
-                        var currency = metadataCurrency ?? parsed.Value.Currency;
+                        // The offer's own currency, then the page's, then the detected one
+                        var currency = currencyOverride ?? offerCurrency ?? metadataCurrency ?? parsed.Value.Currency;
                         return (parsed.Value.Amount, currency, selectorSpec);
                     }
                 }
@@ -435,7 +439,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
                     var priceText = JsonPathExtractor.Extract(jsonLdContents, jsonPath);
                     if (priceText == null) continue;
 
-                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency);
+                    var parsed = PriceParser.Parse(priceText, priceLocale, siteCurrency, fromJsonLd: true);
                     if (parsed != null)
                     {
                         var currency = metadataCurrency ?? parsed.Value.Currency;
@@ -549,10 +553,10 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         {
             try
             {
-                var currency = ExtractWithSelectorText(document, selectorSpec)?.Trim().ToUpperInvariant();
-                if (!string.IsNullOrEmpty(currency) && currency.Length == 3)
+                var currency = ExtractWithSelectorText(document, selectorSpec);
+                if (JsonPathExtractor.CurrencyCode(currency) is { } code)
                 {
-                    return currency;
+                    return code;
                 }
             }
             catch

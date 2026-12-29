@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
@@ -77,6 +78,8 @@ public static class CheckProductPriceHandler
         var store = AppMetrics.ExtractStore(productUrl.Url);
         AppMetrics.ScrapeDurationSeconds.WithLabels(store).Observe(stopwatch.Elapsed.TotalSeconds);
 
+        await using var productLock = await ScrapeOutcomeWriter.LockProductAsync(dbContext, product.Id, cancellationToken);
+
         // A scrape takes up to minutes; apply its result to the rows as they are now.
         if (!await ScrapeOutcomeWriter.ReloadAsync(dbContext, productUrl, product, cancellationToken)
             || productUrl.Status == ProductUrlStatus.Paused)
@@ -89,7 +92,8 @@ public static class CheckProductPriceHandler
         if (product.Status == ProductStatus.Error && (result.IsOutOfStock || result is { Success: true, Price: not null }))
             product.MarkActive();
         // Its first scrape may have failed, so nothing has named it yet.
-        if (product.NeedsName && !string.IsNullOrWhiteSpace(result.Name))
+        if (product.NeedsName && !string.IsNullOrWhiteSpace(result.Name)
+            && !ScrapeHealthAnalyzer.AnalyzePage(productUrl.Url, result.FinalUrl, result.PageTitle).WrongPage)
             product.Name = result.Name;
 
         PriceUpdatedEvent? priceEvent;
@@ -99,7 +103,7 @@ public static class CheckProductPriceHandler
         {
             AppMetrics.ScrapeTotal.WithLabels(store, "success").Inc();
             priceEvent = await HandleSuccessfulScrape(
-                result, productUrl, product, stopwatch, settings, store, dbContext, timeProvider, logger, cancellationToken);
+                result, productUrl, product, stopwatch, settings, store, dbContext, productLock, timeProvider, logger, cancellationToken);
         }
         // Branch 2: Out of stock (may or may not have a price)
         else if (result.IsOutOfStock)
@@ -107,14 +111,14 @@ public static class CheckProductPriceHandler
             AppMetrics.ScrapeTotal.WithLabels(store, "out_of_stock").Inc();
             // Note: LastCheckedAt for OOS is stamped inside MarkOutOfStock — no separate write here.
             priceEvent = await HandleOutOfStock(
-                result, productUrl, product, stopwatch, store, dbContext, timeProvider, logger, cancellationToken);
+                result, productUrl, product, stopwatch, store, dbContext, productLock, timeProvider, logger, cancellationToken);
         }
         // Branch 3: Failure
         else
         {
             AppMetrics.ScrapeTotal.WithLabels(store, "failure").Inc();
             await HandleFailure(
-                result, productUrl, product, stopwatch, settings, store, dbContext, webhookDispatchService, timeProvider, logger, cancellationToken);
+                result, productUrl, product, stopwatch, settings, store, dbContext, productLock, webhookDispatchService, timeProvider, logger, cancellationToken);
             priceEvent = null;
         }
 
@@ -137,6 +141,7 @@ public static class CheckProductPriceHandler
         WorkerSettings settings,
         string storeDomain,
         OphiDbContext dbContext,
+        IDbContextTransaction? productLock,
         TimeProvider timeProvider,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -163,7 +168,9 @@ public static class CheckProductPriceHandler
         // anomaly still present on a sibling that is also feeding the product's price.
         var priceAnomaly = ScrapeHealthAnalyzer.AnalyzePriceAnomaly(
             productUrl.CurrentPrice, result.Price!.Value, anomalyThreshold);
-        productUrl.RecordPriceAnomaly(priceAnomaly.IsSuspicious);
+        // The price of another page says nothing about this one.
+        if (!analysis.WrongPage)
+            productUrl.RecordPriceAnomaly(priceAnomaly.IsSuspicious);
 
         var siblingAnomaly = await AnyLiveSiblingHasAnomalyAsync(dbContext, productUrl, cancellationToken);
         product.RecomputePriceAnomaly(productUrl, siblingAnomaly);
@@ -199,13 +206,13 @@ public static class CheckProductPriceHandler
                     product.Id, productUrl.Id, result.Price.Value,
                     stopwatch.ElapsedMilliseconds, storeDomain));
 
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
                 return null;
             }
 
             if (productUrl.SuspiciousCount == 1)
             {
-                // First warning — notify user but still update price
+                // First warning
                 dbContext.Notifications.Add(new Notification
                 {
                     Id = Guid.NewGuid(),
@@ -217,7 +224,18 @@ public static class CheckProductPriceHandler
                 });
             }
 
-            // For warnings (count 1...N-1), fall through to update price normally
+            // A redirect or a "not found" page has the price of something else (the first card on the
+            // home page): storing it fired every "below" alert. Only the check itself is recorded.
+            if (analysis.WrongPage)
+            {
+                productUrl.MarkChecked(now);
+                dbContext.ScrapeLogs.Add(ScrapeOutcomeWriter.BuildFailureLog(
+                    product.Id, productUrl.Id, analysis.Reason, stopwatch.ElapsedMilliseconds, storeDomain));
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
+                return null;
+            }
+
+            // The right page with a surprising price: it may be a real sale, so it is stored and flagged.
         }
         else
         {
@@ -276,7 +294,7 @@ public static class CheckProductPriceHandler
             product.Id, productUrl.Id, result.Price.Value,
             stopwatch.ElapsedMilliseconds, storeDomain));
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
         if (labelCorrected)
             await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(dbContext, productUrl, cancellationToken);
 
@@ -305,6 +323,7 @@ public static class CheckProductPriceHandler
         Stopwatch stopwatch,
         string storeDomain,
         OphiDbContext dbContext,
+        IDbContextTransaction? productLock,
         TimeProvider timeProvider,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -334,7 +353,7 @@ public static class CheckProductPriceHandler
                 productUrl.Id, product.Name);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
         return null; // No PriceUpdatedEvent for OOS
     }
 
@@ -376,6 +395,7 @@ public static class CheckProductPriceHandler
         WorkerSettings settings,
         string storeDomain,
         OphiDbContext dbContext,
+        IDbContextTransaction? productLock,
         IWebhookDispatchService webhookDispatchService,
         TimeProvider timeProvider,
         ILogger logger,
@@ -444,9 +464,20 @@ public static class CheckProductPriceHandler
         // so the user gets this notification instead of the generic one rather than both. It cannot
         // ride `reachedFailureThreshold` below: a URL that already failed its way past the threshold
         // on another category has FailureNotified set, and would then be paused in silence.
-        var blockedFromThisHost = result.ErrorCategory == ScrapeErrorCategory.AntiBot;
+        //
+        // NotFound is the other answer that retrying does not change. Left live, a removed listing kept
+        // its last price in the product MIN: alerts repeated that price with a link to the dead page, and
+        // hid the real drops of the stores that still sell it.
+        var pauseReason = result.ErrorCategory switch
+        {
+            ScrapeErrorCategory.AntiBot => "This store is refusing automated requests from this server's network, "
+                + "which retrying will not change. Resume the URL if that network changes.",
+            ScrapeErrorCategory.NotFound => "The store has removed this page. Add the product's new address, "
+                + "or resume the URL if the page comes back.",
+            _ => null
+        };
 
-        if (atFailureThreshold && blockedFromThisHost && productUrl.Status != ProductUrlStatus.Paused)
+        if (atFailureThreshold && pauseReason != null && productUrl.Status != ProductUrlStatus.Paused)
         {
             productUrl.Pause();
             productUrl.MarkFailureNotified();
@@ -457,8 +488,8 @@ public static class CheckProductPriceHandler
             await ReaggregateWithoutAsync(dbContext, product, productUrl, cancellationToken);
 
             logger.LogWarning(
-                "ProductUrl {ProductUrlId} paused after {Count} anti-bot blocks from this host",
-                productUrl.Id, productUrl.FailureCount);
+                "ProductUrl {ProductUrlId} paused after {Count} failures ({Category})",
+                productUrl.Id, productUrl.FailureCount, result.ErrorCategory);
 
             dbContext.Notifications.Add(new Notification
             {
@@ -466,9 +497,7 @@ public static class CheckProductPriceHandler
                 UserId = product.UserId,
                 ProductId = product.Id,
                 Title = Notification.BuildTitle("URL paused", product.Name),
-                Message = $"Paused after {productUrl.FailureCount} attempts: {productUrl.LastError}. "
-                    + "This store is refusing automated requests from this server's network, which "
-                    + "retrying will not change. Resume the URL if that network changes.",
+                Message = $"Paused after {productUrl.FailureCount} attempts: {productUrl.LastError}. {pauseReason}",
                 Type = NotificationType.UrlHealth
             });
         }
@@ -505,7 +534,7 @@ public static class CheckProductPriceHandler
         }
 
         // Persist state before any external dispatch to avoid data loss on crash
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
 
         // Dispatch scrape_failed webhook after DB save (non-critical). Reuses the latch decision
         // computed above — re-testing the count here would miss, since the latch is now set.

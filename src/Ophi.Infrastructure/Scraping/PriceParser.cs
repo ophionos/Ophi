@@ -18,9 +18,13 @@ public static partial class PriceParser
     /// <param name="priceText">Raw price text (e.g., "1.299,99 €", "$649.00")</param>
     /// <param name="priceLocale">BCP 47 locale string (e.g., "pt-PT", "en-US"). Defaults to "en-US".</param>
     /// <param name="siteCurrency">What the site's country uses (<see cref="CurrencyDetector.ForSite"/>), for a text that does not say.</param>
+    /// <param name="fromJsonLd">
+    /// schema.org prices have a decimal point, so "499.000" is not read as thousands because of its currency.
+    /// The store's <paramref name="priceLocale"/> still can: a user sets it for a shop that ignores the rule.
+    /// </param>
     /// <returns>Parsed amount and detected currency, or null if parsing fails.</returns>
     public static (decimal Amount, string Currency)? Parse(string? priceText, string? priceLocale = "en-US",
-        string? siteCurrency = null)
+        string? siteCurrency = null, bool fromJsonLd = false)
     {
         if (string.IsNullOrWhiteSpace(priceText))
             return null;
@@ -32,7 +36,9 @@ public static partial class PriceParser
         decimal? price = null;
         foreach (Match token in AmountPattern().Matches(priceText))
         {
-            if (ParseAmount(token, priceLocale) is not { } amount) return null;
+            // "20% OFF" is a discount, and the text around it does not say what it is taken from.
+            if (token.Groups["percent"].Success) return null;
+            if (ParseAmount(token, priceLocale, !fromJsonLd && DotGroupingCurrencies.Contains(currency)) is not { } amount) return null;
             if (price is not null && price != amount) return null;
             price = amount;
         }
@@ -40,19 +46,19 @@ public static partial class PriceParser
         return price is { } value ? AsPrice(value, currency) : null;
     }
 
-    private static decimal? ParseAmount(Match token, string? priceLocale)
+    private static decimal? ParseAmount(Match token, string? priceLocale, bool dotGroups)
     {
         var digits = GroupingPattern().Replace(token.Groups["number"].Value, "");
 
         string normalized;
-        if (token.Groups["whole"].Success)
+        if (token.Groups["whole"].Success && !CentsPattern().IsMatch(digits))
         {
             // "1.299,-": the dash stands for the decimals, so every separator before it is grouping.
             normalized = digits.Replace(".", "").Replace(",", "");
         }
         else
         {
-            var format = DetectFormat(digits);
+            var format = DetectFormat(digits, dotGroups);
             if (format == NumberFormat.Ambiguous)
             {
                 format = GetCulture(priceLocale).NumberFormat.NumberDecimalSeparator == ","
@@ -75,51 +81,47 @@ public static partial class PriceParser
     /// would win the cross-URL MIN in <c>ProductPriceAggregator</c> and fire every "below X" alert.
     /// </summary>
     private static (decimal Amount, string Currency)? AsPrice(decimal amount, string currency) =>
-        amount > 0 ? (amount, currency) : null;
+        // Two decimals, as the columns keep: an unrounded 82.6446 never equals the stored 82.64, so every
+        // check recorded a price change.
+        Math.Round(amount, 2, MidpointRounding.AwayFromZero) is > 0 and var price ? (price, currency) : null;
+
+    // Currencies whose shops write thousands with a dot ("1.299 €"). Those that write a decimal point
+    // (dollars, pounds, francs) stay out: there "1.299" is a number with three decimals.
+    private static readonly HashSet<string> DotGroupingCurrencies =
+        ["EUR", "DKK", "NOK", "SEK", "ISK", "PLN", "CZK", "HUF", "RON", "TRY", "BRL", "IDR", "VND"];
 
     private enum NumberFormat { UsUk, European, Ambiguous }
 
     /// <summary>
     /// Detects number format from the string structure when unambiguous.
     /// </summary>
-    private static NumberFormat DetectFormat(string cleaned)
+    private static NumberFormat DetectFormat(string cleaned, bool dotGroups)
     {
-        var hasComma = cleaned.Contains(',');
-        var hasPeriod = cleaned.Contains('.');
+        var lastComma = cleaned.LastIndexOf(',');
+        var lastPeriod = cleaned.LastIndexOf('.');
 
-        if (hasComma && hasPeriod)
-        {
-            // Both present: the last separator is the decimal separator
-            var lastComma = cleaned.LastIndexOf(',');
-            var lastPeriod = cleaned.LastIndexOf('.');
+        // Both present: the last separator is the decimal separator
+        if (lastComma >= 0 && lastPeriod >= 0)
             return lastComma > lastPeriod ? NumberFormat.European : NumberFormat.UsUk;
+
+        if (lastComma >= 0)
+        {
+            // "499,90", "82,6446" → decimal; "1,299" and "1,299,000" → thousands
+            return cleaned.IndexOf(',') == lastComma && cleaned.Length - lastComma - 1 != 3
+                ? NumberFormat.European : NumberFormat.UsUk;
         }
 
-        if (hasComma && !hasPeriod)
+        if (lastPeriod >= 0)
         {
-            // Only commas: check if it looks like a decimal separator
-            // "499,90" or "1499,99" → comma is decimal (1-2 trailing digits)
-            // "1,299" → comma is thousands (3 trailing digits)
-            var commaMatch = TrailingCommaPattern().Match(cleaned);
-            if (commaMatch.Success)
-            {
-                var afterComma = commaMatch.Groups[1].Value;
-                return afterComma.Length <= 2 ? NumberFormat.European : NumberFormat.UsUk;
-            }
-        }
-
-        if (hasPeriod && !hasComma)
-        {
-            // Only periods: apply same heuristic as commas
-            // "3.59" or "649.00" → period is decimal (1-2 trailing digits)
-            // "1.299" → period could be thousands (3 trailing digits) — ambiguous
-            var periodMatch = TrailingPeriodPattern().Match(cleaned);
-            if (periodMatch.Success)
-            {
-                var afterPeriod = periodMatch.Groups[1].Value;
-                if (afterPeriod.Length <= 2)
-                    return NumberFormat.UsUk;
-            }
+            // A number has one decimal point, so several are thousands: "1.299.000"
+            if (cleaned.IndexOf('.') != lastPeriod)
+                return NumberFormat.European;
+            // "649.00", "82.6446" → decimal, whatever the locale
+            if (cleaned.Length - lastPeriod - 1 != 3)
+                return NumberFormat.UsUk;
+            // "1.299" is 1299 where shops group with a dot; "0.299" cannot be
+            if (dotGroups && cleaned[0] is not ('0' or '.'))
+                return NumberFormat.European;
         }
 
         // No separators or ambiguous — defer to locale
@@ -159,21 +161,13 @@ public static partial class PriceParser
           | (?<![\p{L}0-9])[.,][0-9]{1,2}(?![0-9.,])
         )
         (?<whole>[.,]\s?[-\u2013\u2014])?
+        (?<percent>\s?%)?
         """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex AmountPattern();
 
     [GeneratedRegex(@"[\s'\u2019]")]
     private static partial Regex GroupingPattern();
 
-    /// <summary>
-    /// Matches the portion after the last comma: e.g., "499,90" captures "90".
-    /// </summary>
-    [GeneratedRegex(@",(\d+)$")]
-    private static partial Regex TrailingCommaPattern();
-
-    /// <summary>
-    /// Matches the portion after the last period: e.g., "3.59" captures "59".
-    /// </summary>
-    [GeneratedRegex(@"\.(\d+)$")]
-    private static partial Regex TrailingPeriodPattern();
+    [GeneratedRegex("[.,][0-9]{2}$")]
+    private static partial Regex CentsPattern();
 }

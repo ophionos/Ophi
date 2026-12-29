@@ -143,4 +143,30 @@ public class AlertConcurrencyTests(PostgresFixture fixture)
         return await ctx.Alerts.Where(a => a.Id == alertId).Select(a => a.ProductId)
             .SingleAsync(TestContext.Current.CancellationToken);
     }
+
+    [Fact]
+    public async Task SendAlertNotificationHandler_UserPausesDuringTheDelivery_StillDelivers()
+    {
+        // The firing is already claimed, so dropping it here would lose the alert for a whole cooldown.
+        var alertId = await SeedTriggerableAlertAsync();
+        var productId = await ProductIdForAsync(alertId);
+        await using var handlerCtx = fixture.CreateContext();
+        _ = await handlerCtx.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken);
+        await using (var other = fixture.CreateContext())
+        {
+            (await other.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken)).Pause();
+            await other.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var outgoing = await SendAlertNotificationHandler.HandleAsync(
+            new AlertTriggeredEvent(alertId, productId, handlerCtx.Alerts.Local.Single().UserId, 45m, 50m, "USD"),
+            handlerCtx, TimeProvider.System, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        outgoing.Should().NotBeEmpty();
+        await using var verify = fixture.CreateContext();
+        (await verify.Notifications.CountAsync(n => n.ProductId == productId, TestContext.Current.CancellationToken)).Should().Be(1);
+        var alert = await verify.Alerts.SingleAsync(a => a.Id == alertId, TestContext.Current.CancellationToken);
+        alert.TriggerCount.Should().Be(1);
+        alert.IsActive.Should().BeFalse("the pause is kept");
+    }
 }
