@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Ophi.Api.Common.Auth;
 
 namespace Ophi.Api.Common;
 
@@ -68,6 +69,16 @@ public static class RateLimitPolicies
 
         return context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
     }
+
+    /// <summary>
+    /// The global limiter's partition. An API key has its own: in the owner's bucket, a leaked key could use up
+    /// the quota and so keep its owner from revoking it. The creation and outbound-fetch policies stay per
+    /// user, or every extra key would multiply those quotas.
+    /// </summary>
+    public static string GetGlobalPartitionKey(HttpContext context) =>
+        context.User.FindFirst(ApiKeyAuthenticationHandler.KeyIdClaim)?.Value is { } keyId
+            ? $"key:{keyId}"
+            : GetPartitionKey(context);
 
     public static async Task HandleRejection(HttpContext httpContext, CancellationToken token = default)
     {

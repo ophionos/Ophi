@@ -25,6 +25,9 @@ public interface ISseConnectionRegistry
     /// <summary>Opens a connection for <paramref name="userId"/> and returns its id + frame reader.</summary>
     SseConnection Register(Guid userId);
 
+    /// <summary>The streams the user has open.</summary>
+    int Count(Guid userId);
+
     /// <summary>Closes the connection, completing its channel so the streaming loop ends.</summary>
     void Unregister(Guid userId, Guid connectionId);
 
@@ -64,6 +67,8 @@ public sealed class SseConnectionRegistry : ISseConnectionRegistry
 
         return new SseConnection(connectionId, channel.Reader);
     }
+
+    public int Count(Guid userId) => _byUser.TryGetValue(userId, out var connections) ? connections.Count : 0;
 
     public void Unregister(Guid userId, Guid connectionId)
     {

@@ -1,9 +1,10 @@
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Logging;
@@ -98,5 +99,5 @@ public static class Register
         .WithDescription("Creates a new user account and automatically signs in. Password must contain at least 8 characters with uppercase, lowercase, and a number. Rate-limited to prevent abuse. Returns 403 RegistrationDisabled when the operator has closed sign-up (see GET /api/v1/auth/registration).")
         .Produces<Register.Response>(201)
         .AllowAnonymous()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

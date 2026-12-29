@@ -45,6 +45,9 @@ public static class RetryScrapeProductUrl
             // and reactivate an errored/paused product so the worker's PriceCheckDispatcher (which only
             // scans Active products) re-scrapes it. This DB state is the source of truth and the
             // reconciliation backstop if the publish below is ever lost.
+            // Null means a check is already due or queued, and the dispatcher makes sure it happens. Publishing
+            // again would let repeated clicks fill the queue that all accounts share.
+            var alreadyRequested = productUrl.LastCheckedAt is null;
             productUrl.RequestImmediateRescrape();
             product.RecomputePriceAnomaly(); // RequestImmediateRescrape resumes the URL, clearing its anomaly flag.
             if (product.Status is ProductStatus.Error or ProductStatus.Paused)
@@ -55,7 +58,8 @@ public static class RetryScrapeProductUrl
             // Instant trigger: publish a forced scrape over the durable Postgres transport (split mode)
             // or in-process (embedded). Reliability does NOT depend on this publish succeeding — the
             // reset state above + the dispatcher poll re-scrape the URL if the publish is lost.
-            await messageBus.PublishAsync(new ScrapeProductUrlCommand(productUrl.Id, Force: true));
+            if (!alreadyRequested)
+                await messageBus.PublishAsync(new ScrapeProductUrlCommand(productUrl.Id, Force: true));
 
             logger.LogInformation("Retry scrape requested for URL {ProductUrlId} on product {ProductId}", productUrl.Id, product.Id);
         }

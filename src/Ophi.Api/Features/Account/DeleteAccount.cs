@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
@@ -84,5 +85,5 @@ public static class DeleteAccount
         .WithDescription("Permanently deletes the signed-in user's account and all owned data (products, alerts, notifications, tags, comparison groups, store configs, webhooks, API keys). Requires the account password. This cannot be undone.")
         .Produces(204)
         .RequireAuthorization()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

@@ -19,6 +19,9 @@ namespace Ophi.Api.Features.Products;
 
 public static class ImportProducts
 {
+    /// <summary>About 30,000 rows; the general body limit would refuse a large watchlist.</summary>
+    public const long MaxFileBytes = 5 * 1024 * 1024;
+
     public static void MapImportProductsEndpoint(this IEndpointRouteBuilder routes)
     {
         routes.MapPost("/api/v1/products/import", async (IMessageBus bus, HttpContext context, CancellationToken ct) =>
@@ -50,6 +53,7 @@ public static class ImportProducts
             var result = await bus.InvokeAsync<ImportResponse>(new Command(rows) { UserId = userId }, ct);
             return Results.Ok(result);
         })
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes))
         .WithName("ImportProducts")
         .WithTags("Products")
         .WithSummary("Import products from CSV")

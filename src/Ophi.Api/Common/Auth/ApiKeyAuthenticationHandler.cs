@@ -19,6 +19,7 @@ public class ApiKeyAuthenticationHandler(
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "ApiKey";
+    public const string KeyIdClaim = "api_key_id";
     internal static readonly TimeSpan LastUsedThrottleInterval = TimeSpan.FromMinutes(1);
 
     // Per-process cache of the most recent LastUsedAt we wrote, keyed by ApiKey.Id.
@@ -61,7 +62,7 @@ public class ApiKeyAuthenticationHandler(
             new(ClaimTypes.NameIdentifier, apiKey.UserId.ToString()),
             new(ClaimTypes.Email, apiKey.User.Email),
             new(ClaimTypes.Name, apiKey.User.Name),
-            new("api_key_id", apiKey.Id.ToString()),
+            new(KeyIdClaim, apiKey.Id.ToString()),
             new("api_key_scopes", string.Join(',', apiKey.Scopes))
         };
 

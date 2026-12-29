@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,5 +28,17 @@ public class RateLimitMetadataTests(OphiWebApplicationFactory factory) : IClassF
 
         endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName
             .Should().Be(RateLimitPolicies.OutboundFetch);
+    }
+
+    [Fact]
+    public void AuthEndpoints_TakeOnlyASmallBody()
+    {
+        // TestServer does not enforce body limits, so this checks what Kestrel reads them from.
+        var limits = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .Where(e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == "auth")
+            .Select(e => e.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize)
+            .ToList();
+
+        limits.Should().NotBeEmpty().And.OnlyContain(limit => limit == RequestLimits.AuthBodyBytes);
     }
 }

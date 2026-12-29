@@ -9,7 +9,8 @@
   GET/HEAD/OPTIONS/TRACE. The rule is method-based, so read-only keys are also refused on non-mutating
   POSTs (`/stores/detect`, `/stores/test`, `/webhooks/{id}/test`). That cost is accepted. Keys are
   created and deleted from a signed-in session only (403 for a key), so a leaked key cannot mint a
-  replacement that outlives its expiry or revocation.
+  replacement that outlives its expiry or revocation. A key also sees only the scheme and host of a
+  webhook URL, because the path is often a credential.
 - **Security stamp:** each session cookie carries the user's stamp, which `SecurityStampGuard` checks
   on every request (60 s cache). A password change or reset rotates the stamp and signs out every
   other session; the caller gets a fresh cookie.
@@ -61,7 +62,12 @@ partitions by user, or by client IP when anonymous; the `auth` policy (10/min) p
 IP. Creation endpoints (products, alerts, stores, webhooks) have per-user sliding windows. Endpoints
 that call a caller-chosen URL (store detect/test, webhook and notification-channel tests) share the
 per-user `outbound-fetch` policy (10/min), and the webhook test returns one generic error so its
-failures cannot map internal hosts. Development lifts all limits.
+failures cannot map internal hosts. In the global limiter an API key has its own partition, so a leaked key
+cannot use up its owner's quota and block its own revocation. Development lifts all limits.
+
+Request bodies are limited to 1 MB, 16 KB on the credential endpoints (`RequireAuthLimits`), and more only
+on the two imports. A refused command is logged with its fields, so without the limit one anonymous login
+with a huge "email" filled the log.
 
 The API sees the client IP only through a proxy:
 

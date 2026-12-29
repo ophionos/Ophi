@@ -4,6 +4,7 @@ using JasperFx.CodeGeneration;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.HealthChecks;
 using Ophi.Api.Common.Middleware;
@@ -22,6 +23,8 @@ using Wolverine;
 using Wolverine.FluentValidation;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = RequestLimits.DefaultBodyBytes);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
