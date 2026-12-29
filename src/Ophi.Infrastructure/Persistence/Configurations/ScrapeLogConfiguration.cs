@@ -6,6 +6,8 @@ namespace Ophi.Infrastructure.Persistence.Configurations;
 
 public class ScrapeLogConfiguration : IEntityTypeConfiguration<ScrapeLog>
 {
+    public const int ErrorMaxLength = 2000;
+
     public void Configure(EntityTypeBuilder<ScrapeLog> builder)
     {
         builder.HasKey(s => s.Id);
@@ -14,7 +16,7 @@ public class ScrapeLogConfiguration : IEntityTypeConfiguration<ScrapeLog>
             .HasPrecision(18, 2);
 
         builder.Property(s => s.Error)
-            .HasMaxLength(2000);
+            .HasMaxLength(ErrorMaxLength);
 
         builder.Property(s => s.StoreDomain)
             .HasMaxLength(255);

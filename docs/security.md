@@ -94,7 +94,7 @@ That check is on the literal host only, for a fast 400. The real control is at c
 scraper's and the webhook dispatcher's HTTP clients use `PublicAddressHandler`. It resolves the host,
 drops every address `AddressPolicy` blocks (the ranges above, plus multicast, `240.0.0.0/4` and NAT64
 `64:ff9b::/96`), and connects to an address it checked, so DNS rebinding cannot swap the address. It
-follows redirects itself, and every hop goes through the same check. A refused scrape is
+follows no redirect itself: its callers do, and every hop goes through the same check. A refused scrape is
 `BlockedDestination`; its message never contains the resolved address. The client ignores
 `HTTP(S)_PROXY`, because with a proxy the check would see the proxy, not the target.
 

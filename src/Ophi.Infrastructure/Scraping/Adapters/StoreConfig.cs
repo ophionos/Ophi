@@ -81,4 +81,6 @@ public record StoreConfig
     /// When set, overrides the automatic browser profile rotation for requests to this store.
     /// </summary>
     public string? CustomUserAgent { get; init; }
+
+    public const int CustomUserAgentMaxLength = 512;
 }

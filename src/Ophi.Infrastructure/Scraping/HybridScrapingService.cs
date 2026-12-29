@@ -31,7 +31,33 @@ public class HybridScrapingService : IScrapingService
         _logger = logger;
     }
 
-    public async Task<ScrapingResult> ScrapeWithConfigAsync(string url, StoreConfig config, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The longest one page may take, both attempts together. Shorter than the worker's message timeout, so a
+    /// page that never finishes is recorded as a failure of that page. The message timeout is a cancellation:
+    /// it records nothing and starts the scrape again.
+    /// </summary>
+    internal TimeSpan Deadline { get; init; } = TimeSpan.FromMinutes(4);
+
+    private async Task<ScrapingResult> WithDeadlineAsync(
+        string url, Func<CancellationToken, Task<ScrapingResult>> scrape, CancellationToken cancellationToken)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(Deadline);
+        try
+        {
+            return await scrape(limited.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("Gave up on {Url} after {Deadline}", url, Deadline);
+            return ScrapingResult.Failure("The page took too long to load", ScrapeErrorCategory.NetworkError);
+        }
+    }
+
+    public Task<ScrapingResult> ScrapeWithConfigAsync(string url, StoreConfig config, CancellationToken cancellationToken = default) =>
+        WithDeadlineAsync(url, ct => ScrapeWithConfigCoreAsync(url, config, ct), cancellationToken);
+
+    private async Task<ScrapingResult> ScrapeWithConfigCoreAsync(string url, StoreConfig config, CancellationToken cancellationToken)
     {
         ScrapingResult result;
 
@@ -48,8 +74,7 @@ public class HybridScrapingService : IScrapingService
 
             // If HTTP scraping failed, try Playwright as fallback
             // Don't fall back if OOS was detected — the HTTP scrape worked correctly
-            // Never after a blocked destination: the browser path has the weaker SSRF guard.
-            if (result.ErrorCategory != ScrapeErrorCategory.BlockedDestination &&
+            if (MayRetryInBrowser(result) &&
                 (!result.Success || (!result.IsOutOfStock && (result.Name == "Unknown Product" || result.Price == null))))
             {
                 _logger.LogDebug("HTTP scraping incomplete for {Url}, falling back to Playwright", url);
@@ -70,7 +95,10 @@ public class HybridScrapingService : IScrapingService
         return ApplyCurrencyOverride(result, config);
     }
 
-    public async Task<ScrapingResult> ScrapeProductAsync(string url, string? selector = null, Guid? userId = null, bool captureHtml = false, CancellationToken cancellationToken = default)
+    public Task<ScrapingResult> ScrapeProductAsync(string url, string? selector = null, Guid? userId = null, bool captureHtml = false, CancellationToken cancellationToken = default) =>
+        WithDeadlineAsync(url, ct => ScrapeProductCoreAsync(url, selector, userId, captureHtml, ct), cancellationToken);
+
+    private async Task<ScrapingResult> ScrapeProductCoreAsync(string url, string? selector, Guid? userId, bool captureHtml, CancellationToken cancellationToken)
     {
         // Resolve store config — use user-specific configs when userId is available
         var storeConfig = userId.HasValue
@@ -97,8 +125,7 @@ public class HybridScrapingService : IScrapingService
 
             // If HTTP scraping failed to get useful data, try Playwright as fallback
             // Don't fall back if OOS was detected — the HTTP scrape worked correctly
-            // Never after a blocked destination: the browser path has the weaker SSRF guard.
-            if (result.ErrorCategory != ScrapeErrorCategory.BlockedDestination &&
+            if (MayRetryInBrowser(result) &&
                 (!result.Success || (!result.IsOutOfStock && (result.Name == "Unknown Product" || result.Price == null))))
             {
                 _logger.LogDebug("HTTP scraping incomplete for {Url}, falling back to Playwright", url);
@@ -119,6 +146,12 @@ public class HybridScrapingService : IScrapingService
 
         return ApplyCurrencyOverride(result, storeConfig);
     }
+
+    // Never after a blocked destination: the browser path has the weaker SSRF guard. A store that limits the
+    // rate must not be asked again at once, and a browser start is too expensive for a page it cannot load.
+    private static bool MayRetryInBrowser(ScrapingResult http) =>
+        http.ErrorCategory is not (ScrapeErrorCategory.BlockedDestination or ScrapeErrorCategory.RateLimited)
+        && !http.BrowserCannotHelp;
 
     // Both failed: the browser saw a challenge, which must reach the anti-bot pause and "Solve challenge".
     private static bool IsHiddenChallenge(ScrapingResult http, ScrapingResult browser) =>

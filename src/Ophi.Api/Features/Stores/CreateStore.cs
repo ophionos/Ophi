@@ -115,6 +115,8 @@ public static class CreateStore
             RuleFor(x => x.Selectors).MustBeValidSelectors();
 
             RuleFor(x => x.CurrencyOverride).MustBeCurrencyCode();
+
+            RuleFor(x => x.CustomUserAgent).MustBeUserAgent();
         }
     }
 

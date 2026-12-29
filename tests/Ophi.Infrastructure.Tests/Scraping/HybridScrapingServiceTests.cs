@@ -450,7 +450,13 @@ public class HybridScrapingServiceTests
         _configProviderMock.Setup(x => x.GetConfigForUrl(url))
             .Returns((StoreConfig?)null);
 
-        _httpServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), token))
+        CancellationToken seen = default;
+        _httpServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, string? _, Guid? _, bool _, CancellationToken ct) =>
+            {
+                cts.Cancel();
+                seen = ct;
+            })
             .ReturnsAsync(expectedResult);
 
         // Act
@@ -458,7 +464,7 @@ public class HybridScrapingServiceTests
 
         // Assert
         result.Should().Be(expectedResult);
-        _httpServiceMock.Verify(x => x.ScrapeProductAsync(url, null, null, It.IsAny<bool>(), token), Times.Once);
+        seen.IsCancellationRequested.Should().BeTrue("the scrape's token is linked to the caller's");
     }
 
     [Fact]
@@ -745,5 +751,45 @@ public class HybridScrapingServiceTests
         var result = await _service.ScrapeWithConfigAsync(url, config, TestContext.Current.CancellationToken);
 
         result.ErrorCategory.Should().Be(ScrapeErrorCategory.AntiBot);
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_PageThatNeverFinishes_IsANetworkErrorButACancelledScrapeEscapes()
+    {
+        _httpServiceMock.Setup(x => x.ScrapeProductAsync(It.IsAny<string>(), null, null, false, It.IsAny<CancellationToken>()))
+            .Returns(async (string _, string? _, Guid? _, bool _, CancellationToken ct) =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return ScrapingResult.Failure("unreachable");
+            });
+        var service = new HybridScrapingService(_httpServiceMock.Object, _playwrightServiceMock.Object,
+            _configProviderMock.Object, new Mock<ILogger<HybridScrapingService>>().Object) { Deadline = TimeSpan.FromMilliseconds(50) };
+
+        var result = await service.ScrapeProductAsync("https://example.com/slow", cancellationToken: TestContext.Current.CancellationToken);
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.NetworkError);
+
+        var shutdown = () => service.ScrapeProductAsync("https://example.com/slow", cancellationToken: new CancellationToken(true));
+        await shutdown.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Theory]
+    [InlineData(ScrapeErrorCategory.RateLimited, false, false)]
+    [InlineData(ScrapeErrorCategory.NetworkError, true, false)]
+    [InlineData(ScrapeErrorCategory.NetworkError, false, true)]
+    [InlineData(ScrapeErrorCategory.Forbidden, false, true)]
+    [InlineData(ScrapeErrorCategory.NotFound, false, true)]
+    public async Task ScrapeProductAsync_FailedHttpScrape_StartsTheBrowserOnlyWhereItCanHelp(
+        ScrapeErrorCategory category, bool browserCannotHelp, bool expectBrowser)
+    {
+        const string url = "https://example.com/product";
+        _httpServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("x", category) with { BrowserCannotHelp = browserCannotHelp });
+        _playwrightServiceMock.Setup(x => x.ScrapeProductAsync(url, null, null, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ScrapingResult.Failure("y", category));
+
+        await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        _playwrightServiceMock.Verify(x => x.ScrapeProductAsync(url, null, null, false, It.IsAny<CancellationToken>()),
+            Times.Exactly(expectBrowser ? 1 : 0));
     }
 }

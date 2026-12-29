@@ -83,7 +83,10 @@ public static partial class PriceParser
     private static (decimal Amount, string Currency)? AsPrice(decimal amount, string currency) =>
         // Two decimals, as the columns keep: an unrounded 82.6446 never equals the stored 82.64, so every
         // check recorded a price change.
-        Math.Round(amount, 2, MidpointRounding.AwayFromZero) is > 0 and var price ? (price, currency) : null;
+        Math.Round(amount, 2, MidpointRounding.AwayFromZero) is > 0 and <= MaxPrice and var price ? (price, currency) : null;
+
+    // What the numeric(18,2) columns hold. A longer number is an article code, and could not be saved.
+    private const decimal MaxPrice = 9_999_999_999_999_999.99m;
 
     // Currencies whose shops write thousands with a dot ("1.299 €"). Those that write a decimal point
     // (dollars, pounds, francs) stay out: there "1.299" is a number with three decimals.
@@ -154,7 +157,7 @@ public static partial class PriceParser
     /// "minus" is a sign before the number or its currency symbol; "whole" is a ",-" or ".–" after it.
     /// </summary>
     [GeneratedRegex("""
-        (?<minus>[-\u2212]\s*\p{Sc}?\s*)?
+        (?<minus>[-\u2212]\s*(?:\p{Sc}\s*)?)?
         (?<number>
             [0-9]{1,3}(?<group>[\s'\u2019])[0-9]{3}(?:\k<group>[0-9]{3})*(?![0-9])(?:[.,][0-9]+)?
           | [0-9]+(?:[.,][0-9]+)*

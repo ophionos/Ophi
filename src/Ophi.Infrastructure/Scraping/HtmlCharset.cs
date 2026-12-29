@@ -14,6 +14,12 @@ internal static partial class HtmlCharset
 {
     private const int MetaScanBytes = 1024;
 
+    /// <summary>
+    /// Unclosed formatting tags make the standard's algorithm copy them into every later paragraph, so 60 KB
+    /// of hostile HTML becomes gigabytes of elements. A real 10 MB page parses in about two seconds.
+    /// </summary>
+    internal static readonly TimeSpan ParseTimeout = TimeSpan.FromSeconds(5);
+
     // windows-125x, Shift_JIS and the other legacy code pages are not available without this
     static HtmlCharset() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
@@ -34,8 +40,20 @@ internal static partial class HtmlCharset
     /// Parses HTML that is already decoded. <c>OpenAsync(req =&gt; req.Content(html))</c> re-encodes the
     /// string and then obeys its <c>meta charset</c>, which garbles a page that declares a legacy one.
     /// </summary>
-    public static async Task<IDocument> ParseAsync(IBrowsingContext context, string html, CancellationToken cancellationToken) =>
-        await new HtmlParser(new HtmlParserOptions(), context).ParseDocumentAsync(html, cancellationToken);
+    /// <exception cref="TimeoutException">The page took longer than <see cref="ParseTimeout"/>.</exception>
+    public static async Task<IDocument> ParseAsync(IBrowsingContext context, string html, CancellationToken cancellationToken)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(ParseTimeout);
+        try
+        {
+            return await new HtmlParser(new HtmlParserOptions(), context).ParseDocumentAsync(html, limited.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The page took too long to parse.");
+        }
+    }
 
     private static Encoding? FromName(string? name)
     {

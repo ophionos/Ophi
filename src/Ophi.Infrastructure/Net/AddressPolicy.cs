@@ -23,6 +23,18 @@ public static class AddressPolicy
         IPNetwork.Parse("fc00::/7")
     ];
 
+    /// <summary>
+    /// Transition ranges whose addresses carry an IPv4 address a relay forwards to. No shop is reachable only
+    /// there, so they are refused rather than unwrapped.
+    /// </summary>
+    private static readonly IPNetwork[] IPv4Tunnels =
+    [
+        IPNetwork.Parse("2002::/16"),         // 6to4
+        IPNetwork.Parse("2001::/32"),         // Teredo
+        IPNetwork.Parse("64:ff9b:1::/48"),    // local-use NAT64
+        IPNetwork.Parse("::ffff:0:0:0/96")    // IPv4-translated
+    ];
+
     public static bool IsBlocked(IPAddress address)
     {
         if (IPAddress.IsLoopback(address))
@@ -40,6 +52,7 @@ public static class AddressPolicy
                 || ip.IsIPv6LinkLocal                    // fe80::/10
                 || ip.IsIPv6SiteLocal                    // fec0::/10 (deprecated site-local)
                 || ip.IsIPv6Multicast                    // ff00::/8
+                || IPv4Tunnels.Any(n => n.Contains(ip))
                 || (bytes[0] & 0xFE) == 0xFC;            // fc00::/7 unique-local
         }
 

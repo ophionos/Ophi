@@ -59,12 +59,15 @@ public sealed class ChallengeSessionManager : IChallengeSessionManager, IAsyncDi
 
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan HardTimeout = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
 
     private readonly IPlaywrightBrowserManager? _browsers;
     private readonly TimeProvider _time;
     private readonly ILogger<ChallengeSessionManager> _logger;
     private readonly Dictionary<Guid, ChallengeSession> _sessions = [];
+    // Users whose page is still loading. They count toward the limit, or parallel requests pass it together.
+    private readonly HashSet<Guid> _opening = [];
     private readonly Lock _lock = new();
     private readonly ITimer? _sweep;
 
@@ -87,16 +90,36 @@ public sealed class ChallengeSessionManager : IChallengeSessionManager, IAsyncDi
             throw new InvalidOperationException("Challenge solving is not enabled on this server.");
 
         ChallengeSession? previous;
+        var limitReached = false;
         lock (_lock)
         {
             _sessions.Remove(userId, out previous);
-            if (_sessions.Count >= MaxSessions)
-                throw new ChallengeLimitException();
+            if (_sessions.Count + _opening.Count >= MaxSessions || !_opening.Add(userId))
+                limitReached = true;
         }
         if (previous != null)
             await previous.CloseAsync();
+        if (limitReached)
+            throw new ChallengeLimitException();
 
+        try
+        {
+            return await OpenAsync(userId, url, cancellationToken);
+        }
+        finally
+        {
+            lock (_lock)
+                _opening.Remove(userId);
+        }
+    }
+
+    private async Task<IChallengeSession> OpenAsync(Guid userId, string url, CancellationToken cancellationToken)
+    {
         var page = await _browsers!.NewPageAsync();
+        // Closing the context is what stops a page call that hangs (Playwright takes no token).
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(OpenTimeout);
+        await using var abort = deadline.Token.Register(() => _ = SafeCloseAsync(page.Context));
         try
         {
             try
@@ -107,19 +130,13 @@ public sealed class ChallengeSessionManager : IChallengeSessionManager, IAsyncDi
             {
                 // A challenge page that never fires "load" can still be shown and solved.
             }
-            cancellationToken.ThrowIfCancellationRequested();
-
             var userAgent = await page.EvaluateAsync<string>("() => navigator.userAgent");
             var now = _time.GetUtcNow();
             var session = new ChallengeSession(page, new Uri(url).Host.ToLowerInvariant(), userAgent, now);
 
+            deadline.Token.ThrowIfCancellationRequested();
             lock (_lock)
-            {
-                _sessions.Remove(userId, out previous);
                 _sessions[userId] = session;
-            }
-            if (previous != null)
-                await previous.CloseAsync();
 
             _logger.LogInformation("Challenge session opened for {Host}", session.Host);
             return session;

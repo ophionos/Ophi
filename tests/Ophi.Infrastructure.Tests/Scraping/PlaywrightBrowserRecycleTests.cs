@@ -180,4 +180,30 @@ public class PlaywrightBrowserRecycleTests : IAsyncDisposable
         if (_manager != null) await _manager.DisposeAsync();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public async Task IdleTimeout_WithNoOpenContext_ClosesTheBrowserUntilItIsNeeded()
+    {
+        var manager = CreateManager();
+        await OpenAndCloseAsync(manager, 1);
+
+        _time.Advance(PlaywrightBrowserManager.IdleTimeout);
+        await manager.NewPageAsync();
+
+        _generations.Should().HaveCount(2);
+        _generations[0].Playwright.Verify(p => p.Dispose(), Times.Once);
+    }
+
+    [Fact]
+    public async Task IdleTimeout_WhileAContextIsOpen_KeepsTheBrowser()
+    {
+        var manager = CreateManager();
+        await OpenAndCloseAsync(manager, 1);
+        _time.Advance(PlaywrightBrowserManager.IdleTimeout / 2);
+        await manager.NewPageAsync();
+
+        _time.Advance(PlaywrightBrowserManager.IdleTimeout * 3);
+
+        _generations[0].Browser.Verify(b => b.CloseAsync(It.IsAny<BrowserCloseOptions>()), Times.Never);
+    }
 }

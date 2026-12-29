@@ -239,4 +239,22 @@ public class ChallengeSessionManagerTests
         manager.Find(userId).Should().BeNull();
         ContextOf(_pages[0]).Verify(x => x.CloseAsync(It.IsAny<BrowserContextCloseOptions>()), Times.Once);
     }
+
+    [Fact]
+    public async Task StartAsync_InParallel_DoesNotExceedTheLimit()
+    {
+        var gate = new TaskCompletionSource();
+        _browsers.Setup(x => x.NewPageAsync(It.IsAny<string?>(), It.IsAny<string?>()))
+            .Returns(async () => { await gate.Task; return NewPage().Object; });
+        var manager = Manager();
+        var ct = TestContext.Current.CancellationToken;
+
+        var starts = Enumerable.Range(0, ChallengeSessionManager.MaxSessions + 3)
+            .Select(_ => manager.StartAsync(Guid.NewGuid(), Url, ct)).ToArray();
+        gate.SetResult();
+        await Task.WhenAll(starts.Select(s => s.ContinueWith(_ => { }, ct, TaskContinuationOptions.None, TaskScheduler.Default)));
+
+        starts.Count(s => s.IsCompletedSuccessfully).Should().Be(ChallengeSessionManager.MaxSessions);
+        starts.Where(s => s.IsFaulted).Should().OnlyContain(s => s.Exception!.InnerException is ChallengeLimitException);
+    }
 }

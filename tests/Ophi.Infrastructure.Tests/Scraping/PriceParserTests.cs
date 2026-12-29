@@ -262,4 +262,19 @@ public class PriceParserTests
     [InlineData("de-DE", 499000)]
     public void ParsePrice_ThreeDecimalsFromJsonLd_OnlyTheStoreLocaleReadsThousands(string locale, double expected) =>
         PriceParser.Parse("499.000", locale, "EUR", fromJsonLd: true)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Fact]
+    public void Parse_MinusFollowedByManySpaces_IsNotQuadratic()
+    {
+        var text = "-" + new string(' ', 200_000) + "x";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        PriceParser.Parse(text).Should().BeNull();
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "the quadratic pattern took minutes");
+    }
+
+    [Fact]
+    public void Parse_NumberTheColumnCannotHold_ReturnsNull() =>
+        PriceParser.Parse("$12345678901234567890").Should().BeNull();
 }

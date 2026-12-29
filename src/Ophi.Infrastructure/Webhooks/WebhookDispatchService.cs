@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Metrics;
+using Ophi.Infrastructure.Net;
 using Ophi.Infrastructure.Persistence;
 
 namespace Ophi.Infrastructure.Webhooks;
@@ -65,10 +66,10 @@ public class WebhookDispatchService(
             throw new HttpRequestException($"Webhook target {target.Id} is still failing", error);
     }
 
-    // 5xx, 408 and 429 are transient; any other 4xx means the target does not want this request.
+    // 5xx, 408 and 429 are transient; any other 4xx, or a redirect that leads nowhere, stays as it is.
     private static bool IsRejection(Exception ex) =>
         ex is HttpRequestException { StatusCode: { } status }
-        && (int)status is >= 400 and < 500
+        && (int)status is >= 300 and < 500
         && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
 
     private static string ProductBody(string eventType, WebhookPayload payload) =>
@@ -148,15 +149,9 @@ public class WebhookDispatchService(
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(10));
-                using var content = new StringContent(json, Encoding.UTF8, "application/json");
-                using var response = await httpClient.PostAsync(url, content, cts.Token);
-
-                if (response.IsSuccessStatusCode)
-                    return;
-
-                // A rejection is not retried; see below the try
-                lastException = new HttpRequestException(
-                    $"Webhook target returned HTTP {(int)response.StatusCode}", null, response.StatusCode);
+                await httpClient.PostToUserEndpointAsync(
+                    new Uri(url), () => new StringContent(json, Encoding.UTF8, "application/json"), cts.Token);
+                return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -168,7 +163,7 @@ public class WebhookDispatchService(
             }
 
             // Outside the try, or the catch above would swallow it and retry a misconfigured target
-            if (lastException is not null && IsRejection(lastException))
+            if (IsRejection(lastException))
                 throw lastException;
         }
 

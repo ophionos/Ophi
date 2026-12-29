@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using Ophi.Infrastructure.Scraping.Adapters;
+
 namespace Ophi.Infrastructure.Scraping;
 
 /// <summary>
@@ -24,6 +27,13 @@ internal record BrowserProfile(
 /// </summary>
 internal static class BrowserProfiles
 {
+    /// <summary>
+    /// Whether a store's own User-Agent can be sent. A line break or a non-ASCII character makes the HTTP
+    /// client and the browser throw, which would fail every scrape of that store.
+    /// </summary>
+    public static bool IsUsable([NotNullWhen(true)] string? userAgent) =>
+        !string.IsNullOrWhiteSpace(userAgent) && userAgent.Length <= StoreConfig.CustomUserAgentMaxLength && userAgent.All(c => c is >= ' ' and <= '~');
+
     // Chrome/Edge Accept includes avif, webp, apng, and signed-exchange
     private const string ChromeAccept =
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";

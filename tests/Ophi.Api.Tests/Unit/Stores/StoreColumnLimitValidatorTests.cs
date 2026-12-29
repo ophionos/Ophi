@@ -1,3 +1,4 @@
+using FluentAssertions;
 using FluentValidation.TestHelper;
 using Ophi.Api.Features.Stores;
 
@@ -72,4 +73,26 @@ public class StoreColumnLimitValidatorTests
         result.ShouldNotHaveValidationErrorFor(x => x.DomainPatterns);
         result.ShouldNotHaveValidationErrorFor(x => x.PriceLocale);
     }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (X11; Linux)", true)]
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    [InlineData("Bröwser", false)]
+    [InlineData("Browser\r\nX-Injected: 1", false)]
+    [InlineData("Browser\n", false)]
+    public void CreateStore_UserAgent_MustBePlainAscii(string? userAgent, bool valid)
+    {
+        var result = new CreateStore.Validator().TestValidate(Create() with { CustomUserAgent = userAgent });
+
+        if (valid) result.ShouldNotHaveValidationErrorFor(x => x.CustomUserAgent);
+        else result.ShouldHaveValidationErrorFor(x => x.CustomUserAgent);
+    }
+
+    [Theory]
+    [InlineData("$.offers[?search(@.name, '(a+)+$')].price")]
+    [InlineData("$.offers[?match(@.name, '(a+)+$')].price")]
+    public void CreateStore_JsonPathRunningARegex_FailsValidation(string path) =>
+        new CreateStore.Validator().TestValidate(Create() with { Selectors = CreateSelectors() with { PriceJsonPaths = [path] } })
+            .Errors.Should().ContainSingle(e => e.ErrorMessage == "Invalid JSONPath expression");
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using AngleSharp;
 using AngleSharp.Dom;
@@ -13,7 +14,7 @@ namespace Ophi.Infrastructure.Scraping;
 
 public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> logger, IStoreConfigProvider configProvider) : IScrapingService
 {
-    internal record FetchResult(string? Html, string? FinalUrl, int StatusCode, bool IsSuccess);
+    internal record FetchResult(string? Html, string? FinalUrl, int StatusCode, bool IsSuccess, bool TooLarge = false);
 
     // captureHtml is part of the interface but moot here: the HTTP fetch already holds the page HTML in
     // memory, so the generic path returns FetchedHtml unconditionally (no extra round-trip to gate).
@@ -35,7 +36,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
 
             if (string.IsNullOrEmpty(fetch.Html))
             {
-                return ScrapingResult.Failure("Failed to fetch page content", ScrapeErrorCategory.ParseError, fetch.StatusCode);
+                return ScrapingResult.Failure(fetch.TooLarge ? "The page exceeds the size limit" : "Failed to fetch page content", ScrapeErrorCategory.ParseError, fetch.StatusCode) with { BrowserCannotHelp = fetch.TooLarge };
             }
 
             var config = storeConfig?.Selectors ?? configProvider.GetGenericConfig().Selectors;
@@ -133,9 +134,9 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         catch (HttpRequestException ex)
         {
             logger.LogError(ex, "Network error scraping {Url}", url);
-            return ScrapingResult.Failure($"Network error: {ex.Message}", ScrapeErrorCategory.NetworkError);
+            return ScrapingResult.Failure($"Network error: {ex.Message}", ScrapeErrorCategory.NetworkError) with { BrowserCannotHelp = IsUnreachable(ex) };
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(ex, "Request timed out for {Url}", url);
             return ScrapingResult.Failure("Request timed out", ScrapeErrorCategory.NetworkError);
@@ -163,7 +164,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
 
             if (string.IsNullOrEmpty(fetch.Html))
             {
-                return ScrapingResult.Failure("Failed to fetch page content", ScrapeErrorCategory.ParseError, fetch.StatusCode);
+                return ScrapingResult.Failure(fetch.TooLarge ? "The page exceeds the size limit" : "Failed to fetch page content", ScrapeErrorCategory.ParseError, fetch.StatusCode) with { BrowserCannotHelp = fetch.TooLarge };
             }
 
             return await ParseWithConfigAsync(
@@ -177,9 +178,9 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         catch (HttpRequestException ex)
         {
             logger.LogError(ex, "Network error scraping {Url} with config {StoreId}", url, config.Id);
-            return ScrapingResult.Failure($"Network error: {ex.Message}", ScrapeErrorCategory.NetworkError);
+            return ScrapingResult.Failure($"Network error: {ex.Message}", ScrapeErrorCategory.NetworkError) with { BrowserCannotHelp = IsUnreachable(ex) };
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(ex, "Request timed out for {Url} with config {StoreId}", url, config.Id);
             return ScrapingResult.Failure("Request timed out", ScrapeErrorCategory.NetworkError);
@@ -287,6 +288,15 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         return ScrapingResult.Failure($"HTTP {statusCode}", category, statusCode);
     }
 
+    private static bool IsUnreachable(HttpRequestException ex) =>
+        ex.InnerException is SocketException
+        {
+            SocketErrorCode: SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData
+                or SocketError.ConnectionRefused or SocketError.HostUnreachable or SocketError.NetworkUnreachable
+        };
+
+    private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(60);
+
     private const long MaxResponseSizeBytes = 10 * 1024 * 1024; // 10 MB
 
     /// <summary>
@@ -327,7 +337,7 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("Upgrade-Insecure-Requests", "1");
 
-        if (customUserAgent != null)
+        if (BrowserProfiles.IsUsable(customUserAgent))
         {
             // Use conservative headers that don't assume a specific browser engine
             request.Headers.Add("User-Agent", customUserAgent);
@@ -353,6 +363,11 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
             }
         }
 
+        // HttpClient.Timeout ends with the headers, and a server can send its body one byte at a time.
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(FetchTimeout);
+        cancellationToken = limited.Token;
+
         using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var statusCode = (int)response.StatusCode;
         var finalUrl = response.RequestMessage?.RequestUri?.ToString();
@@ -365,12 +380,20 @@ public class ScrapingService(HttpClient httpClient, ILogger<ScrapingService> log
         if (response.Content.Headers.ContentLength > MaxResponseSizeBytes)
         {
             logger.LogWarning("Response from {Url} exceeds size limit ({Size} bytes)", url, response.Content.Headers.ContentLength);
-            return new FetchResult(null, finalUrl, statusCode, true);
+            return new FetchResult(null, finalUrl, statusCode, true, TooLarge: true);
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var body = new MemoryStream();
-        await new LimitedStream(stream, MaxResponseSizeBytes).CopyToAsync(body, cancellationToken);
+        try
+        {
+            await new LimitedStream(stream, MaxResponseSizeBytes).CopyToAsync(body, cancellationToken);
+        }
+        catch (ResponseTooLargeException)
+        {
+            logger.LogWarning("Response from {Url} exceeds size limit", url);
+            return new FetchResult(null, finalUrl, statusCode, true, TooLarge: true);
+        }
         var encoding = HtmlCharset.Detect(
             response.Content.Headers.ContentType?.CharSet, body.GetBuffer().AsSpan(0, (int)body.Length));
         body.Position = 0;

@@ -235,7 +235,7 @@ public class DependencyInjectionTests
             ["POSTGRES_CONNECTION"] = "Host=unused"
         }));
         // Registered after AddInfrastructure so it also replaces the per-client primary handlers
-        // (UsePublicAddressesOnly); ConfigureHttpClientDefaults runs first and would lose to them.
+        // (PublicAddressHandler); ConfigureHttpClientDefaults runs first and would lose to them.
         services.ConfigureAll<HttpClientFactoryOptions>(o =>
             o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = new StubHandler()));
         return (services.BuildServiceProvider(), logs);

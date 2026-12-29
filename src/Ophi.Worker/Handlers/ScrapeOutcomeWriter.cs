@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Services;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Persistence;
+using Ophi.Infrastructure.Persistence.Configurations;
 
 namespace Ophi.Worker.Handlers;
 
@@ -160,7 +162,8 @@ internal static class ScrapeOutcomeWriter
         ProductId = productId,
         ProductUrlId = productUrlId,
         Success = false,
-        Error = error,
+        // The text can quote the page or a server's reply; a row that does not fit would lose the outcome.
+        Error = error is null ? null : TextTruncator.Truncate(error, ScrapeLogConfiguration.ErrorMaxLength),
         DurationMs = (int)durationMs,
         StoreDomain = storeDomain
     };

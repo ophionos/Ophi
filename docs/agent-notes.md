@@ -481,7 +481,16 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   `NewPageAsync` with no context open. Open contexts are counted per driver generation through
   `IBrowserContext.Close`, so callers must close the **context**, not only the page, or every recycle
   waits (logged once per generation). `PlaywrightDriverRecycleTests` (Integration trait) proves the old
-  driver process exits.
+  driver process exits. Both also end after 5 idle minutes (about 250 MiB).
+- **A hostile page must cost one failure, not a slot or the process.** `HtmlCharset.ParseAsync` stops the
+  parser after 5 s (60 KB of unclosed tags became gigabytes), `FetchTimeout` covers a body sent byte by byte,
+  and `HybridScrapingService.Deadline` (4 min, below the message timeout) records the rest as `NetworkError`.
+  Text patterns run on whole pages: no two adjacent `\s*`, and no JSONPath `search()`/`match()`.
+- **`BrowserCannotHelp` and `RateLimited` skip the Playwright fallback.** A 404 does not: some stores answer
+  the plain client with one, and `NotFound` pauses the URL.
+- **`PublicAddressHandler` keeps no cookies and follows no redirects.** `PageRedirectHandler` does both per
+  page load; `PostToUserEndpointAsync` re-sends a moved webhook's POST (the framework makes it a GET and calls
+  the page it lands on a success) and never reads the reply.
 - **Empty 2xx:** `client.ts` special-cases body-less `202`/`204`; treating them as errors once showed a
   false "Failed to retry scrape" toast.
 - **TimeProvider:** production code uses injected `TimeProvider` (static Wolverine handlers take it as a

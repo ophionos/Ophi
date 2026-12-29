@@ -8,7 +8,8 @@ namespace Ophi.Infrastructure.Scraping;
 /// Manages the Playwright driver and browser as a singleton, reused across scraping requests.
 /// Resets after a crash, and replaces both after <c>maxContextsPerBrowser</c> contexts or
 /// <c>maxBrowserAge</c>, once no context is open (#132): the node driver grows for as long as it
-/// lives (about 100 MiB/day on the worker), and only ending the process returns that memory.
+/// lives (about 100 MiB/day on the worker), and only ending the process returns that memory. Both also end
+/// after <see cref="IdleTimeout"/> without an open context: an idle browser holds about 250 MiB.
 /// </summary>
 public sealed class PlaywrightBrowserManager(
     ILogger<PlaywrightBrowserManager> logger,
@@ -24,6 +25,8 @@ public sealed class PlaywrightBrowserManager(
     public const int DefaultMaxContextsPerBrowser = 200;
     public static readonly TimeSpan DefaultMaxBrowserAge = TimeSpan.FromHours(6);
 
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(5);
+
     private readonly Func<PinnedSocksProxy> _startProxy = startProxy ?? (() => PinnedSocksProxy.Start(upstream: upstream));
     private readonly Func<Task<IPlaywright>> _createPlaywright = createPlaywright ?? Playwright.CreateAsync;
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -37,6 +40,7 @@ public sealed class PlaywrightBrowserManager(
     {
         public readonly DateTimeOffset StartedAt = startedAt;
         public int OpenContexts;
+        public ITimer? IdleTimer;
         public int ContextsCreated;
         public bool LoggedRecycleBlocked;
     }
@@ -59,7 +63,7 @@ public sealed class PlaywrightBrowserManager(
 
         try
         {
-            var ua = userAgent ?? BrowserProfiles.GetRandom().UserAgent;
+            var ua = BrowserProfiles.IsUsable(userAgent) ? userAgent : BrowserProfiles.GetRandom().UserAgent;
 
             // Create a new context with realistic settings to avoid bot detection
             var context = await browser.NewContextAsync(new BrowserNewContextOptions
@@ -69,9 +73,11 @@ public sealed class PlaywrightBrowserManager(
                 Locale = "en-US",
                 TimezoneId = "America/New_York",
                 JavaScriptEnabled = true,
+                // A download would be written to the server's disk.
+                AcceptDownloads = false,
                 StorageState = storageState
             });
-            context.Close += (_, _) => Interlocked.Decrement(ref generation.OpenContexts);
+            context.Close += (_, _) => ReleaseContext(generation);
             closeTracked = true;
 
             // Remove the webdriver flag that bot detectors check
@@ -81,7 +87,7 @@ public sealed class PlaywrightBrowserManager(
         }
         catch (Exception ex)
         {
-            if (!closeTracked) Interlocked.Decrement(ref generation.OpenContexts);
+            if (!closeTracked) ReleaseContext(generation);
 
             // Browser process may have crashed — reset so the next call gets a fresh browser
             logger.LogWarning(ex, "Browser page creation failed, resetting browser state for recovery");
@@ -126,8 +132,39 @@ public sealed class PlaywrightBrowserManager(
 
             var generation = _generation!;
             Interlocked.Increment(ref generation.OpenContexts);
+            generation.IdleTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             generation.ContextsCreated++;
             return (_browser!, generation);
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
+    private static void ReleaseContext(BrowserGeneration generation)
+    {
+        if (Interlocked.Decrement(ref generation.OpenContexts) == 0)
+            generation.IdleTimer?.Change(IdleTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task CloseIfIdleAsync(BrowserGeneration generation)
+    {
+        try
+        {
+            await _initLock.WaitAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            // A context reserved since the timer fired keeps the browser; its close starts the timer again.
+            if (_generation != generation || Volatile.Read(ref generation.OpenContexts) != 0) return;
+            await ResetCoreAsync();
+            logger.LogInformation("Closed the idle Playwright browser");
         }
         finally
         {
@@ -163,7 +200,10 @@ public sealed class PlaywrightBrowserManager(
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
                 ]
             });
-            _generation = new BrowserGeneration(_time.GetUtcNow());
+            var generation = new BrowserGeneration(_time.GetUtcNow());
+            generation.IdleTimer = _time.CreateTimer(
+                _ => _ = CloseIfIdleAsync(generation), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _generation = generation;
 
             logger.LogInformation("Playwright browser initialized (Chromium {Version})", _browser.Version);
         }
@@ -205,6 +245,7 @@ public sealed class PlaywrightBrowserManager(
     /// </summary>
     private async Task ResetCoreAsync()
     {
+        _generation?.IdleTimer?.Dispose();
         _generation = null;
 
         if (_browser != null)
@@ -230,6 +271,7 @@ public sealed class PlaywrightBrowserManager(
     {
         if (_disposed) return;
         _disposed = true;
+        _generation?.IdleTimer?.Dispose();
 
         if (_browser != null)
         {

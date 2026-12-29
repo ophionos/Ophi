@@ -140,4 +140,50 @@ public class ScrapingServiceResilienceTests
         result.ErrorCategory.Should().Be(ScrapeErrorCategory.BlockedDestination);
         result.Error.Should().NotContain("10.0.0.7");
     }
+
+    [Fact]
+    public async Task ScrapeProductAsync_PageThatExplodesInTheParser_FailsWithinTheParseLimit()
+    {
+        // 2000 unclosed <i>, each copied into 10000 paragraphs: 60 KB that needed gigabytes.
+        const string url = "https://example.com/bomb";
+        var html = "<p>" + string.Concat(Enumerable.Range(0, 2000).Select(i => $"<i x={i}>"))
+            + string.Concat(Enumerable.Repeat("<p>x", 10_000));
+        _mockHttp.When(url).Respond("text/html", html);
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("too long to parse");
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_StoreUserAgentThatCannotBeSent_UsesABuiltInOne()
+    {
+        const string url = "https://ua.example/item";
+        var provider = new Mock<IStoreConfigProvider>();
+        provider.Setup(x => x.GetConfigForUrl(url)).Returns(new StoreConfig
+        {
+            Id = "ua", Name = "ua", DomainPatterns = ["ua.example"], CustomUserAgent = "Bröwser\n1",
+            Selectors = new StoreSelectorConfig { PriceSelectors = [".price"], NameSelectors = ["h1"], ImageSelectors = [] }
+        });
+        _mockHttp.When(url).Respond("text/html", "<h1>Tent</h1><p class=price>$10.00</p>");
+        var service = new ScrapingService(_mockHttp.ToHttpClient(), new Mock<ILogger<ScrapingService>>().Object, provider.Object);
+
+        var result = await service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Price.Should().Be(10m);
+    }
+
+    [Fact]
+    public async Task ScrapeProductAsync_HostThatRefusesTheConnection_RulesOutTheBrowser()
+    {
+        const string url = "https://example.com/down";
+        _mockHttp.When(url).Throw(new HttpRequestException("refused",
+            new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused)));
+
+        var result = await _service.ScrapeProductAsync(url, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ErrorCategory.Should().Be(ScrapeErrorCategory.NetworkError);
+        result.BrowserCannotHelp.Should().BeTrue();
+    }
 }
