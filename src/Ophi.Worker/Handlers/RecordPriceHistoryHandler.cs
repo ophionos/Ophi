@@ -43,7 +43,7 @@ public static class RecordPriceHistoryHandler
 
         var pricePoint = new PricePoint
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ProductId = @event.ProductId,
             ProductUrlId = @event.ProductUrlId,
             Price = urlPrice,

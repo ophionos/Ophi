@@ -73,7 +73,8 @@ other kind of fact. Link to owners; don't restate them here.
   alert claim had committed, the retry found the alert in cooldown and it was never sent. Do not use
   `MultipleHandlerBehavior.Separated` instead; it gives each handler its own queue and loses the serial
   `events` queue. The `price_changed` webhook has its own `webhooks` queue, so a hanging target does not
-  hold back alert checks. Guard: `CrossProcessDeliveryTests`.
+  hold back alert checks. `PriceUpdatedHandler` sends it only when the price changed; history and alerts
+  still get every check (`Alert.TrackReference`). Guard: `CrossProcessDeliveryTests`.
 - **Basket alerts reuse that shape, not the product rows.** `CheckBasketAlertsHandler` runs on the
   same price update (serial `events` queue), computes totals through `BasketTotalsReader` (the
   one place that loads a basket for `BasketTotals`), and claims under the `BasketAlert` xmin token like
@@ -317,6 +318,7 @@ other kind of fact. Link to owners; don't restate them here.
   `PriceSeriesLoader`). "No later point before T" gives the same rows but is quadratic in the history: the
   watchlist took 9 s with 300 products and two years of prices. In a filter use a scalar
   `OrderByDescending(…).Select(…).FirstOrDefault()`; `SelectMany(… Take(1))` becomes a `ROW_NUMBER` over the whole table.
+  Filter the lookup by `ProductUrlId` alone: adding `ProductId` makes Postgres BitmapAnd two indexes and sort.
   The compose database runs with `jit=off`, because Postgres overestimates these queries and compiled each for ~700 ms.
 - **"Old price" reads `ProductUrl.LastSucceededAt`, never `LastCheckedAt`.** A failed check moves
   `LastCheckedAt`, and price points are written only when the price changes, so neither tells when a
@@ -364,6 +366,8 @@ missing Postgres can't silently drop provider coverage. Known classes:
   by a raw-SQL insert test.
 - `ExecuteUpdate` paths (`ApiKeyAuthenticationHandler.TouchLastUsedAsync`, `MarkAllNotificationsRead`,
   `PriceCheckDispatcher`) bypass `BaseEntity.UpdatedAt` stamping by design.
+- **Do not index `ProductUrls.LastCheckedAt`.** Every check writes it; an indexed column rules out HOT updates,
+  so each check would rewrite every index entry, the trigram GIN included.
 
 ## Auth & security invariants
 

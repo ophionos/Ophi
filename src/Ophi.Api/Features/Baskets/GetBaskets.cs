@@ -60,7 +60,7 @@ public static class GetBaskets
     public static void MapGetBasketsEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapGet("/api/v1/baskets", async (IMessageBus bus, HttpContext context) =>
         {
-            var result = await bus.InvokeAsync<Response>(new Query(context.User.GetUserId()));
+            var result = await bus.InvokeAsync<Response>(new Query(context.User.GetUserId()), context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetBaskets")

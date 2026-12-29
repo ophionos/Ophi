@@ -264,6 +264,21 @@ describe('ApiClient', () => {
 			expect(result).toEqual(mockResponse);
 		});
 
+		it('should send includeCounts=false only when counts are not wanted', async () => {
+			vi.mocked(fetch).mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: () => Promise.resolve({ items: [] })
+			} as Response);
+
+			await api.getProducts({ includeCounts: false });
+			await api.getProducts({ includeCounts: true });
+
+			expect(vi.mocked(fetch).mock.calls.at(-2)?.[0]).toContain('includeCounts=false');
+			expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).not.toContain('includeCounts');
+			vi.mocked(fetch).mockReset();
+		});
+
 		it('should include tagId query param when provided', async () => {
 			const mockResponse = { items: [], total: 0 };
 			vi.mocked(fetch).mockResolvedValueOnce({

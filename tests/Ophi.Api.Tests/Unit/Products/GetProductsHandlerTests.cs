@@ -51,6 +51,24 @@ public class GetProductsHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_IncludeCountsFalse_ReturnsItemsAndTotalWithoutCounts()
+    {
+        _dbContext.Products.Add(CreateProduct("Product 1", "https://example.com/1"));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(
+            new GetProducts.Query(_testUserId, IncludeCounts: false), TestContext.Current.CancellationToken);
+
+        result.Items.Should().ContainSingle();
+        result.Total.Should().Be(1);
+        new[]
+        {
+            result.AtLowestCount, result.PriceDropCount, result.WithAlertsCount, result.NeedsActionCount,
+            result.NearTargetCount, result.ProductCount, result.UrlCount
+        }.Should().AllSatisfy(count => count.Should().BeNull());
+    }
+
+    [Fact]
     public async Task Handle_WithProducts_ReturnsUserProducts()
     {
         // Arrange

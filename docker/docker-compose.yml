@@ -2,7 +2,8 @@ services:
   db:
     image: postgres:16-alpine
     # JIT compiles the watchlist queries for ~700 ms each to save nothing: they read few rows.
-    command: ["postgres", "-c", "jit=off"]
+    # wal_compression shrinks the full-page images that scrape writes put in the WAL (less disk wear).
+    command: ["postgres", "-c", "jit=off", "-c", "wal_compression=on"]
     volumes:
       - ophi-db:/var/lib/postgresql/data
     environment:

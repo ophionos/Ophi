@@ -32,7 +32,7 @@ public class ProductUrlConfiguration : IEntityTypeConfiguration<ProductUrl>
         builder.HasIndex(pu => new { pu.ProductId, pu.Url })
             .IsUnique();
 
-        builder.HasIndex(pu => pu.LastCheckedAt);
+        // No index on LastCheckedAt: every check writes it, and an indexed column rules out HOT updates.
         builder.HasIndex(pu => new { pu.ProductId, pu.Status });
 
         builder.HasMany(pu => pu.PriceHistory)

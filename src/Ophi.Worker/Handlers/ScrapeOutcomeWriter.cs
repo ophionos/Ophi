@@ -139,7 +139,7 @@ internal static class ScrapeOutcomeWriter
         string storeDomain,
         bool isOutOfStock = false) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = Guid.CreateVersion7(),
         ProductId = productId,
         ProductUrlId = productUrlId,
         Success = true,
@@ -156,7 +156,7 @@ internal static class ScrapeOutcomeWriter
         long durationMs,
         string storeDomain) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = Guid.CreateVersion7(),
         ProductId = productId,
         ProductUrlId = productUrlId,
         Success = false,

@@ -330,4 +330,31 @@ public class GetScrapeHealthHandlerTests : IDisposable
         _connection.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public async Task Handle_BucketedPercentiles_MatchExactValuesWithinOneBucket()
+    {
+        var product = CreateProduct();
+        var random = new Random(1);
+        var durations = Enumerable.Range(0, 500).Select(_ => random.Next(40, 9000)).ToList();
+        foreach (var duration in durations)
+            AddScrapeLog(product.Id, "shop.example", true, duration);
+        // Failures do not count towards the durations.
+        AddScrapeLog(product.Id, "shop.example", false, 100_000, "timeout");
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetScrapeHealth.Query { UserId = _testUserId }, TestContext.Current.CancellationToken);
+
+        durations.Sort();
+        double Exact(double percentile)
+        {
+            var index = percentile * (durations.Count - 1);
+            var lower = (int)Math.Floor(index);
+            return durations[lower] + (durations[(int)Math.Ceiling(index)] - durations[lower]) * (index - lower);
+        }
+
+        var domain = result.Domains.Should().ContainSingle().Subject;
+        domain.P50DurationMs.Should().BeApproximately(Exact(0.50), 10);
+        domain.P95DurationMs.Should().BeApproximately(Exact(0.95), 10);
+    }
 }

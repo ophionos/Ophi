@@ -138,4 +138,63 @@ describe('liveRefresh', () => {
 
 		expect(refresh).not.toHaveBeenCalled();
 	});
+
+	it('should coalesce a burst of scrape pushes into a leading and one trailing refresh', () => {
+		connected = true;
+		const refresh = vi.fn();
+		const cleanup = liveRefresh({ matches: () => true, refresh });
+
+		for (let i = 0; i < 20; i++) emit({ type: 'scrape-completed' });
+		expect(refresh).toHaveBeenCalledTimes(1);
+
+		vi.advanceTimersByTime(4999);
+		expect(refresh).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1);
+		expect(refresh).toHaveBeenCalledTimes(2);
+
+		vi.advanceTimersByTime(20000);
+		expect(refresh).toHaveBeenCalledTimes(2);
+		cleanup();
+	});
+
+	it('should allow at most one refresh per 5 s while scrape pushes keep coming', () => {
+		connected = true;
+		const refresh = vi.fn();
+		const cleanup = liveRefresh({ matches: () => true, refresh });
+
+		for (let second = 0; second < 15; second++) {
+			emit({ type: 'scrape-completed' });
+			vi.advanceTimersByTime(1000);
+		}
+
+		// At 0 s, then at 5, 10 and 15 s.
+		expect(refresh).toHaveBeenCalledTimes(4);
+		cleanup();
+	});
+
+	it('should refresh on every notification push, even during a scrape burst', () => {
+		connected = true;
+		const refresh = vi.fn();
+		const cleanup = liveRefresh({ matches: () => true, refresh });
+
+		emit({ type: 'scrape-completed' });
+		emit({ type: 'notification' });
+		emit({ type: 'notification' });
+
+		expect(refresh).toHaveBeenCalledTimes(3);
+		cleanup();
+	});
+
+	it('should drop the pending trailing refresh on cleanup', () => {
+		connected = true;
+		const refresh = vi.fn();
+		const cleanup = liveRefresh({ matches: () => true, refresh });
+
+		emit({ type: 'scrape-completed' });
+		emit({ type: 'scrape-completed' });
+		cleanup();
+		vi.advanceTimersByTime(10000);
+
+		expect(refresh).toHaveBeenCalledTimes(1);
+	});
 });
