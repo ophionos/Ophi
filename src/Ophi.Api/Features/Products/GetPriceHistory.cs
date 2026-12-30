@@ -15,7 +15,7 @@ public static class GetPriceHistory
         routes.MapGet("/api/v1/products/{id:guid}/history", async (Guid id, int? days, IMessageBus bus, HttpContext context) =>
         {
             var query = new Query(id, context.User.GetUserId(), Math.Clamp(days ?? 30, 1, 365));
-            var result = await bus.InvokeAsync<Response>(query);
+            var result = await bus.InvokeAsync<Response>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetPriceHistory")

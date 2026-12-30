@@ -46,28 +46,6 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
     }
 
     [Fact]
-    public async Task HandleAsync_WhenPriceUnchanged_SkipsDispatch()
-    {
-        // Arrange
-        var (product, productUrl) = TestEntityFactory.CreateProduct("Widget", TestUserId);
-        DbContext.Products.Add(product);
-        DbContext.ProductUrls.Add(productUrl);
-        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // OldPrice == NewPrice = no change
-        var @event = new PriceUpdatedEvent(product.Id, 80m, 80m, "USD");
-
-        // Act
-        await DispatchPriceChangedWebhookHandler.HandleAsync(
-            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
-
-        // Assert
-        _webhookDispatchServiceMock.Verify(
-            w => w.DispatchAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<WebhookPayload>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
-
-    [Fact]
     public async Task HandleAsync_WhenFirstTimePriceSeen_DispatchesPriceChanged()
     {
         // Arrange — OldPrice is null (first time product has a price)
@@ -90,34 +68,6 @@ public class DispatchPriceChangedWebhookHandlerTests : HandlerTestBase
                 It.Is<WebhookPayload>(p => p.OldPrice == null && p.NewPrice == 99m),
                 It.IsAny<CancellationToken>()),
             Times.Once);
-    }
-
-    [Fact]
-    public async Task HandleAsync_WhenProductMinUnchanged_SkipsDispatch_EvenIfNonMinUrlMoved()
-    {
-        // Multi-URL case: a non-min URL moved (UrlPrice changed) but the product MIN didn't.
-        // The price-changed webhook is about the headline product price; per-URL movement
-        // alone must not fire it. Lockdown for the URL-vs-product semantics fix.
-        var (product, productUrl) = TestEntityFactory.CreateProduct("Widget", TestUserId);
-        DbContext.Products.Add(product);
-        DbContext.ProductUrls.Add(productUrl);
-        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        var @event = new PriceUpdatedEvent(
-            ProductId: product.Id,
-            OldPrice: 50m,
-            NewPrice: 50m,           // product MIN unchanged
-            Currency: "USD",
-            ProductUrlId: productUrl.Id,
-            UrlPrice: 90m,           // a URL moved, but it isn't the MIN
-            UrlCurrency: "USD");
-
-        await DispatchPriceChangedWebhookHandler.HandleAsync(
-            new DispatchPriceChangedWebhookRequested(@event), DbContext, _webhookDispatchServiceMock.Object, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
-
-        _webhookDispatchServiceMock.Verify(
-            w => w.DispatchAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<WebhookPayload>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Fact]

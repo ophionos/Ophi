@@ -11,11 +11,17 @@ namespace Ophi.Worker.Handlers;
 [WolverineHandler]
 public static class PriceUpdatedHandler
 {
-    public static OutgoingMessages Handle(PriceUpdatedEvent @event) =>
-    [
-        new RecordPriceHistoryRequested(@event),
-        new CheckAlertsRequested(@event),
-        new CheckBasketAlertsRequested(@event),
-        new DispatchPriceChangedWebhookRequested(@event)
-    ];
+    public static OutgoingMessages Handle(PriceUpdatedEvent @event)
+    {
+        OutgoingMessages messages =
+        [
+            new RecordPriceHistoryRequested(@event),
+            new CheckAlertsRequested(@event),
+            new CheckBasketAlertsRequested(@event)
+        ];
+        // The webhook reports a change. History and alerts need every check (Alert.TrackReference).
+        if (!(@event.OldPrice.HasValue && @event.OldPrice.Value == @event.NewPrice))
+            messages.Add(new DispatchPriceChangedWebhookRequested(@event));
+        return messages;
+    }
 }

@@ -185,6 +185,7 @@ class ApiClient {
 		if (params?.needsAction) query.set('needsAction', 'true');
 		if (params?.nearTarget) query.set('nearTarget', 'true');
 		if (params?.storeId) query.set('storeId', params.storeId);
+		if (params?.includeCounts === false) query.set('includeCounts', 'false');
 		const qs = query.toString();
 		return this.request<ProductListResponse>(`/products${qs ? `?${qs}` : ''}`);
 	}
@@ -773,6 +774,8 @@ export interface GetProductsParams {
 	needsAction?: boolean;
 	nearTarget?: boolean;
 	storeId?: string;
+	/** False skips the account-wide counts, which are then null. Default true. */
+	includeCounts?: boolean;
 }
 
 export interface CustomField {
@@ -825,19 +828,19 @@ export interface Product {
 	lastSucceededAt?: string | null;
 }
 
-/** `total` and `items` follow the filters; every `*Count`, `productCount`, `urlCount` and `stores` is account-wide. */
+/** `total` and `items` follow the filters; every `*Count`, `productCount`, `urlCount` and `stores` is account-wide. The counts are null with `includeCounts: false`. */
 export interface ProductListResponse {
 	items: Product[];
 	total: number;
 	page: number;
 	pageSize: number;
-	atLowestCount: number;
-	priceDropCount: number;
-	withAlertsCount: number;
-	needsActionCount: number;
-	nearTargetCount: number;
-	productCount: number;
-	urlCount: number;
+	atLowestCount: number | null;
+	priceDropCount: number | null;
+	withAlertsCount: number | null;
+	needsActionCount: number | null;
+	nearTargetCount: number | null;
+	productCount: number | null;
+	urlCount: number | null;
 	stores: { storeId: string; name: string }[];
 }
 

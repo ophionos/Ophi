@@ -32,6 +32,12 @@ beforeEach(() => {
 });
 
 describe('dashboard loader', () => {
+	it('should skip the counts for the action card query', async () => {
+		await loadAt('http://localhost/dashboard');
+
+		expect(api.getProducts).toHaveBeenCalledWith({ needsAction: true, pageSize: 10, includeCounts: false });
+	});
+
 	it('should send priceDrop when the URL has filter=drop', async () => {
 		await loadAt('http://localhost/dashboard?filter=drop');
 

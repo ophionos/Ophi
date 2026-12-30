@@ -20,10 +20,6 @@ public static class DispatchPriceChangedWebhookHandler
         CancellationToken cancellationToken)
     {
         var @event = request.Update;
-        // Only dispatch when price actually changed (not same-value re-check)
-        if (@event.OldPrice.HasValue && @event.OldPrice.Value == @event.NewPrice)
-            return;
-
         var product = await dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductUrls)

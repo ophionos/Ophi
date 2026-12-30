@@ -109,7 +109,8 @@ public class PriceCheckDispatcher(
     /// The due URLs, oldest check first. Every condition belongs in this SQL, before the Take: a URL that is
     /// not due is not re-stamped, so it stays among the oldest, and enough of them (say, a user with weekly
     /// checks) would fill the batch and starve every URL that is due. The validator-floor cutoff is redundant
-    /// with the interval but lets the LastCheckedAt index narrow the scan.
+    /// with the interval but cheaply rules out recent checks before the joins' interval math. LastCheckedAt
+    /// is deliberately not indexed, so that stamping it stays a HOT update.
     /// </summary>
     internal static Task<List<Guid>> SelectDueProductUrlIdsAsync(
         IQueryable<ProductUrl> productUrls, DateTime now, int batchSize, CancellationToken cancellationToken)

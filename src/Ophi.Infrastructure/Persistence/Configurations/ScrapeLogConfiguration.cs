@@ -21,8 +21,6 @@ public class ScrapeLogConfiguration : IEntityTypeConfiguration<ScrapeLog>
         builder.Property(s => s.StoreDomain)
             .HasMaxLength(255);
 
-        builder.HasIndex(s => new { s.StoreDomain, s.CreatedAt });
-
         builder.HasIndex(s => new { s.ProductId, s.CreatedAt });
 
         builder.HasIndex(s => s.CreatedAt);

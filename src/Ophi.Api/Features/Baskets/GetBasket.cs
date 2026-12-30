@@ -17,7 +17,7 @@ public static class GetBasket
     public static void MapGetBasketEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapGet("/api/v1/baskets/{id:guid}", async (Guid id, IMessageBus bus, HttpContext context) =>
         {
-            var result = await bus.InvokeAsync<BasketDto>(new Query(id, context.User.GetUserId()));
+            var result = await bus.InvokeAsync<BasketDto>(new Query(id, context.User.GetUserId()), context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetBasket")

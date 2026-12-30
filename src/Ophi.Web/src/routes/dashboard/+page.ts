@@ -66,7 +66,7 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 	const [products, tagsResult, actionProducts, challenge] = await Promise.all([
 		client.getProducts(parseProductParams(url.searchParams)),
 		client.getTags(),
-		client.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE }),
+		client.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE, includeCounts: false }),
 		client.getChallengeAvailability().catch(() => ({ available: false }))
 	]);
 

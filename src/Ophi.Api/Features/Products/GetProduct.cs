@@ -17,7 +17,7 @@ public static class GetProduct
         routes.MapGet("/api/v1/products/{id:guid}", async (Guid id, IMessageBus bus, HttpContext context) =>
         {
             var query = new Query(id, context.User.GetUserId());
-            var result = await bus.InvokeAsync<Response>(query);
+            var result = await bus.InvokeAsync<Response>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetProduct")

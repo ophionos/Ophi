@@ -358,7 +358,7 @@ describe('Dashboard Page — needs your action', () => {
 		await waitFor(() => {
 			expect(api.retryScrapeProductUrl).toHaveBeenCalledWith('product-blocked', 'url-9');
 		});
-		expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true }));
+		expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true, includeCounts: false }));
 	});
 
 	it('should filter the table to the action rows when Show in table is clicked', async () => {
