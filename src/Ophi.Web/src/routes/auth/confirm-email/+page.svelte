@@ -47,7 +47,7 @@
 				Ophi
 			</a>
 			<h2 class="mt-4 text-2xl font-semibold text-gray-900 dark:text-white">
-				Confirm your new email
+				Confirm your email
 			</h2>
 		</div>
 
@@ -57,7 +57,7 @@
 					class="p-4 bg-success/10 border border-success/30 rounded-lg text-sm text-success"
 					data-testid="success-message"
 				>
-					Your sign-in email is now <strong>{confirmedEmail}</strong>.
+					<strong>{confirmedEmail}</strong> is confirmed. Sign in with it from now on.
 				</div>
 
 				<p class="text-center text-sm text-gray-600 dark:text-gray-400">
@@ -79,7 +79,7 @@
 				{/if}
 
 				<p class="text-sm text-gray-600 dark:text-gray-400">
-					Confirm to make this address the email you sign in with.
+					Confirm that this address belongs to your Ophi account.
 				</p>
 
 				<button
@@ -91,7 +91,7 @@
 					{#if loading}
 						<LoaderCircle size={18} class="animate-spin" />
 					{/if}
-					Confirm email change
+					Confirm email
 				</button>
 			{/if}
 		</div>

@@ -148,7 +148,7 @@ class ApiClient {
 	}
 
 	async me() {
-		return this.request<{ id: string; email: string; name: string }>('/auth/me');
+		return this.request<SessionUser>('/auth/me');
 	}
 
 	async forgotPassword(email: string) {
@@ -188,6 +188,18 @@ class ApiClient {
 		return this.request<{ email: string }>('/account/email/confirm', {
 			method: 'POST',
 			body: JSON.stringify({ token })
+		});
+	}
+
+	async resendEmailVerification() {
+		return this.request<void>('/account/email/verification', { method: 'POST' });
+	}
+
+	/** Ends every other session. This one gets a fresh cookie. */
+	async signOutEverywhere(revokeApiKeys: boolean) {
+		return this.request<{ apiKeysRevoked: number }>('/account/sign-out-everywhere', {
+			method: 'POST',
+			body: JSON.stringify({ revokeApiKeys })
 		});
 	}
 
@@ -756,6 +768,14 @@ class ApiClient {
 }
 
 export const api = new ApiClient();
+
+export interface SessionUser {
+	id: string;
+	email: string;
+	name: string;
+	/** Alert mail waits until the link mailed to this address is opened. */
+	emailUnverified?: boolean;
+}
 
 export interface BackupImportResult {
 	settingsRestored: boolean;

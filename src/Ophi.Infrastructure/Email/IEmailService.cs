@@ -13,6 +13,9 @@ public interface IEmailService
     /// <summary>Mails the link that confirms <paramref name="newEmail"/> as the login.</summary>
     Task SendEmailChangeConfirmationAsync(string newEmail, string token, CancellationToken cancellationToken = default);
 
+    /// <summary>Mails the link that confirms the address of a new account.</summary>
+    Task SendEmailVerificationAsync(string email, string token, CancellationToken cancellationToken = default);
+
     /// <summary>Tells the current address that a change to <paramref name="newEmail"/> was requested.</summary>
     Task SendEmailChangeNoticeAsync(string currentEmail, string newEmail, CancellationToken cancellationToken = default);
 

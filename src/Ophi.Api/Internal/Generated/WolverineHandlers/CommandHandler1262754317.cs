@@ -4,6 +4,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Ophi.Infrastructure.Email;
 using Wolverine.FluentValidation;
 
 namespace Ophi.Api.Generated.WolverineHandlers
@@ -15,22 +16,29 @@ namespace Ophi.Api.Generated.WolverineHandlers
         private readonly FluentValidation.IValidator<Ophi.Api.Features.Auth.Register.Command> _validatorOfCommand;
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Auth.Register.Handler> _loggerOfHandler;
+        private readonly Microsoft.Extensions.Logging.ILogger<Ophi.Infrastructure.Email.EmailService> _loggerOfEmailService;
         private readonly Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Identity.PasswordHasherOptions> _optionsOfPasswordHasherOptions;
+        private readonly Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Email.EmailSettings> _optionsOfEmailSettings;
         private readonly Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Settings.RegistrationSettings> _optionsOfRegistrationSettings;
+        private readonly Ophi.Infrastructure.Email.ISmtpClientFactory _smtpClientFactory;
         private readonly Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Auth.Register.Command> _failureActionOfCommand;
 
-        public CommandHandler1262754317(FluentValidation.IValidator<Ophi.Api.Features.Auth.Register.Command> validatorOfCommand, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Auth.Register.Handler> loggerOfHandler, Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Identity.PasswordHasherOptions> optionsOfPasswordHasherOptions, Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Settings.RegistrationSettings> optionsOfRegistrationSettings, Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Auth.Register.Command> failureActionOfCommand)
+        public CommandHandler1262754317(FluentValidation.IValidator<Ophi.Api.Features.Auth.Register.Command> validatorOfCommand, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Auth.Register.Handler> loggerOfHandler, Microsoft.Extensions.Logging.ILogger<Ophi.Infrastructure.Email.EmailService> loggerOfEmailService, Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Identity.PasswordHasherOptions> optionsOfPasswordHasherOptions, Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Email.EmailSettings> optionsOfEmailSettings, Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Settings.RegistrationSettings> optionsOfRegistrationSettings, Ophi.Infrastructure.Email.ISmtpClientFactory smtpClientFactory, Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Auth.Register.Command> failureActionOfCommand)
         {
             _validatorOfCommand = validatorOfCommand;
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfHandler = loggerOfHandler;
+            _loggerOfEmailService = loggerOfEmailService;
             _optionsOfPasswordHasherOptions = optionsOfPasswordHasherOptions;
+            _optionsOfEmailSettings = optionsOfEmailSettings;
             _optionsOfRegistrationSettings = optionsOfRegistrationSettings;
+            _smtpClientFactory = smtpClientFactory;
             _failureActionOfCommand = failureActionOfCommand;
         }
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
+            var emailService = new Ophi.Infrastructure.Email.EmailService(_optionsOfEmailSettings, _loggerOfEmailService, _smtpClientFactory);
             var passwordHasherOfUser = new Microsoft.AspNetCore.Identity.PasswordHasher<Ophi.Domain.Entities.User>(_optionsOfPasswordHasherOptions);
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
@@ -42,7 +50,7 @@ namespace Ophi.Api.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "Ophi.Api.Features.Auth.Register.Handler");
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Api.Features.Auth.Register.Handler");
             await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<Ophi.Api.Features.Auth.Register.Command>(_validatorOfCommand, _failureActionOfCommand, command).ConfigureAwait(false);
-            var handler = new Ophi.Api.Features.Auth.Register.Handler(ophiDbContext, passwordHasherOfUser, _optionsOfRegistrationSettings, _loggerOfHandler);
+            var handler = new Ophi.Api.Features.Auth.Register.Handler(ophiDbContext, passwordHasherOfUser, _optionsOfRegistrationSettings, emailService, context, _loggerOfHandler);
             
             // The actual message execution
             var outgoing1 = await handler.Handle(command, cancellation).ConfigureAwait(false);

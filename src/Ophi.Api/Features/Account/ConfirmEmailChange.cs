@@ -96,7 +96,7 @@ public static class ConfirmEmailChange
         .WithName("ConfirmEmailChange")
         .WithTags("Account")
         .WithSummary("Confirm an email change")
-        .WithDescription("Completes an email change with the token from the confirmation link (valid 24 hours). The token alone authorizes it, so the link works in any browser. Returns 409 if the address was registered by another account in the meantime. Sessions stay signed in; a session of the same user gets its cookie refreshed.")
+        .WithDescription("Completes an email change, or confirms the address of a new account, with the token from the confirmation link (valid 24 hours). The token alone authorizes it, so the link works in any browser. Returns 409 if the address was registered by another account in the meantime. Sessions stay signed in; a session of the same user gets its cookie refreshed.")
         .Produces(200)
         .AllowAnonymous()
         .RequireAuthLimits();

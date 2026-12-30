@@ -67,7 +67,7 @@ public static class SendBasketAlertNotificationHandler
         AppMetrics.AlertFiredTotal.WithLabels("basket").Inc();
 
         var user = alert.User;
-        if (user.EmailNotificationsEnabled)
+        if (user is { EmailNotificationsEnabled: true, EmailVerified: true })
         {
             outgoing.Add(new SendAlertEmailRequested(alert.Id, user.Email, user.Name, basketName, link,
                 @event.Total, @event.TargetTotal, @event.Currency, AlertCondition.Below, @event.Host));
