@@ -50,7 +50,8 @@ public static class RedenominateAlert
         string ProductCurrency,
         bool HasCurrencyMismatch,
         decimal? PreviousPrice,
-        string? ProductImageUrl
+        string? ProductImageUrl,
+        bool InStockOnly
     );
 
     public class Validator : AbstractValidator<Command>
@@ -124,7 +125,8 @@ public static class RedenominateAlert
                 // the only one — a future change to the rule cannot leave this slice stale.
                 alert.HasCurrencyMismatch(product.Currency),
                 product.PreviousPrice,
-                product.ImageUrl
+                product.ImageUrl,
+                alert.InStockOnly
             );
         }
     }

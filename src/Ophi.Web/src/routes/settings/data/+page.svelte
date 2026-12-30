@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api } from '#lib/api/client.ts';
+	import { api, type ImportProductsResponse } from '#lib/api/client.ts';
 	import { LoaderCircle, Download, FileUp } from 'lucide-svelte';
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { downloadBlob } from '#lib/utils/download.ts';
@@ -9,6 +9,8 @@
 	let importLoading = $state(false);
 	let importFileInput = $state<HTMLInputElement | null>(null);
 	let importErrors = $state<string[]>([]);
+	/** What the chosen file would do; nothing is saved until the user confirms. */
+	let pending = $state<{ file: File; preview: ImportProductsResponse } | null>(null);
 
 	async function handleExportProducts(format: 'csv' | 'json') {
 		exportLoading = true;
@@ -24,25 +26,46 @@
 		}
 	}
 
-	async function handleImportProducts(e: Event) {
+	const counts = (r: ImportProductsResponse) =>
+		[
+			`${r.added} added`,
+			...(r.skipped > 0 ? [`${r.skipped} skipped (already tracked)`] : []),
+			...(r.errors.length > 0 ? [`${r.errors.length} ${r.errors.length === 1 ? 'problem' : 'problems'}`] : [])
+		].join(', ');
+
+	async function handlePreviewImport(e: Event) {
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
+		pending = null;
+		await run(async () => {
+			const preview = await api.importProducts(file, { preview: true });
+			pending = { file, preview };
+			importErrors = preview.errors;
+		});
+		input.value = '';
+	}
+
+	async function handleConfirmImport() {
+		const file = pending?.file;
+		if (!file) return;
+		await run(async () => {
+			const result = await api.importProducts(file);
+			pending = null;
+			importErrors = result.errors;
+			toast.success(`Import complete: ${counts(result)}`);
+		});
+	}
+
+	async function run(action: () => Promise<void>) {
 		importLoading = true;
 		importErrors = [];
 		try {
-			const result = await api.importProducts(file);
-			const parts: string[] = [];
-			if (result.added > 0) parts.push(`${result.added} added`);
-			if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
-			if (result.errors.length > 0) parts.push(`${result.errors.length} errors`);
-			toast.success(`Import complete: ${parts.join(', ')}`);
-			importErrors = result.errors;
+			await action();
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to import products');
 		} finally {
 			importLoading = false;
-			input.value = '';
 		}
 	}
 </script>
@@ -97,9 +120,39 @@
 			accept=".csv"
 			class="hidden"
 			bind:this={importFileInput}
-			onchange={handleImportProducts}
+			onchange={handlePreviewImport}
 		/>
 	</div>
+
+	{#if pending}
+		<div
+			role="status"
+			class="p-3 rounded-md border border-gray-200 dark:border-gray-700 bg-surface-field text-sm text-gray-700 dark:text-gray-200 space-y-2"
+		>
+			<p>Nothing is saved yet. Importing {pending.file.name} would give: {counts(pending.preview)}.</p>
+			<div class="flex gap-2">
+				{#if pending.preview.added > 0}
+					<button
+						onclick={handleConfirmImport}
+						disabled={importLoading}
+						class="px-3 min-h-11 text-sm font-medium text-white bg-brand hover:bg-brand-hover rounded-md disabled:opacity-50"
+					>
+						Import
+					</button>
+				{/if}
+				<button
+					onclick={() => {
+						pending = null;
+						importErrors = [];
+					}}
+					disabled={importLoading}
+					class="px-3 min-h-11 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 disabled:opacity-50"
+				>
+					{pending.preview.added > 0 ? 'Cancel' : 'Close'}
+				</button>
+			</div>
+		</div>
+	{/if}
 
 	{#if importErrors.length > 0}
 		<!-- Focusable so that a long list scrolls from the keyboard. -->

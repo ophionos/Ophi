@@ -53,8 +53,12 @@ describe('BackupCard', () => {
 			target: { files: [file] }
 		});
 
-		expect(api.importBackup).toHaveBeenCalledWith(file);
-		const summary = await screen.findByRole('status');
+		expect(await screen.findByRole('status')).toHaveTextContent('Nothing is saved yet');
+		expect(api.importBackup).toHaveBeenCalledExactlyOnceWith(file, { preview: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+		await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('Nothing is saved yet'));
+		expect(vi.mocked(api.importBackup).mock.calls[1]).toEqual([file]);
+		const summary = screen.getByRole('status');
 		expect(summary).toHaveTextContent('5 products added');
 		expect(summary).toHaveTextContent('2 already tracked');
 		expect(summary).toHaveTextContent('imported paused');
@@ -71,6 +75,20 @@ describe('BackupCard', () => {
 		});
 
 		expect(await screen.findByRole('status')).not.toHaveTextContent('basket');
+	});
+
+	it('should drop the preview when cancelled', async () => {
+		vi.mocked(api.importBackup).mockResolvedValue(result);
+		render(BackupCard);
+		await fireEvent.change(screen.getByLabelText('Restore from a backup file'), {
+			target: { files: [new File(['{}'], 'ophi-backup.json')] }
+		});
+		await screen.findByRole('status');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		expect(screen.queryByRole('status')).not.toBeInTheDocument();
+		expect(api.importBackup).toHaveBeenCalledOnce();
 	});
 
 	it('should announce a failed restore', async () => {

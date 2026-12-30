@@ -344,10 +344,10 @@ class ApiClient {
 		return this.request<{ items: Alert[] }>('/alerts');
 	}
 
-	async createAlert(productId: string, targetPrice: number, condition: AlertCondition) {
+	async createAlert(productId: string, targetPrice: number, condition: AlertCondition, inStockOnly = false) {
 		return this.request<Alert>('/alerts', {
 			method: 'POST',
-			body: JSON.stringify({ productId, targetPrice, condition })
+			body: JSON.stringify({ productId, targetPrice, condition, inStockOnly })
 		});
 	}
 
@@ -690,10 +690,11 @@ class ApiClient {
 		return response;
 	}
 
-	async importProducts(file: File) {
+	/** With `preview` the server saves nothing and only reports what the import would do. */
+	async importProducts(file: File, { preview = false } = {}) {
 		const formData = new FormData();
 		formData.append('file', file);
-		const response = await fetch(`${API_BASE}/products/import`, {
+		const response = await fetch(`${API_BASE}/products/import${preview ? '?preview=true' : ''}`, {
 			method: 'POST',
 			credentials: 'include',
 			cache: 'no-store',
@@ -725,11 +726,14 @@ class ApiClient {
 		return response;
 	}
 
-	/** Merge-only restore: adds what the account lacks, never deletes or overwrites. */
-	async importBackup(file: File) {
+	/**
+	 * Merge-only restore: adds what the account lacks, never deletes or overwrites. With `preview` the
+	 * server saves nothing and only reports what the restore would do.
+	 */
+	async importBackup(file: File, { preview = false } = {}) {
 		const formData = new FormData();
 		formData.append('file', file);
-		const response = await fetch(`${API_BASE}/account/backup`, {
+		const response = await fetch(`${API_BASE}/account/backup${preview ? '?preview=true' : ''}`, {
 			method: 'POST',
 			credentials: 'include',
 			cache: 'no-store',
@@ -959,6 +963,8 @@ export interface ProductAlert {
 	hasCurrencyMismatch: boolean;
 	/** What a percent-drop alert measures from, in the product's currency: the highest price since it was set, resumed or last fired. */
 	referencePrice?: number | null;
+	/** Follows only the prices of stores that have it in stock. */
+	inStockOnly?: boolean;
 }
 
 export interface PriceHistory {
@@ -999,6 +1005,8 @@ export interface Alert {
 	hasCurrencyMismatch: boolean;
 	/** What a percent-drop alert measures from, in the product's currency: the highest price since it was set, resumed or last fired. */
 	referencePrice?: number | null;
+	/** Follows only the prices of stores that have it in stock. */
+	inStockOnly?: boolean;
 	productImageUrl?: string;
 }
 

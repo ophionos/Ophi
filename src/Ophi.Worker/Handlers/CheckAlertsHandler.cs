@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Ophi.Domain.Extensions;
 using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Settings;
@@ -35,13 +36,24 @@ public static class CheckAlertsHandler
             return [];
         }
 
+        if (alerts.Any(a => a.InStockOnly))
+        {
+            // Fills Product.ProductUrls of every alert: they share the one tracked product.
+            await dbContext.ProductUrls.Where(pu => pu.ProductId == @event.ProductId).LoadAsync(cancellationToken);
+        }
+
         var triggeredEvents = new List<AlertTriggeredEvent>();
         var changed = false;
 
         foreach (var alert in alerts)
         {
             var inCooldown = alert.IsInCooldown(cooldownPeriod, now);
-            if (alert.Product.CurrentPrice is { } seen)
+            // The product-level price (minimum across all URLs), not the URL-level price of the event, so
+            // alerts fire on the actual best price.
+            var currentPrice = alert.InStockOnly
+                ? alert.Product.GetBestPricedUrl(inStockOnly: true)?.CurrentPrice
+                : alert.Product.CurrentPrice;
+            if (currentPrice is { } seen)
             {
                 changed |= alert.AdoptCurrency(alert.Product.Currency, priced: true);
                 // Followed during the cooldown too, or a drop in it would be measured from too low a price.
@@ -53,9 +65,6 @@ public static class CheckAlertsHandler
             if (inCooldown)
                 continue;
 
-            // Use product-level CurrentPrice (minimum across all URLs) rather than
-            // the URL-level price from the event, so alerts fire on the actual best price
-            var currentPrice = alert.Product.CurrentPrice;
             if (currentPrice == null)
                 continue;
 

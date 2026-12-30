@@ -45,6 +45,12 @@ public class Alert : BaseEntity
     public bool CurrencyIsAssumed { get => _currencyIsAssumed; init => _currencyIsAssumed = value; }
 
     public AlertCondition Condition { get; init; }
+
+    /// <summary>
+    /// The alert follows the lowest price of the URLs that are in stock, not the headline price, which
+    /// keeps the last price of a sold-out URL. With none in stock it waits.
+    /// </summary>
+    public bool InStockOnly { get; init; }
     public bool IsActive { get => _isActive; init => _isActive = value; }
     public DateTime? LastTriggeredAt { get => _lastTriggeredAt; init => _lastTriggeredAt = value; }
     public int TriggerCount { get => _triggerCount; init => _triggerCount = value; }

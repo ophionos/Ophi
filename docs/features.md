@@ -69,6 +69,8 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
   self-hosted server). The URL is never returned by the API or put in a backup, because anyone who
   knows a public topic can read it. A self-hosted server on a private network is reachable only
   inside the operator's `Webhooks:AllowedNetworks`.
+- An alert can be set to fire **only when in stock**: it then follows the lowest price of the stores that
+  have the product, and waits while none does. The headline price keeps a sold-out store's last price.
 - `Alerts:MaxAlertsPerUser` (default 100) counts **active** alerts. Resuming a paused alert counts
   against it. Pausing keeps the trigger history. Both imports (CSV `target_price`, backup) create
   alerts beyond the cap as paused and say so.
@@ -83,6 +85,8 @@ name without a URL; a basket still points at the tracked product), skips with a 
 baskets by name (an existing basket keeps its quantities), and it restores settings only into an
 account with no products. The compose `web` service sets `BODY_SIZE_LIMIT=26M` so uploads above
 adapter-node's 512K default reach the API.
+
+Both imports show a preview first (`?preview=true`: the same code runs, nothing is saved).
 
 The CSV on the same page moves products only, of every status. `;`-separated and Windows-1252 files (European
 Excel) are read; an unclosed quote rejects the file. Columns: `url` (several stores of one product separated by
