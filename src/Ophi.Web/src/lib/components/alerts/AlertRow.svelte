@@ -81,6 +81,8 @@
 			return { text: `${now} · ${pct}% below ${formatPrice(reference, productCurrency)}`, reached: false };
 		}
 		const gap = alert.condition === 'below' ? productCurrentPrice - alert.targetPrice : alert.targetPrice - productCurrentPrice;
+		// The price shown can be one of a sold-out store, which this alert does not count.
+		if (gap <= 0 && alert.inStockOnly) return { text: `${now} · fires only while in stock`, reached: false };
 		if (gap <= 0) return { text: `${now} · target reached`, reached: true };
 		const side = alert.condition === 'below' ? 'above' : 'below';
 		return { text: `${now} · ${formatPrice(gap, productCurrency)} ${side} target`, reached: false };
@@ -155,7 +157,7 @@
 			>
 				{conditionLabels[alert.condition] ?? alert.condition}: {alert.condition === 'percentDrop'
 					? `${alert.targetPrice.toFixed(0)}%`
-					: formatPrice(alert.targetPrice, alert.currency)}
+					: formatPrice(alert.targetPrice, alert.currency)}{alert.inStockOnly ? ' · in stock only' : ''}
 			</p>
 			{#if distance}
 				<p

@@ -106,7 +106,7 @@ describe('AlertForm', () => {
 			await fireEvent.submit(form);
 
 			await waitFor(() => {
-				expect(onSubmit).toHaveBeenCalledWith(75, 'below');
+				expect(onSubmit).toHaveBeenCalledWith(75, 'below', false);
 			});
 		});
 
@@ -116,6 +116,7 @@ describe('AlertForm', () => {
 
 			const aboveRadio = screen.getByDisplayValue('above');
 			await fireEvent.click(aboveRadio);
+			await fireEvent.click(screen.getByRole('checkbox', { name: /Only when in stock/ }));
 
 			const input = screen.getByLabelText(/Target Price/);
 			await fireEvent.input(input, { target: { value: '150' } });
@@ -124,7 +125,7 @@ describe('AlertForm', () => {
 			await fireEvent.submit(form);
 
 			await waitFor(() => {
-				expect(onSubmit).toHaveBeenCalledWith(150, 'above');
+				expect(onSubmit).toHaveBeenCalledWith(150, 'above', true);
 			});
 		});
 	});

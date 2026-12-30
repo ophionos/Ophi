@@ -164,10 +164,10 @@
 		}
 	}
 
-	async function handleCreateAlert(targetPrice: number, condition: AlertCondition) {
+	async function handleCreateAlert(targetPrice: number, condition: AlertCondition, inStockOnly: boolean) {
 		const id = productId;
 		// A failed create propagates to AlertForm, which shows it next to the fields.
-		const created = await api.createAlert(id, targetPrice, condition);
+		const created = await api.createAlert(id, targetPrice, condition, inStockOnly);
 		if (id === productId) showAlertModal = false;
 		// The response carries the created alert — append it instead of refetching the product.
 		if (product?.id === id) {
@@ -182,7 +182,8 @@
 						active: created.active,
 						lastTriggered: created.lastTriggered,
 						currency: created.currency,
-						hasCurrencyMismatch: created.hasCurrencyMismatch
+						hasCurrencyMismatch: created.hasCurrencyMismatch,
+						inStockOnly: created.inStockOnly
 					}
 				]
 			};

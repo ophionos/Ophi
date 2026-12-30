@@ -93,7 +93,8 @@ public static class GetProduct
         DateTime? LastTriggered,
         string Currency,
         bool HasCurrencyMismatch,
-        decimal? ReferencePrice);
+        decimal? ReferencePrice,
+        bool InStockOnly);
 
     public record TagDto( Guid Id, string Name, string Color);
 
@@ -128,7 +129,8 @@ public static class GetProduct
                     a.LastTriggeredAt,
                     a.Currency,
                     a.HasCurrencyMismatch(product.Currency),
-                    Alert.ShownReference(a.Condition, a.ReferencePrice, a.Currency, product.Currency)
+                    Alert.ShownReference(a.Condition, a.ReferencePrice, a.Currency, product.Currency),
+                    a.InStockOnly
                 ))
                 .ToList();
 

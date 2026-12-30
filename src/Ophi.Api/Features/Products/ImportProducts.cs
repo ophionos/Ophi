@@ -25,7 +25,7 @@ public static class ImportProducts
 
     public static void MapImportProductsEndpoint(this IEndpointRouteBuilder routes)
     {
-        routes.MapPost("/api/v1/products/import", async (IMessageBus bus, HttpContext context, CancellationToken ct) =>
+        routes.MapPost("/api/v1/products/import", async (IMessageBus bus, HttpContext context, CancellationToken ct, bool preview = false) =>
         {
             var userId = context.User.GetUserId();
 
@@ -55,14 +55,14 @@ public static class ImportProducts
                 return Results.BadRequest(new { error = ex.Message });
             }
 
-            var result = await bus.InvokeAsync<ImportResponse>(new Command(rows) { UserId = userId }, ct);
+            var result = await bus.InvokeAsync<ImportResponse>(new Command(rows) { UserId = userId, Preview = preview }, ct);
             return Results.Ok(result);
         })
         .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes))
         .WithName("ImportProducts")
         .WithTags("Products")
         .WithSummary("Import products from CSV")
-        .WithDescription("Bulk import products from a CSV file. Required column: 'url'. Optional columns: 'name', 'target_price' (no thousands separators), 'currency' (3 letters), 'tags'. A 'url' cell may hold several URLs of one product, separated by ' | '. Duplicate URLs are skipped. Enqueues scrape jobs for new products.")
+        .WithDescription("Bulk import products from a CSV file. Required column: 'url'. Optional columns: 'name', 'target_price' (no thousands separators), 'currency' (3 letters), 'tags'. A 'url' cell may hold several URLs of one product, separated by ' | '. Duplicate URLs are skipped. Enqueues scrape jobs for new products. With ?preview=true nothing is saved: the response says what an import would do.")
         .Produces<ImportResponse>(200)
         .RequireAuthorization()
         .DisableAntiforgery();
@@ -78,6 +78,9 @@ public static class ImportProducts
     public record Command(IReadOnlyList<ImportRow> Rows)
     {
         public Guid UserId { get; init; }
+
+        /// <summary>Only report what the import would do.</summary>
+        public bool Preview { get; init; }
     }
 
     internal sealed class MissingUrlColumnException(string message) : Exception(message);
@@ -389,6 +392,13 @@ public static class ImportProducts
 
             if (alertsPaused > 0)
                 errors.Add($"{alertsPaused} alert(s) were imported paused: the account reached its limit of {maxAlerts} active alerts.");
+
+            if (command.Preview)
+            {
+                // Wolverine saves this context after the handler. The transaction rolls back when it is disposed.
+                dbContext.ChangeTracker.Clear();
+                return new ImportResponse(added, skipped, errors);
+            }
 
             if (added > 0)
             {

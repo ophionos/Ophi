@@ -43,7 +43,8 @@ public static class GetAlerts
         bool HasCurrencyMismatch,
         decimal? PreviousPrice,
         string? ProductImageUrl,
-        decimal? ReferencePrice
+        decimal? ReferencePrice,
+        bool InStockOnly
     );
 
     public class Handler(OphiDbContext dbContext, ILogger<Handler> logger)
@@ -74,6 +75,7 @@ public static class GetAlerts
                     a.Currency,
                     a.Condition,
                     a.IsActive,
+                    a.InStockOnly,
                     a.LastTriggeredAt
                 })
                 .ToListAsync(cancellationToken);
@@ -93,7 +95,8 @@ public static class GetAlerts
                     Alert.IsCurrencyMismatch(r.Currency, r.Condition, r.ProductCurrency),
                     r.PreviousPrice,
                     r.ProductImageUrl,
-                    Alert.ShownReference(r.Condition, r.ReferencePrice, r.Currency, r.ProductCurrency)
+                    Alert.ShownReference(r.Condition, r.ReferencePrice, r.Currency, r.ProductCurrency),
+                    r.InStockOnly
                 ))
                 .ToList();
 

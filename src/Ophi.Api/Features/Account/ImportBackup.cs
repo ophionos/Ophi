@@ -54,6 +54,9 @@ public static class ImportBackup
     public record Command(BackupBundle Bundle)
     {
         public Guid UserId { get; init; }
+
+        /// <summary>Only report what the restore would do.</summary>
+        public bool Preview { get; init; }
     }
 
     public record Response(
@@ -370,7 +373,8 @@ public static class ImportBackup
                         IsActive = active,
                         LastTriggeredAt = AsUtc(a.LastTriggeredAt),
                         TriggerCount = a.TriggerCount,
-                        CurrencyIsAssumed = a.CurrencyIsAssumed
+                        CurrencyIsAssumed = a.CurrencyIsAssumed,
+                        InStockOnly = a.InStockOnly
                     });
                     alertsAdded++;
                 }
@@ -383,6 +387,9 @@ public static class ImportBackup
                         pricePointsSkipped++;
                         continue;
                     }
+                    pricePointsAdded++;
+                    if (command.Preview) continue;
+
                     dbContext.PricePoints.Add(new PricePoint
                     {
                         Id = Guid.NewGuid(),
@@ -392,7 +399,6 @@ public static class ImportBackup
                         Currency = pp.Currency.ToUpperInvariant(),
                         RecordedAt = DateTime.SpecifyKind(pp.RecordedAt, DateTimeKind.Utc)
                     });
-                    pricePointsAdded++;
 
                     if (++unsavedPricePoints >= PricePointBatch)
                     {
@@ -550,13 +556,21 @@ public static class ImportBackup
                 warnings.Add($"{alertsPaused} alert(s) were imported paused: the account reached its limit of {maxAlerts} active alerts.");
             }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            if (tx is not null)
-                await tx.CommitAsync(cancellationToken);
+            if (command.Preview)
+            {
+                // Wolverine saves this context after the handler. The transaction rolls back when it is disposed.
+                dbContext.ChangeTracker.Clear();
+            }
+            else
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                if (tx is not null)
+                    await tx.CommitAsync(cancellationToken);
+            }
 
             logger.LogInformation(
-                "Backup imported for user {UserId}: {Added} products added, {Skipped} skipped",
-                userId, productsAdded, productsSkipped);
+                "Backup {Action} for user {UserId}: {Added} products added, {Skipped} skipped",
+                command.Preview ? "previewed" : "imported", userId, productsAdded, productsSkipped);
 
             return new Response(settingsRestored, tagsAdded, groupsAdded, storesAdded, storesKept,
                 productsAdded, productsSkipped, pricePointsAdded, alertsAdded, alertsPaused, shippingRatesRestored, basketsRestored, basketAlertsAdded, warnings);
@@ -688,7 +702,7 @@ public static class ImportBackup
     }
 
     public static void MapImportBackupEndpoint(this IEndpointRouteBuilder routes) =>
-        routes.MapPost("/api/v1/account/backup", async (IMessageBus bus, HttpContext context, CancellationToken ct) =>
+        routes.MapPost("/api/v1/account/backup", async (IMessageBus bus, HttpContext context, CancellationToken ct, bool preview = false) =>
         {
             if (!context.Request.HasFormContentType)
                 return Results.BadRequest(new { error = "Expected multipart/form-data with the backup file." });
@@ -724,7 +738,7 @@ public static class ImportBackup
             if (bundle is null)
                 return Results.BadRequest(new { error = "The file is not a valid Ophi backup." });
 
-            var result = await bus.InvokeAsync<Response>(new Command(bundle) { UserId = context.User.GetUserId() }, ct);
+            var result = await bus.InvokeAsync<Response>(new Command(bundle) { UserId = context.User.GetUserId(), Preview = preview }, ct);
             return Results.Ok(result);
         })
         .WithName("ImportBackup")
@@ -733,7 +747,8 @@ public static class ImportBackup
         .WithDescription("Adds what the file has that the account doesn't: tags and groups are reused by name, " +
                          "existing stores are kept, products whose URL is already tracked are skipped. " +
                          "Settings are restored only into an account with no products yet. Nothing is deleted or overwritten. Max 25 MB; a gzipped file may unpack to 200 MB. " +
-                         "An item the API would refuse is skipped and listed in warnings.")
+                         "An item the API would refuse is skipped and listed in warnings. " +
+                         "With ?preview=true nothing is saved: the response says what a restore would do.")
         .Produces<Response>(200)
         .WithMetadata(new RequestSizeLimitAttribute(MaxFileBytes))
         .RequireAuthorization()

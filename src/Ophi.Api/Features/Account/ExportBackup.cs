@@ -100,7 +100,7 @@ public static class ExportBackup
                 history[p.Id].Select(pp => new BackupPricePoint(pp.ProductUrlId, pp.Price, pp.Currency, pp.RecordedAt)).ToList(),
                 p.Alerts.OrderBy(a => a.CreatedAt).Select(a => new BackupAlert(
                     a.Condition.ToApiString(), a.TargetPrice, a.ReferencePrice, a.Currency, a.IsActive,
-                    a.LastTriggeredAt, a.TriggerCount, a.CurrencyIsAssumed)).ToList(),
+                    a.LastTriggeredAt, a.TriggerCount, a.CurrencyIsAssumed, a.InStockOnly)).ToList(),
                 p.Id
             )).ToList();
 

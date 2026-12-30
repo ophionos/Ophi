@@ -19,6 +19,8 @@ public class AlertConfiguration : IEntityTypeConfiguration<Alert>
             .IsRequired()
             .HasMaxLength(3);
 
+        builder.Property(a => a.InStockOnly).HasDefaultValue(false);
+
         builder.HasIndex(a => new { a.UserId, a.ProductId, a.IsActive });
     }
 }

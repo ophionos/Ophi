@@ -65,6 +65,58 @@ public class CheckAlertsHandlerTests : HandlerTestBase
 
     #endregion
 
+    #region In stock only
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task HandleAsync_TargetReachedOnlyByASoldOutUrl_FiresUnlessInStockOnly(bool inStockOnly, bool fires)
+    {
+        var product = CreateProduct("Test Product", 40m, 100m);
+        product.ProductUrls.Add(new ProductUrl { Url = "https://a.test/1", CurrentPrice = 40m, Currency = "USD", IsOutOfStock = true });
+        product.ProductUrls.Add(new ProductUrl { Url = "https://b.test/1", CurrentPrice = 60m, Currency = "USD" });
+        DbContext.Products.Add(product);
+        DbContext.Alerts.Add(InStockAlert(product, 50m, AlertCondition.Below, inStockOnly));
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        DbContext.ChangeTracker.Clear();
+
+        var result = await CheckAlertsHandler.HandleAsync(
+            new CheckAlertsRequested(new PriceUpdatedEvent(product.Id, 100m, 40m, "USD")), DbContext, _alertSettings,
+            TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+
+        result.Any().Should().Be(fires);
+    }
+
+    [Fact]
+    public async Task HandleAsync_InStockOnly_FiresAtTheLowestInStockPrice()
+    {
+        var product = CreateProduct("Test Product", 40m, 100m);
+        product.ProductUrls.Add(new ProductUrl { Url = "https://a.test/1", CurrentPrice = 40m, Currency = "USD", IsOutOfStock = true });
+        product.ProductUrls.Add(new ProductUrl { Url = "https://b.test/1", CurrentPrice = 80m, Currency = "USD" });
+        product.ProductUrls.Add(new ProductUrl { Url = "https://c.test/1", CurrentPrice = 30m, Currency = "EUR" });
+        product.ProductUrls.Add(new ProductUrl { Url = "https://d.test/1", CurrentPrice = 20m, Currency = "USD", Status = ProductUrlStatus.Paused });
+        DbContext.Products.Add(product);
+        DbContext.Alerts.Add(InStockAlert(product, 90m, AlertCondition.Below, true));
+        DbContext.Alerts.Add(InStockAlert(product, 20m, AlertCondition.PercentDrop, true, reference: 100m));
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        DbContext.ChangeTracker.Clear();
+
+        var result = await CheckAlertsHandler.HandleAsync(
+            new CheckAlertsRequested(new PriceUpdatedEvent(product.Id, 40m, 40m, "USD")), DbContext, _alertSettings,
+            TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+
+        result.Select(e => e.CurrentPrice).Should().Equal(80m, 80m);
+    }
+
+    private static Alert InStockAlert(
+        Product product, decimal target, AlertCondition condition, bool inStockOnly, decimal reference = 0) => new()
+    {
+        Id = Guid.NewGuid(), ProductId = product.Id, UserId = product.UserId, Currency = "USD",
+        TargetPrice = target, ReferencePrice = reference, Condition = condition, InStockOnly = inStockOnly
+    };
+
+    #endregion
+
     #region Above Condition Tests
 
     [Fact]

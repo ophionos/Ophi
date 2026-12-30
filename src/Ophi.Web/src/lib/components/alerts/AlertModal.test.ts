@@ -91,7 +91,7 @@ describe('AlertModal', () => {
 			await fireEvent.submit(form);
 
 			await waitFor(() => {
-				expect(onSave).toHaveBeenCalledWith(75, 'below');
+				expect(onSave).toHaveBeenCalledWith(75, 'below', false);
 			});
 		});
 	});

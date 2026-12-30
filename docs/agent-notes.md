@@ -52,6 +52,9 @@ other kind of fact. Link to owners; don't restate them here.
   - **An alert set before the product has a price adopts the first price's currency**
     (`Alert.CurrencyIsAssumed`, cleared in `CheckAlertsHandler`): nobody chose that "USD". A CSV row with
     a `currency` did choose, so it does not adopt.
+  - `Alert.InStockOnly` compares against `GetBestPricedUrl(inStockOnly: true)` instead of `CurrentPrice`, for
+    `TrackReference` too. An out-of-stock check emits no price event, and a restock does, so nothing else
+    has to wake the alert.
   - The only other alert writer is `SetAlertActive` (the `active` flag). Resume re-checks
     `MaxAlertsPerUser` (the cap counts active alerts, so pause → create → resume would bypass it), and
     on a concurrency conflict with the checker's xmin claim it reloads and reapplies once, then 409s
