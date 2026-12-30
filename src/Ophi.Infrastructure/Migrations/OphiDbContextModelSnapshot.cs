@@ -16,7 +16,7 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230011904_ConfirmExistingEmails";
+    public override string LastMigrationId => "20261230012522_AddWorkerHeartbeat";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -963,6 +963,22 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("WebhookTargets");
+            });
+
+        modelBuilder.Entity("Ophi.Domain.Entities.WorkerHeartbeat", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("StaleAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.ToTable("WorkerHeartbeats");
             });
 
         modelBuilder.Entity("Ophi.Domain.Entities.Alert", b =>

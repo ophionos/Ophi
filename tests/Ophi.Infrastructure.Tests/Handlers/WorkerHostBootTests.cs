@@ -66,6 +66,7 @@ public class WorkerHostBootTests : IDisposable
         typeof(SendAlertDiscordRequested),
         typeof(SendAlertWebhookRequested),
         typeof(WebhookRetryRequested),
+        typeof(AlertDeliveryFailed),
     ];
 
     [Fact]
@@ -166,7 +167,7 @@ public class WorkerHostBootTests : IDisposable
         {
             for (var attempt = 1; attempt <= WolverineConfig.DeliveryRetryDelays.Length; attempt++)
                 ContinuationAfter(attempt, ex).Should().Be("ScheduledRetryContinuation", $"attempt {attempt} failed");
-            ContinuationAfter(WolverineConfig.DeliveryRetryDelays.Length + 1, ex).Should().Be("MoveToErrorQueue");
+            ContinuationAfter(WolverineConfig.DeliveryRetryDelays.Length + 1, ex).Should().Be("CompositeContinuation", "it is dead-lettered and the user is told");
         }
         WolverineConfig.DeliveryRetryDelays.Aggregate(TimeSpan.Zero, (a, b) => a + b).Should().BeGreaterThan(TimeSpan.FromHours(3));
 

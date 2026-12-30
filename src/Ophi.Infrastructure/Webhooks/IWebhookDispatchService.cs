@@ -36,7 +36,7 @@ public interface IWebhookDispatchService
 {
     /// <summary>
     /// Dispatch to all matching, enabled targets for a user. Never throws for a target: it returns those that
-    /// failed for a reason that may pass (unreachable, 5xx, 408, 429), for the caller to publish or to ignore.
+    /// failed, for the caller to publish or to ignore.
     /// </summary>
     Task<WebhookRetryRequested[]> DispatchAsync(string eventType, Guid userId, WebhookPayload payload, CancellationToken ct = default);
 
@@ -45,10 +45,10 @@ public interface IWebhookDispatchService
     Task<WebhookRetryRequested[]> DispatchBasketAlertAsync(Guid userId, BasketAlertWebhookPayload payload, CancellationToken ct = default);
 
     /// <summary>
-    /// One retry. Throws while the failure may still pass; drops the message when the target rejects it, or was
-    /// deleted, disabled or unsubscribed meanwhile.
+    /// One retry. Throws while the failure may still pass (unreachable, 5xx, 408, 429). False when the target
+    /// rejects it; true when it took it, or was deleted, disabled or unsubscribed meanwhile.
     /// </summary>
-    Task RetryAsync(WebhookRetryRequested retry, CancellationToken ct = default);
+    Task<bool> RetryAsync(WebhookRetryRequested retry, CancellationToken ct = default);
 
     /// <summary>Send a synthetic test payload directly to a URL. Returns (success, errorMessage).</summary>
     Task<(bool Success, string? Error)> SendTestAsync(string url, CancellationToken ct = default);

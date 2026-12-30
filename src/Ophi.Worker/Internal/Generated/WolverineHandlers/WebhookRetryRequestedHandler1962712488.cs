@@ -31,7 +31,11 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "Ophi.Worker.Handlers.RetryWebhookHandler");
             
             // The actual message execution
-            await Ophi.Worker.Handlers.RetryWebhookHandler.HandleAsync(webhookRetryRequested, webhookDispatchService, cancellation).ConfigureAwait(false);
+            var outgoing1 = await Ophi.Worker.Handlers.RetryWebhookHandler.HandleAsync(webhookRetryRequested, webhookDispatchService, cancellation).ConfigureAwait(false);
+
+            
+            // Outgoing, cascaded message
+            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
         }
     }
 

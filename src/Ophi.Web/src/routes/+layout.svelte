@@ -20,6 +20,7 @@
 	import { tags } from '#lib/stores/tags.svelte.ts';
 	import SkipLink from '#lib/components/shared/SkipLink.svelte';
 	import OfflineBanner from '#lib/components/shared/OfflineBanner.svelte';
+	import StalledChecksBanner from '#lib/components/shared/StalledChecksBanner.svelte';
 	import VerifyEmailBanner from '#lib/components/shared/VerifyEmailBanner.svelte';
 	import { menuKeyNav } from '#lib/actions/menuKeyNav.ts';
 	import InstallPrompt from '#lib/components/shared/InstallPrompt.svelte';
@@ -483,6 +484,9 @@
 
 	{#if data.user}
 		<OfflineBanner />
+		{#if data.user.checksStalledSince}
+			<StalledChecksBanner since={data.user.checksStalledSince} />
+		{/if}
 		{#if data.user.emailUnverified}
 			<VerifyEmailBanner email={data.user.email} />
 		{/if}

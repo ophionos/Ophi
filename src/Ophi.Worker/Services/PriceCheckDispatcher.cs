@@ -38,6 +38,7 @@ public class PriceCheckDispatcher(
                 await exchangeRateRefresher.RefreshIfDueAsync(stoppingToken);
                 await DispatchPendingProductsAsync(stoppingToken);
                 await DispatchDueProductUrlsAsync(stoppingToken);
+                await StampHeartbeatAsync(stoppingToken);
                 // Last, so a worker that cannot reach its database turns unhealthy.
                 WriteHeartbeat();
             }
@@ -50,6 +51,25 @@ public class PriceCheckDispatcher(
         }
 
         logger.LogInformation("Price check dispatcher stopped");
+    }
+
+    private async Task StampHeartbeatAsync(CancellationToken cancellationToken)
+    {
+        using var scope = serviceProvider.CreateScope();
+        await StampHeartbeatAsync(scope.ServiceProvider.GetRequiredService<OphiDbContext>(), timeProvider.GetUtcNow().UtcDateTime,
+            TimeSpan.FromSeconds(_settings.DispatchIntervalSeconds), cancellationToken);
+    }
+
+    /// <summary>Unlike the file, which only the container's health check sees, this row reaches the users.</summary>
+    internal static async Task StampHeartbeatAsync(OphiDbContext dbContext, DateTime now, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        var staleAfter = WorkerHeartbeat.StaleAfterFor(now, interval);
+        var updated = await dbContext.WorkerHeartbeats.ExecuteUpdateAsync(
+            s => s.SetProperty(h => h.LastSeenAt, now).SetProperty(h => h.StaleAfter, staleAfter), cancellationToken);
+        if (updated > 0) return;
+
+        dbContext.WorkerHeartbeats.Add(new WorkerHeartbeat { LastSeenAt = now, StaleAfter = staleAfter });
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private void WriteHeartbeat()

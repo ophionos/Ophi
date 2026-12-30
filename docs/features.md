@@ -61,7 +61,10 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
 
 - Each channel (email, Discord, Telegram, Pushover, ntfy) has its own per-account switch. Turning one off
   silences only that channel; the in-app notification and webhooks still fire. Password-reset mail
-  and the SMTP test send ignore the email switch.
+  and the SMTP test send ignore the email switch. A new account gets alert mail once its address is confirmed.
+- A channel that still fails after about four hours of retries, or a webhook that rejects the call, leaves
+  one in-app notice until you mark it as read.
+- When the worker stops, every page says since when no price was checked.
 - Discord uses each user's own webhook URL. Telegram and Pushover use one operator bot/app; each user
   saves only a chat id or user key. Their settings cards are hidden when the server has no token.
   Both send plain text, so a product name cannot inject formatting.

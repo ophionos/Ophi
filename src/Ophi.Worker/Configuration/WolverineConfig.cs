@@ -10,6 +10,7 @@ using Wolverine.Configuration;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
 using Wolverine.Postgresql;
+using Wolverine.Runtime;
 using Wolverine.Runtime.Handlers;
 
 namespace Ophi.Worker.Configuration;
@@ -171,7 +172,8 @@ public static class WolverineConfig
                 {
                     chain.OnException<Exception>()
                         .ScheduleRetry(DeliveryRetryDelays.Select(Jitter).ToArray())
-                        .Then.MoveToErrorQueue();
+                        .Then.MoveToErrorQueue()
+                        .And(ReportFailedDeliveryAsync, "Tell the user that the alert was not delivered");
                     continue;
                 }
 
@@ -193,6 +195,25 @@ public static class WolverineConfig
             }
         }
     }
+
+    private static async ValueTask ReportFailedDeliveryAsync(IWolverineRuntime runtime, IEnvelopeLifecycle lifecycle, Exception exception)
+    {
+        if (FailureOf(lifecycle.Envelope?.Message) is not { } failure) return;
+        await using var scope = runtime.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(failure);
+    }
+
+    /// <summary>What to tell the user when one of <see cref="DeliveryMessages"/> is given up on.</summary>
+    internal static AlertDeliveryFailed? FailureOf(object? message) => message switch
+    {
+        SendAlertEmailRequested m => new("Email", m.AlertId),
+        SendAlertDiscordRequested m => new("Discord", m.AlertId),
+        SendAlertTelegramRequested m => new("Telegram", m.AlertId),
+        SendAlertPushoverRequested m => new("Pushover", m.AlertId),
+        SendAlertNtfyRequested m => new("ntfy", m.AlertId),
+        WebhookRetryRequested m => new("Webhook", WebhookTargetId: m.TargetId),
+        _ => null
+    };
 
     // ±20% jitter to prevent a thundering-herd of synchronized retries.
     private static TimeSpan Jitter(TimeSpan t)

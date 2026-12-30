@@ -24,6 +24,7 @@ public class OphiDbContext(DbContextOptions<OphiDbContext> options) : DbContext(
     public DbSet<Basket> Baskets => Set<Basket>();
     public DbSet<BasketAlert> BasketAlerts => Set<BasketAlert>();
     public DbSet<BasketItem> BasketItems => Set<BasketItem>();
+    public DbSet<WorkerHeartbeat> WorkerHeartbeats => Set<WorkerHeartbeat>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
