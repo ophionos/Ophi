@@ -1,3 +1,8 @@
+# Without a limit the logs grow until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
   db:
     image: postgres:16-alpine
@@ -11,6 +16,7 @@ services:
       - POSTGRES_USER=ophi
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-ophi}
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ophi -d ophi"]
       interval: 10s
@@ -30,6 +36,7 @@ services:
       - "5000:5000"
     environment:
       - DB_PROVIDER=postgres
+      - DOTNET_GCHeapHardLimit=0x18000000 # 384 MB
       - ConnectionStrings__Postgres=Host=db;Port=5432;Database=ophi;Username=ophi;Password=${POSTGRES_PASSWORD:-ophi}
       - APP_URL=${APP_URL:-http://localhost:3000}
       # Opt-in: trusting the bridge (e.g. 172.16.0.0/12) lets per-IP rate limits see the clients the
@@ -63,12 +70,21 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
       interval: 30s
       timeout: 3s
       retries: 3
-      start_period: 10s
+      # Migrations run before it answers; an index build on slow storage takes minutes.
+      start_period: 10m
+      start_interval: 2s
+    # The limits keep one hostile page or huge backup from taking down the host. The heap limit is
+    # lower than the container's, so .NET fails one request instead of being killed.
+    mem_limit: ${API_MEMORY_LIMIT:-768m}
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   worker:
     build:
@@ -76,6 +92,7 @@ services:
       dockerfile: docker/Dockerfile.worker
     environment:
       - DB_PROVIDER=postgres
+      - DOTNET_GCHeapHardLimit=0x18000000 # 384 MB
       - ConnectionStrings__Postgres=Host=db;Port=5432;Database=ophi;Username=ophi;Password=${POSTGRES_PASSWORD:-ophi}
       # Same value as the api: any link the worker ever puts in an email must point at the web UI.
       - APP_URL=${APP_URL:-http://localhost:3000}
@@ -96,6 +113,10 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    logging: *logging
+    # Room for Chromium next to the .NET heap; see api.
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1536m}
+    pids_limit: 1024
 
   web:
     build:
@@ -105,7 +126,7 @@ services:
       - "3000:3000"
     environment:
       - API_URL=http://api:5000
-      - ORIGIN=${ORIGIN:-http://localhost:3000}
+      - ORIGIN=${ORIGIN:-${APP_URL:-http://localhost:3000}}
       # adapter-node reads proxied request bodies with a 512K default; account backups (up to the
       # API's 25 MB limit) and CSV imports go through it on the way to /api.
       - BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-26M}
@@ -113,6 +134,11 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 384m
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   ophi-db:

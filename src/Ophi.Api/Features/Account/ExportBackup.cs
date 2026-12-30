@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -132,10 +133,18 @@ public static class ExportBackup
     // The import cap counts the whole multipart request, so leave room for its envelope.
     private const long PlainFileLimit = ImportBackup.MaxFileBytes - 64 * 1024;
 
+    // One per user: a bundle with a long history takes hundreds of MB until it is sent.
+    private static readonly ConcurrentDictionary<Guid, byte> Running = new();
+
     public static void MapExportBackupEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapGet("/api/v1/account/backup", async (IMessageBus bus, HttpContext context, TimeProvider time) =>
         {
-            var bundle = await bus.InvokeAsync<BackupBundle>(new Query(context.User.GetUserId()));
+            var userId = context.User.GetUserId();
+            if (!Running.TryAdd(userId, 0))
+                throw new ApiException("A backup download is already running.", 409, "BackupRunning");
+            context.Response.OnCompleted(() => { Running.TryRemove(userId, out _); return Task.CompletedTask; });
+
+            var bundle = await bus.InvokeAsync<BackupBundle>(new Query(userId), context.RequestAborted);
             // A file over the import cap could never be restored, so a big account gets it gzipped. Serialized
             // once to measure and once into the response, so the file is never held in memory.
             var size = new CountingStream();

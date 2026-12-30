@@ -76,8 +76,10 @@ builder.Services.AddOpenApi(options =>
 
 builder.Services.Configure<AlertSettings>(
     builder.Configuration.GetSection(AlertSettings.SectionName));
-builder.Services.Configure<RegistrationSettings>(
-    builder.Configuration.GetSection(RegistrationSettings.SectionName));
+// At start: a value such as "no" would otherwise fail each registration with a 500.
+builder.Services.AddOptions<RegistrationSettings>()
+    .Bind(builder.Configuration.GetSection(RegistrationSettings.SectionName))
+    .ValidateOnStart();
 
 // Conditionally enable embedded Worker (single-container deployments)
 if (enableWorker)
@@ -98,7 +100,9 @@ builder.Services.AddCors(options =>
     {
         var appUrl = builder.Configuration["APP_URL"];
         var origins = !string.IsNullOrEmpty(appUrl)
+            // An Origin header has no trailing slash.
             ? appUrl.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(o => o.TrimEnd('/')).ToArray()
             : ["http://localhost:5173", "http://localhost:3000"];
 
         policy.WithOrigins(origins)

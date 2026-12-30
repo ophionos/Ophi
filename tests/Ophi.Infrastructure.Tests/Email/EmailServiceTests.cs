@@ -623,4 +623,20 @@ public class EmailServiceTests
 
         _capturedMessage!.Subject.Should().Contain(expected);
     }
+
+    [Theory]
+    [InlineData(465, SecureSocketOptions.SslOnConnect)]
+    [InlineData(587, SecureSocketOptions.StartTls)]
+    public async Task SendTestEmailAsync_UsesTheTlsModeOfThePort(int port, SecureSocketOptions expected)
+    {
+        var factory = new Mock<ISmtpClientFactory>();
+        factory.Setup(x => x.Create()).Returns(_smtpClientMock.Object);
+        var service = new EmailService(
+            Options.Create(new EmailSettings { SmtpHost = "smtp.test.com", SmtpPort = port, SmtpUser = "u", SmtpPass = "p", FromEmail = "a@example.com" }),
+            _loggerMock.Object, factory.Object);
+
+        await service.SendTestEmailAsync("b@example.com", "B", TestContext.Current.CancellationToken);
+
+        _smtpClientMock.Verify(x => x.ConnectAsync("smtp.test.com", port, expected, It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

@@ -13,7 +13,8 @@ vi.mock('#lib/api/client.ts', async () => {
 	return {
 		...actual,
 		api: {
-			login: vi.fn()
+			login: vi.fn(),
+			me: vi.fn()
 		}
 	};
 });
@@ -151,6 +152,21 @@ describe('Login Page', () => {
 			await waitFor(() => {
 				expect(api.login).toHaveBeenCalledWith('test@example.com', 'password123');
 			});
+		});
+
+		it('should explain the refused cookie when the page is not on HTTPS', async () => {
+			vi.stubGlobal('isSecureContext', false);
+			vi.mocked(api.login).mockResolvedValue({ id: '1', email: 'test@example.com', name: 'Test User' });
+			vi.mocked(api.me).mockRejectedValue(new ApiError('Unauthorized', 'Authentication required', undefined, 401));
+
+			render(LoginPage);
+			await fireEvent.input(screen.getByLabelText(/Email address/i), { target: { value: 'test@example.com' } });
+			await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'password123' } });
+			await fireEvent.submit(screen.getByRole('button', { name: /Sign in/i }).closest('form')!);
+
+			expect(await screen.findByText(/refused the session cookie/)).toBeInTheDocument();
+			expect(goto).not.toHaveBeenCalled();
+			vi.unstubAllGlobals();
 		});
 
 		it('should update auth store on successful login', async () => {

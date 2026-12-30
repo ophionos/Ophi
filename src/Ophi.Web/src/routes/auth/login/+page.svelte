@@ -28,6 +28,16 @@
 		return fieldErrors[field] ?? [];
 	}
 
+	/** In Production the session cookie is `Secure`: over plain HTTP the browser drops it silently. */
+	async function sessionKept(): Promise<boolean> {
+		try {
+			await api.me();
+			return true;
+		} catch (err) {
+			return !(err instanceof ApiError && err.status === 401);
+		}
+	}
+
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
 		loading = true;
@@ -36,6 +46,11 @@
 
 		try {
 			const user = await api.login(email, password);
+			if (window.isSecureContext === false && !(await sessionKept())) {
+				error =
+					'Your browser refused the session cookie, because this page is not on HTTPS. Open Ophi over HTTPS (or on localhost).';
+				return;
+			}
 			auth.login(user);
 			session.reset();
 			toast.success('Welcome back!');
