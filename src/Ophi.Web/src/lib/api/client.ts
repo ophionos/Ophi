@@ -775,6 +775,8 @@ export interface SessionUser {
 	name: string;
 	/** Alert mail waits until the link mailed to this address is opened. */
 	emailUnverified?: boolean;
+	/** Set while the worker is not running: when it last finished a round of price checks. */
+	checksStalledSince?: string | null;
 }
 
 export interface BackupImportResult {

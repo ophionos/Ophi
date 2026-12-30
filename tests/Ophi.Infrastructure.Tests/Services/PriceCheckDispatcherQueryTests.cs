@@ -52,6 +52,19 @@ public class PriceCheckDispatcherQueryTests : IDisposable
     }
 
     [Fact]
+    public async Task StampHeartbeatAsync_Twice_KeepsOneRowWithTheLatestTime()
+    {
+        var first = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        foreach (var now in new[] { first, first.AddMinutes(1) })
+            await PriceCheckDispatcher.StampHeartbeatAsync(_dbContext, now, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+
+        _dbContext.ChangeTracker.Clear();
+        var beat = _dbContext.WorkerHeartbeats.Should().ContainSingle().Subject;
+        beat.LastSeenAt.Should().Be(first.AddMinutes(1));
+        beat.StaleAfter.Should().Be(first.AddMinutes(11));
+    }
+
+    [Fact]
     public async Task BuildDueProductUrlQuery_WithNoCacheTtl_DispatchesDueUrl()
     {
         var url = _dbContext.ProductUrls.First(pu => pu.Id == _productUrlId);

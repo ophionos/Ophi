@@ -65,10 +65,11 @@ other kind of fact. Link to owners; don't restate them here.
   `LiveUpdate` for the bell. Channel handlers retry independently. `AlertCascadePipelineTests` guards it.
   - **Deliveries retry for about four hours** (`WolverineConfig.DeliveryMessages`), as scheduled messages: the
     alert is claimed and will not fire again, and the general rules gave up after 3 to 6 minutes. A new channel
-    message must be added to that list (`WorkerHostBootTests` checks the schedule).
-  - Webhooks go to every target at once; only a target that may recover gets its own `WebhookRetryRequested`,
-    so the others are not called twice. `price_changed` and `scrape_failed` are not retried: a late one would
-    overwrite newer data in the receiver.
+    message must be added to that list (`WorkerHostBootTests` checks the schedule) and to `FailureOf`, which
+    makes the in-app notice when the last retry fails.
+  - Webhooks go to every target at once; each target that failed gets its own `WebhookRetryRequested`, so the
+    others are not called twice. A 4xx on that call is reported at once, not retried. `price_changed` and
+    `scrape_failed` are not retried: a late one would overwrite newer data in the receiver.
   The product link in a message is `Product.GetBestPricedUrl()`, the store that has the announced price,
   not the primary (first-added) URL.
 - **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).

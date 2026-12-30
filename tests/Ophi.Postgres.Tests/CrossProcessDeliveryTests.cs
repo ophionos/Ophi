@@ -294,6 +294,49 @@ public class CrossProcessDeliveryTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task AlertEmail_GivenUpAfterTheLastRetry_TellsTheUserInTheApp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        var product = TestEntityFactory.Product(userId).Priced(45m).Build();
+        var alert = TestEntityFactory.Alert(product.Id, userId).WithTarget(50m).Build();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(userId).Build());
+            ctx.AddRange(product, alert);
+            await ctx.SaveChangesAsync(ct);
+        }
+        var email = new Moq.Mock<Ophi.Infrastructure.Email.IEmailService>();
+        email.Setup(e => e.IsConfigured).Returns(true);
+        email.Setup(e => e.SendPriceAlertAsync(Moq.It.IsAny<Ophi.Infrastructure.Email.PriceAlertEmail>(), Moq.It.IsAny<CancellationToken>()))
+            .Returns(Task.FromException(new IOException("smtp down")));
+
+        using var worker = BuildHost(fixture.ConnectionString, WolverineMode.SplitWorker, new CountingScrapingService(), opts =>
+        {
+            opts.Durability.ScheduledJobPollingTime = TimeSpan.FromMilliseconds(500);
+            opts.Services.AddSingleton(email.Object);
+        });
+        await worker.StartAsync(ct);
+        await worker.Services.GetRequiredService<IMessageBus>().PublishAsync(new Ophi.Domain.Messages.Events.SendAlertEmailRequested(
+            alert.Id, "a@example.com", "A", "Tent", "https://shop.example/tent", 45m, 50m, "EUR"));
+
+        // Skip the four hours: whenever a retry is scheduled, make it due now.
+        var notices = new List<string>();
+        for (var i = 0; i < 100 && notices.Count == 0; i++)
+        {
+            await Task.Delay(250, ct);
+            await using var ctx = fixture.CreateContext();
+            await ctx.Database.ExecuteSqlRawAsync(
+                "UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = now() WHERE status = 'Scheduled' AND execution_time > now() AND message_type LIKE '%SendAlertEmailRequested'", ct);
+            notices = await ctx.Notifications.Where(n => n.UserId == userId).Select(n => n.Title).ToListAsync(ct);
+        }
+        await worker.StopAsync(ct);
+
+        notices.Should().Equal("Alert not delivered: Email");
+        email.Invocations.Count(i => i.Method.Name == "SendPriceAlertAsync").Should().Be(WolverineConfig.DeliveryRetryDelays.Length + 1);
+    }
+
+    [Fact]
     public async Task EmbeddedMode_AFailingApiHandler_FailsAtOnce()
     {
         // The worker's cooldown retries apply inside InvokeAsync too. On the API's own handlers they held a

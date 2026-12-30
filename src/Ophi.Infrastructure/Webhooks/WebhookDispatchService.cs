@@ -50,20 +50,23 @@ public class WebhookDispatchService(
             (target.Id, Error: await SafePostAsync(target.Url, target.Name, target.Id, eventType, json, ct))));
 
         return failures
-            .Where(f => f.Error is not null && !IsRejection(f.Error))
+            .Where(f => f.Error is not null)
             .Select(f => new WebhookRetryRequested(f.Id, eventType, json))
             .ToArray();
     }
 
-    public async Task RetryAsync(WebhookRetryRequested retry, CancellationToken ct = default)
+    public async Task<bool> RetryAsync(WebhookRetryRequested retry, CancellationToken ct = default)
     {
         var target = await dbContext.WebhookTargets
             .FirstOrDefaultAsync(t => t.Id == retry.TargetId && t.IsEnabled, ct);
         if (target is null || !target.Events.Contains(retry.EventType, StringComparer.OrdinalIgnoreCase))
-            return;
+            return true;
 
-        if (await SafePostAsync(target.Url, target.Name, target.Id, retry.EventType, retry.Json, ct) is { } error && !IsRejection(error))
-            throw new HttpRequestException($"Webhook target {target.Id} is still failing", error);
+        if (await SafePostAsync(target.Url, target.Name, target.Id, retry.EventType, retry.Json, ct) is not { } error)
+            return true;
+        if (IsRejection(error))
+            return false;
+        throw new HttpRequestException($"Webhook target {target.Id} is still failing", error);
     }
 
     // 5xx, 408 and 429 are transient; any other 4xx, or a redirect that leads nowhere, stays as it is.
