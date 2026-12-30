@@ -73,7 +73,7 @@
 			Restore from backup
 			<input
 				type="file"
-				accept="application/json,.json"
+				accept="application/json,application/gzip,.json,.gz"
 				class="sr-only"
 				aria-label="Restore from a backup file"
 				onchange={handleImport}

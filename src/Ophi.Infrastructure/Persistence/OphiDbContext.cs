@@ -72,7 +72,9 @@ public class OphiDbContext(DbContextOptions<OphiDbContext> options) : DbContext(
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = DateTime.UtcNow;
+                    // Kept when the caller set it: a restore orders a product's URLs by it.
+                    if (entry.Entity.CreatedAt == default)
+                        entry.Entity.CreatedAt = DateTime.UtcNow;
                     entry.Entity.UpdatedAt = DateTime.UtcNow;
                     break;
                 case EntityState.Modified:

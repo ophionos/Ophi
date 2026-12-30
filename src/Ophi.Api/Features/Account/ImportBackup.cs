@@ -1,19 +1,28 @@
+using System.IO.Compression;
 using System.Text.Json;
+using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
 using Ophi.Api.Common.Helpers;
+using Ophi.Api.Features.Alerts;
 using Ophi.Api.Features.Baskets;
+using Ophi.Api.Features.Comparisons;
+using Ophi.Api.Features.Products;
 using Ophi.Api.Features.Settings;
 using Ophi.Api.Features.Shipping;
+using Ophi.Api.Features.Stores;
+using Ophi.Api.Features.Tags;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
+using Ophi.Domain.Extensions;
 using Ophi.Domain.Services;
 using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Persistence.Configurations;
+using Ophi.Infrastructure.Scraping.Adapters;
 using Ophi.Infrastructure.Settings;
 using Wolverine;
 using static Ophi.Api.Common.Validators.ProductValidationRules;
@@ -25,17 +34,22 @@ namespace Ophi.Api.Features.Account;
 /// <para>
 /// <b>Merge only</b> — never deletes or overwrites: tags and comparison groups are matched by name
 /// and reused, an existing store config with the same <c>storeId</c> is kept as it is, and a product
-/// with any already-tracked URL is skipped whole, and settings are restored only into an account
+/// with any already-tracked URL is skipped whole (one without a URL: when a product of the same name
+/// without a URL exists), and settings are restored only into an account
 /// with no products yet. Shipping rates are the exception: they are upserted on host. Baskets are matched by name
 /// like comparison groups: an existing basket gains the file's products it lacks and keeps its own quantities.
 /// Everything created gets a new ID. Active alerts
 /// still count against <see cref="AlertSettings.MaxAlertsPerUser"/>; any beyond it arrive paused.
+/// An item the API would refuse is skipped with a warning.
 /// One transaction: a failure leaves the account untouched.
 /// </para>
 /// </summary>
 public static class ImportBackup
 {
     public const long MaxFileBytes = 25 * 1024 * 1024;
+
+    /// <summary>Cap on a gzipped upload once unpacked.</summary>
+    public const long MaxDecompressedBytes = 200 * 1024 * 1024;
 
     public record Command(BackupBundle Bundle)
     {
@@ -58,6 +72,9 @@ public static class ImportBackup
         int BasketAlertsAdded,
         IReadOnlyList<string> Warnings);
 
+    private const decimal MaxStoredAmount = 9_999_999_999_999_999.99m; // numeric(18,2)
+    private const int PricePointBatch = 2000;
+
     public class Handler(OphiDbContext dbContext, IOptions<AlertSettings> alertSettings, ILogger<Handler> logger)
     {
         public async Task<Response> Handle(Command command, CancellationToken cancellationToken)
@@ -73,8 +90,8 @@ public static class ImportBackup
             // Deserialization leaves missing sections null; refuse rather than half-import.
             if (bundle.Settings is null || bundle.Tags is null || bundle.ComparisonGroups is null
                 || bundle.Stores is null || bundle.Products is null
-                || bundle.Products.Any(p => p?.Urls is null || p.PriceHistory is null || p.Alerts is null
-                                            || p.TagRefs is null || p.CustomFields is null))
+                || bundle.Products.Any(p => p is not null && (p.Urls is null || p.PriceHistory is null || p.Alerts is null
+                                            || p.TagRefs is null || p.CustomFields is null)))
             {
                 throw new ApiException("The backup file is incomplete or damaged.", 400, "MalformedBackup");
             }
@@ -84,7 +101,8 @@ public static class ImportBackup
                 ?? throw new NotFoundException("User not found");
 
             var warnings = new List<string>();
-            await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            // Taken first: it serializes this with other imports and adds of the same user.
+            await using var tx = await TrackedUrlIndex.LockAsync(dbContext, userId, cancellationToken);
 
             // Settings are only restored into an account with no products yet — the migrate-to-a-new-
             // account case. Anywhere else they are the user's current choices, and merge-only means
@@ -105,13 +123,25 @@ public static class ImportBackup
                 tagsByName.TryAdd(existing.Name.ToLowerInvariant(), existing.Id);
             }
             var tagsAdded = 0;
+            var tagValidator = new CreateTag.Validator();
             foreach (var t in bundle.Tags)
             {
-                if (string.IsNullOrWhiteSpace(t.Name) || t.Name.Length > 50) { warnings.Add($"Tag '{t.Name}' skipped: invalid name"); continue; }
+                if (t is null || HasNul(t.Name) || !tagValidator.Validate(new CreateTag.Command(t.Name, null, null)).IsValid)
+                {
+                    warnings.Add($"Tag '{t?.Name}' skipped: invalid name");
+                    continue;
+                }
                 if (!tagsByName.TryGetValue(t.Name.ToLowerInvariant(), out var id))
                 {
                     id = Guid.NewGuid();
-                    dbContext.Tags.Add(new Tag { Id = id, UserId = userId, Name = t.Name, Color = t.Color.Length <= 7 ? t.Color : "#3B82F6", Weight = t.Weight });
+                    var color = t.Color;
+                    // The hex rule's "$" lets a trailing newline through, which the column does not.
+                    if (color is not null && (color.Length > 7 || !tagValidator.Validate(new CreateTag.Command(t.Name, color, null)).IsValid))
+                    {
+                        warnings.Add($"Tag '{t.Name}' got the default colour: invalid colour");
+                        color = null;
+                    }
+                    dbContext.Tags.Add(new Tag { Id = id, UserId = userId, Name = t.Name, Color = color ?? "#3B82F6", Weight = t.Weight });
                     tagsByName[t.Name.ToLowerInvariant()] = id;
                     tagsAdded++;
                 }
@@ -127,13 +157,20 @@ public static class ImportBackup
                 groupsByName.TryAdd(existing.Name.ToLowerInvariant(), existing.Id);
             }
             var groupsAdded = 0;
+            var groupValidator = new CreateComparisonGroup.Validator();
             foreach (var g in bundle.ComparisonGroups)
             {
-                if (string.IsNullOrWhiteSpace(g.Name) || g.Name.Length > 100) { warnings.Add($"Comparison group '{g.Name}' skipped: invalid name"); continue; }
+                var description = g?.Description is null ? null : TextTruncator.Truncate(g.Description, 500, suffix: "");
+                if (g is null || HasNul(g.Name) || HasNul(description)
+                    || !groupValidator.Validate(new CreateComparisonGroup.Command(g.Name, description)).IsValid)
+                {
+                    warnings.Add($"Comparison group '{g?.Name}' skipped: invalid name or description");
+                    continue;
+                }
                 if (!groupsByName.TryGetValue(g.Name.ToLowerInvariant(), out var id))
                 {
                     id = Guid.NewGuid();
-                    dbContext.ComparisonGroups.Add(new ComparisonGroup { Id = id, UserId = userId, Name = g.Name, Description = g.Description is null ? null : TextTruncator.Truncate(g.Description, 500, suffix: "") });
+                    dbContext.ComparisonGroups.Add(new ComparisonGroup { Id = id, UserId = userId, Name = g.Name, Description = description });
                     groupsByName[g.Name.ToLowerInvariant()] = id;
                     groupsAdded++;
                 }
@@ -147,6 +184,11 @@ public static class ImportBackup
             int storesAdded = 0, storesKept = 0;
             foreach (var s in bundle.Stores)
             {
+                if (s is null)
+                {
+                    warnings.Add("An empty store entry was skipped");
+                    continue;
+                }
                 if (s.StoreId is not null && knownStores.Contains(s.StoreId)) { storesKept++; continue; }
                 // A hand-edited file can leave any of these null (System.Text.Json ignores the
                 // non-nullable annotations), so each is null-checked before its length.
@@ -154,7 +196,10 @@ public static class ImportBackup
                     || string.IsNullOrWhiteSpace(s.Name) || s.Name.Length > 100
                     || s.DomainPatternsJson is not { Length: <= StoreConfigurationConfiguration.DomainPatternsJsonMaxLength }
                     || s.SelectorsJson is not { Length: <= StoreConfigurationConfiguration.SelectorsJsonMaxLength }
-                    || s.PriceLocale is not { Length: <= StoreConfigurationConfiguration.PriceLocaleMaxLength })
+                    || s.PriceLocale is not { Length: <= StoreConfigurationConfiguration.PriceLocaleMaxLength }
+                    || new[] { s.StoreId, s.Name, s.DomainPatternsJson, s.SelectorsJson, s.PriceLocale,
+                        s.AffiliateParamName, s.AffiliateTag, s.CustomUserAgent }.Any(HasNul)
+                    || !IsUsableStore(s))
                 {
                     warnings.Add($"Store '{s.StoreId}' skipped: invalid configuration");
                     continue;
@@ -174,27 +219,70 @@ public static class ImportBackup
 
             // --- Products ---
             var trackedUrls = await TrackedUrlIndex.LoadAsync(dbContext, userId, cancellationToken);
+            // Products without a URL have no URL to match, so they match by name. Read before anything is
+            // added, so two of the same name in one file are both restored.
+            var urlless = (await dbContext.Products.Where(p => p.UserId == userId && !p.ProductUrls.Any())
+                    .Select(p => new { p.Id, p.Name }).ToListAsync(cancellationToken))
+                .GroupBy(p => p.Name, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
             var activeAlerts = await dbContext.Alerts.CountAsync(a => a.UserId == userId && a.IsActive, cancellationToken);
             var maxAlerts = alertSettings.Value.MaxAlertsPerUser;
             int productsAdded = 0, productsSkipped = 0, pricePointsAdded = 0, alertsAdded = 0, alertsPaused = 0;
+            int pricePointsSkipped = 0, unsavedPricePoints = 0;
             // File product ref -> product id in this account, for the baskets section.
             var productIds = new Dictionary<Guid, Guid>();
+            var productValidator = new CreateProduct.Validator();
+            var alertValidator = new CreateAlert.Validator();
 
             foreach (var p in bundle.Products)
             {
-                var urls = p.Urls.Where(u => IsValidHttpUrl(u.Url) && u.Url.Length <= 2048)
-                    .DistinctBy(u => u.Url).ToList();
-                if (urls.Count == 0 || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 500)
+                if (p is null)
                 {
-                    warnings.Add($"Product '{p.Name}' skipped: no valid URL or invalid name");
+                    warnings.Add("An empty product entry was skipped");
                     continue;
                 }
-                if (urls.FirstOrDefault(u => trackedUrls.Contains(u.Url)) is { } trackedUrl)
+
+                var fileUrls = p.Urls.Where(u => u is not null).ToList();
+                if (fileUrls.Count < p.Urls.Count)
+                    warnings.Add($"An empty URL entry of '{p.Name}' was skipped");
+                var urls = fileUrls.Where(u => !HasNul(u.Url) && IsValidHttpUrl(u.Url) && u.Url.Length <= ProductUrlConfiguration.UrlMaxLength)
+                    .DistinctBy(u => u.Url).ToList();
+                var currency = string.IsNullOrEmpty(p.Currency) ? "USD" : p.Currency.ToUpperInvariant();
+                if ((urls.Count == 0 && fileUrls.Count > 0) || HasNul(p.Name) || !IsCurrencyCode(currency)
+                    || !productValidator.Validate(new CreateProduct.Command(p.Name, null, currency)).IsValid)
                 {
-                    // Already tracked: baskets in the file still point at the product that is here.
-                    if (p.Ref is { } skippedRef) productIds.TryAdd(skippedRef, trackedUrls.Find(trackedUrl.Url)!.ProductId);
+                    warnings.Add($"Product '{p.Name}' skipped: no valid URL, or invalid name or currency");
+                    continue;
+                }
+
+                Guid? existingId = null;
+                if (urls.Count == 0)
+                {
+                    if (urlless.TryGetValue(p.Name, out var sameName)) existingId = sameName;
+                }
+                else if (urls.FirstOrDefault(u => trackedUrls.Contains(u.Url)) is { } trackedUrl)
+                {
+                    existingId = trackedUrls.Find(trackedUrl.Url)!.ProductId;
+                }
+                if (existingId is { } existing)
+                {
+                    // Already here: baskets in the file still point at the product that is here.
+                    if (p.Ref is { } skippedRef) productIds.TryAdd(skippedRef, existing);
                     productsSkipped++;
                     continue;
+                }
+
+                var categories = urls.Select(u => ParseCategory(u.LastErrorCategory)).ToList();
+                var status = ParseEnum(p.Status, ProductStatus.Active);
+                // An error with no known cause could never be retried by the worker.
+                if (status == ProductStatus.Error && categories.All(c => c is null))
+                    status = ProductStatus.Active;
+
+                var interval = p.CheckIntervalMinutes;
+                if (interval is < CheckIntervalMinutesMin or > CheckIntervalMinutesMax)
+                {
+                    warnings.Add($"'{p.Name}' got the default check interval: {interval} minutes is out of range");
+                    interval = null;
                 }
 
                 var product = new Product
@@ -202,39 +290,47 @@ public static class ImportBackup
                     Id = Guid.NewGuid(),
                     UserId = userId,
                     Name = p.Name,
-                    ImageUrl = p.ImageUrl is { Length: <= 2048 } img && IsValidHttpUrl(img) ? img : null,
-                    CurrentPrice = PositiveOrNull(p.CurrentPrice),
-                    PreviousPrice = PositiveOrNull(p.PreviousPrice),
-                    Currency = NormalizeCurrency(p.Currency),
-                    Status = ParseEnum(p.Status, ProductStatus.Active),
+                    ImageUrl = p.ImageUrl is { Length: <= ProductConfiguration.ImageUrlMaxLength } img && !HasNul(img) && IsValidHttpUrl(img) ? img : null,
+                    CurrentPrice = StoredAmount(p.CurrentPrice),
+                    PreviousPrice = StoredAmount(p.PreviousPrice),
+                    Currency = currency,
+                    Status = status,
                     IsFavourite = p.IsFavourite,
-                    CheckIntervalMinutes = p.CheckIntervalMinutes,
+                    CheckIntervalMinutes = interval,
                     ComparisonGroupId = p.ComparisonGroupRef is { } gr && groupIds.TryGetValue(gr, out var gid) ? gid : null,
-                    CustomFields = p.CustomFields.Select(f => new CustomField(f.Name, f.Value)).ToList()
+                    CustomFields = ValidCustomFields(p, warnings)
                 };
                 dbContext.Products.Add(product);
                 if (p.Ref is { } productRef) productIds.TryAdd(productRef, product.Id);
 
                 var urlIds = new Dictionary<Guid, Guid>();
-                foreach (var u in urls)
+                var createdAt = DateTime.UtcNow;
+                for (var index = 0; index < urls.Count; index++)
                 {
+                    var u = urls[index];
+                    var category = categories[index];
                     var urlId = Guid.NewGuid();
                     urlIds[u.Ref] = urlId;
                     trackedUrls.Add(u.Url, product.Id, urlId);
                     dbContext.ProductUrls.Add(new ProductUrl
                     {
                         Id = urlId,
+                        // The first URL is the primary one. A microsecond is what timestamptz keeps.
+                        CreatedAt = createdAt.AddTicks(index * TimeSpan.TicksPerMicrosecond),
                         ProductId = product.Id,
                         Url = u.Url,
-                        StoreId = u.StoreId is { Length: <= 100 } sid ? sid : null,
-                        CurrentPrice = PositiveOrNull(u.CurrentPrice),
-                        Currency = NormalizeCurrency(u.Currency),
+                        StoreId = u.StoreId is { Length: <= 100 } sid && !HasNul(sid) ? sid : null,
+                        CurrentPrice = StoredAmount(u.CurrentPrice),
+                        Currency = IsCurrencyCode(u.Currency) ? u.Currency.ToUpperInvariant() : currency,
                         // Kept so the dispatcher schedules these normally instead of all at once.
                         LastCheckedAt = AsUtc(u.LastCheckedAt),
                         LastSucceededAt = AsUtc(u.LastSucceededAt),
+                        LastErrorCategory = category,
+                        // The two are set together; the original text is not in the file.
+                        LastError = category is null ? null : "Restored from a backup; not checked since",
                         Status = ParseEnum(u.Status, ProductUrlStatus.Active),
                         IsOutOfStock = u.IsOutOfStock,
-                        Selector = u.Selector is { Length: <= 500 } sel ? sel : null,
+                        Selector = u.Selector is { Length: <= 500 } sel && !HasNul(sel) ? sel : null,
                         SelectorType = ParseEnum(u.SelectorType, SelectorType.Auto)
                     });
                 }
@@ -243,26 +339,13 @@ public static class ImportBackup
                 foreach (var tagId in p.TagRefs.Where(tagIds.ContainsKey).Select(r => tagIds[r]).Distinct())
                     dbContext.ProductTags.Add(new ProductTag { ProductId = product.Id, TagId = tagId });
 
-                foreach (var pp in p.PriceHistory)
-                {
-                    if (pp.Price <= 0) continue; // same invariant as the parser: a price is > 0
-                    dbContext.PricePoints.Add(new PricePoint
-                    {
-                        Id = Guid.NewGuid(),
-                        ProductId = product.Id,
-                        ProductUrlId = pp.UrlRef is { } r && urlIds.TryGetValue(r, out var mapped) ? mapped : null,
-                        Price = pp.Price,
-                        Currency = NormalizeCurrency(pp.Currency),
-                        RecordedAt = DateTime.SpecifyKind(pp.RecordedAt, DateTimeKind.Utc)
-                    });
-                    pricePointsAdded++;
-                }
-
                 foreach (var a in p.Alerts)
                 {
-                    if (!Enum.TryParse<AlertCondition>(a.Condition, ignoreCase: true, out var condition) || a.TargetPrice <= 0)
+                    if (a is null || !Enum.TryParse<AlertCondition>(a.Condition, ignoreCase: true, out var condition)
+                        || !Enum.IsDefined(condition) || StoredAmount(a.TargetPrice) is not { } target || !IsCurrencyCode(a.Currency)
+                        || !alertValidator.Validate(new CreateAlert.Command(product.Id, target, condition.ToApiString())).IsValid)
                     {
-                        warnings.Add($"An alert on '{p.Name}' was skipped: unreadable condition or target");
+                        warnings.Add($"An alert on '{p.Name}' was skipped: unreadable condition, target or currency");
                         continue;
                     }
                     var active = a.Active;
@@ -278,11 +361,11 @@ public static class ImportBackup
                         Id = Guid.NewGuid(),
                         ProductId = product.Id,
                         UserId = userId,
-                        TargetPrice = a.TargetPrice,
+                        TargetPrice = target,
                         // A percentage drop starts again from the next price: the file may be old, and
                         // one written before the reference was followed holds the price at creation.
-                        ReferencePrice = condition == AlertCondition.PercentDrop ? 0 : a.ReferencePrice,
-                        Currency = NormalizeCurrency(a.Currency),
+                        ReferencePrice = condition == AlertCondition.PercentDrop ? 0 : StoredAmount(a.ReferencePrice) ?? 0,
+                        Currency = a.Currency.ToUpperInvariant(),
                         Condition = condition,
                         IsActive = active,
                         LastTriggeredAt = AsUtc(a.LastTriggeredAt),
@@ -292,8 +375,40 @@ public static class ImportBackup
                     alertsAdded++;
                 }
 
+                // Last: a batch save clears the tracker, so nothing above is held with the history.
+                foreach (var pp in p.PriceHistory)
+                {
+                    if (pp is null || StoredAmount(pp.Price) is not { } price || !IsCurrencyCode(pp.Currency))
+                    {
+                        pricePointsSkipped++;
+                        continue;
+                    }
+                    dbContext.PricePoints.Add(new PricePoint
+                    {
+                        Id = Guid.NewGuid(),
+                        ProductId = product.Id,
+                        ProductUrlId = pp.UrlRef is { } r && urlIds.TryGetValue(r, out var mapped) ? mapped : null,
+                        Price = price,
+                        Currency = pp.Currency.ToUpperInvariant(),
+                        RecordedAt = DateTime.SpecifyKind(pp.RecordedAt, DateTimeKind.Utc)
+                    });
+                    pricePointsAdded++;
+
+                    if (++unsavedPricePoints >= PricePointBatch)
+                    {
+                        // Same transaction. Without the clear the tracker (and every Product.PriceHistory)
+                        // holds the whole file, and each save scans it.
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                        dbContext.ChangeTracker.Clear();
+                        unsavedPricePoints = 0;
+                    }
+                }
+
                 productsAdded++;
             }
+
+            if (pricePointsSkipped > 0)
+                warnings.Add($"{pricePointsSkipped} price point(s) were skipped: unreadable price or currency");
 
             // --- Shipping rates: upsert on host. A rate is a per-host setting, not a collection, so the
             // file's value wins. Each rate runs the PUT validator, so a file can't store what the API refuses. ---
@@ -307,7 +422,7 @@ public static class ImportBackup
                 {
                     // A hand-edited file can leave any member null.
                     var asCommand = new PutShippingRate.Command(r?.Host!, r?.Amount ?? -1m, r?.Currency!, r?.FreeAbove);
-                    if (r is null || !shippingValidator.Validate(asCommand).IsValid)
+                    if (r is null || HasNul(r.Host) || !IsCurrencyCode(r.Currency) || !shippingValidator.Validate(asCommand).IsValid)
                     {
                         warnings.Add($"Shipping rate for '{r?.Host}' skipped: invalid host, amount or currency");
                         continue;
@@ -347,24 +462,24 @@ public static class ImportBackup
                 }
 
                 var itemsSkipped = 0;
+                var basketValidator = new CreateBasket.Validator();
+                var basketAlertValidator = new CreateBasketAlert.Validator();
                 foreach (var b in bundle.Baskets)
                 {
                     // A hand-edited file can leave any member null.
-                    if (b is null || string.IsNullOrWhiteSpace(b.Name) || b.Name.Length > BasketConfiguration.NameMaxLength)
+                    var description = b?.Description is null
+                        ? null : TextTruncator.Truncate(b.Description, BasketConfiguration.DescriptionMaxLength, suffix: "");
+                    if (b is null || HasNul(b.Name) || HasNul(description)
+                        || !basketValidator.Validate(new CreateBasket.Command(b.Name, description)).IsValid)
                     {
-                        warnings.Add($"Basket '{b?.Name}' skipped: invalid name");
+                        warnings.Add($"Basket '{b?.Name}' skipped: invalid name or description");
                         continue;
                     }
 
                     var created = !basketsByName.TryGetValue(b.Name, out var basket);
                     if (created)
                     {
-                        basket = new Basket
-                        {
-                            Id = Guid.NewGuid(), UserId = userId, Name = b.Name,
-                            Description = b.Description is null
-                                ? null : TextTruncator.Truncate(b.Description, BasketConfiguration.DescriptionMaxLength, suffix: "")
-                        };
+                        basket = new Basket { Id = Guid.NewGuid(), UserId = userId, Name = b.Name, Description = description };
                         dbContext.Baskets.Add(basket);
                         basketsByName[b.Name] = basket;
                     }
@@ -384,15 +499,16 @@ public static class ImportBackup
 
                     foreach (var a in b.Alerts ?? [])
                     {
-                        if (a is null || a.TargetTotal <= 0 || a.Host?.Length > ShippingRateConfiguration.HostMaxLength)
+                        if (a is null || StoredAmount(a.TargetTotal) is not { } total || HasNul(a.Host) || !IsCurrencyCode(a.Currency)
+                            || !basketAlertValidator.Validate(new CreateBasketAlert.Command(basket!.Id, total, a.Host)).IsValid)
                         {
                             basketAlertsSkipped++;
                             continue;
                         }
                         var host = string.IsNullOrWhiteSpace(a.Host) ? null : SiteHost.Normalize(a.Host);
-                        var currency = NormalizeCurrency(a.Currency);
+                        var currency = a.Currency.ToUpperInvariant();
                         // Restore only merges: the same alert on the same basket is not added twice.
-                        if (!existingBasketAlerts.Add((basket!.Id, a.TargetTotal, currency, host))) continue;
+                        if (!existingBasketAlerts.Add((basket!.Id, total, currency, host))) continue;
 
                         var active = a.Active;
                         if (active && activeBasketAlerts >= maxAlerts)
@@ -405,7 +521,7 @@ public static class ImportBackup
                         dbContext.BasketAlerts.Add(new BasketAlert
                         {
                             Id = Guid.NewGuid(), BasketId = basket.Id, UserId = userId,
-                            TargetTotal = a.TargetTotal, Currency = currency, Host = host, IsActive = active,
+                            TargetTotal = total, Currency = currency, Host = host, IsActive = active,
                             LastTriggeredAt = AsUtc(a.LastTriggeredAt), TriggerCount = a.TriggerCount
                         });
                         basketAlertsAdded++;
@@ -416,7 +532,7 @@ public static class ImportBackup
 
                 if (basketAlertsSkipped > 0)
                 {
-                    warnings.Add($"{basketAlertsSkipped} basket alert(s) were skipped: the target is not above 0 or the store is invalid.");
+                    warnings.Add($"{basketAlertsSkipped} basket alert(s) were skipped: the target, currency or store is invalid.");
                 }
                 if (basketAlertsPaused > 0)
                 {
@@ -435,7 +551,8 @@ public static class ImportBackup
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
-            await tx.CommitAsync(cancellationToken);
+            if (tx is not null)
+                await tx.CommitAsync(cancellationToken);
 
             logger.LogInformation(
                 "Backup imported for user {UserId}: {Added} products added, {Skipped} skipped",
@@ -476,14 +593,98 @@ public static class ImportBackup
         private static DateTime? AsUtc(DateTime? value) =>
             value is { } v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null;
 
-        private static string NormalizeCurrency(string? code) =>
-            code is { Length: 3 } ? code.ToUpperInvariant() : "USD";
+        private static bool HasNul(string? value) => value?.Contains('\0') == true;
+
+        private static bool IsCurrencyCode(string? code) => code is { Length: 3 } && code.All(char.IsAsciiLetter);
 
         private static T ParseEnum<T>(string? value, T fallback) where T : struct, Enum =>
             Enum.TryParse<T>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed : fallback;
 
-        // A price is > 0 (docs/agent-notes.md § Pricing); anything else is restored as "no price yet".
-        private static decimal? PositiveOrNull(decimal? price) => price > 0 ? price : null;
+        private static ScrapeErrorCategory? ParseCategory(string? value) =>
+            ParseEnum(value, ScrapeErrorCategory.None) is var category && category == ScrapeErrorCategory.None
+                ? null : category;
+
+        // A price is > 0 (docs/agent-notes.md § Pricing) and must fit the column, which rounds to 2 decimals.
+        private static decimal? StoredAmount(decimal? amount) =>
+            amount is { } a && Math.Round(a, 2, MidpointRounding.AwayFromZero) is > 0 and <= MaxStoredAmount and var rounded
+                ? rounded : null;
+
+        /// <summary>The product slices' custom field rules, one field at a time, so one bad field costs only itself.</summary>
+        private static List<CustomField> ValidCustomFields(BackupProduct product, List<string> warnings)
+        {
+            var validator = new CreateProduct.Validator();
+            var accepted = new List<CustomFieldDto>();
+            var skipped = 0;
+            foreach (var f in product.CustomFields)
+            {
+                if (f is { Name: not null, Value: not null } && !HasNul(f.Name) && !HasNul(f.Value)
+                    && validator.Validate(new CreateProduct.Command("x", CustomFields: [.. accepted, new(f.Name, f.Value)])).IsValid)
+                {
+                    accepted.Add(new CustomFieldDto(f.Name, f.Value));
+                }
+                else
+                {
+                    skipped++;
+                }
+            }
+            if (skipped > 0)
+                warnings.Add($"{skipped} custom field(s) of '{product.Name}' were skipped: invalid or repeated");
+            return accepted.Select(f => new CustomField(f.Name, f.Value)).ToList();
+        }
+
+        /// <summary>
+        /// The store slices' rules. A store the app made itself may have no selectors (affiliate-only:
+        /// "[]" and "{}", or an analysis that found no image), so it only has to be readable.
+        /// </summary>
+        private static bool IsUsableStore(BackupStore s)
+        {
+            string[]? domains;
+            StoreSelectorConfig? selectors = null;
+            try
+            {
+                domains = JsonSerializer.Deserialize<string[]>(s.DomainPatternsJson);
+                if (!(s.IsAutoCreated && s.SelectorsJson == "{}"))
+                {
+                    selectors = JsonSerializer.Deserialize<StoreSelectorConfig>(s.SelectorsJson);
+                    if (selectors is null) return false;
+                }
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+
+            if (domains is null || (s.CurrencyOverride is not null && !IsCurrencyCode(s.CurrencyOverride)))
+                return false;
+            if (s.IsAutoCreated)
+                return true;
+
+            try
+            {
+                StoreValidationHelper.ValidatePriceLocale(s.PriceLocale);
+            }
+            catch (ApiException)
+            {
+                return false;
+            }
+
+            var dto = new StoreSelectorDto(selectors!.PriceSelectors, selectors.NameSelectors, selectors.ImageSelectors,
+                selectors.PriceRegexPatterns, selectors.ImageRegexPatterns,
+                selectors.PriceJsonPaths, selectors.NameJsonPaths, selectors.ImageJsonPaths);
+            return new StoreFieldsValidator().Validate(new StoreFields(domains, dto, s.CurrencyOverride)).IsValid;
+        }
+    }
+
+    private sealed record StoreFields(string[] DomainPatterns, StoreSelectorDto Selectors, string? CurrencyOverride);
+
+    private sealed class StoreFieldsValidator : AbstractValidator<StoreFields>
+    {
+        public StoreFieldsValidator()
+        {
+            RuleFor(x => x.DomainPatterns).MustBeValidDomainPatterns();
+            RuleFor(x => x.Selectors).MustBeValidSelectors();
+            RuleFor(x => x.CurrencyOverride).MustBeCurrencyCode();
+        }
     }
 
     public static void MapImportBackupEndpoint(this IEndpointRouteBuilder routes) =>
@@ -500,10 +701,23 @@ public static class ImportBackup
             BackupBundle? bundle;
             try
             {
-                await using var stream = file.OpenReadStream();
+                await using var upload = file.OpenReadStream();
+                var magic = new byte[2];
+                var gzipped = await upload.ReadAtLeastAsync(magic, 2, throwOnEndOfStream: false, ct) == 2
+                    && magic is [0x1F, 0x8B];
+                upload.Position = 0;
+                await using var stream = gzipped
+                    ? new CappedReadStream(new GZipStream(upload, CompressionMode.Decompress), MaxDecompressedBytes)
+                    : upload;
                 bundle = await JsonSerializer.DeserializeAsync<BackupBundle>(stream, BackupBundle.JsonOptions, ct);
             }
-            catch (JsonException)
+            catch (BackupTooLargeException)
+            {
+                return Results.Json(
+                    new { error = $"The backup unpacks to more than {MaxDecompressedBytes / (1024 * 1024)} MB." },
+                    statusCode: StatusCodes.Status413PayloadTooLarge);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException)
             {
                 return Results.BadRequest(new { error = "The file is not a valid Ophi backup (unreadable JSON)." });
             }
@@ -518,7 +732,8 @@ public static class ImportBackup
         .WithSummary("Restore a backup into this account (merge only)")
         .WithDescription("Adds what the file has that the account doesn't: tags and groups are reused by name, " +
                          "existing stores are kept, products whose URL is already tracked are skipped. " +
-                         "Settings are restored only into an account with no products yet. Nothing is deleted or overwritten. Max 25 MB.")
+                         "Settings are restored only into an account with no products yet. Nothing is deleted or overwritten. Max 25 MB; a gzipped file may unpack to 200 MB. " +
+                         "An item the API would refuse is skipped and listed in warnings.")
         .Produces<Response>(200)
         .WithMetadata(new RequestSizeLimitAttribute(MaxFileBytes))
         .RequireAuthorization()

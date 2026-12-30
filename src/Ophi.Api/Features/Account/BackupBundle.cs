@@ -7,7 +7,7 @@ namespace Ophi.Api.Features.Account;
 /// The account backup file (B-1). Shared by <see cref="ExportBackup"/> and <see cref="ImportBackup"/>.
 /// <para>
 /// Members added after version 1 (<c>ShippingRates</c>, <c>Baskets</c>, <c>Settings.ShowLandedPrices</c>,
-/// <c>BackupProduct.Ref</c>, <c>BackupProductUrl.LastSucceededAt</c>,
+/// <c>BackupProduct.Ref</c>, <c>BackupProductUrl.LastSucceededAt</c> / <c>LastErrorCategory</c>,
 /// <c>BackupBasketAlert.LastTriggeredAt</c> / <c>TriggerCount</c>, <c>BackupStore.IsAutoCreated</c>) default when
 /// the file lacks them, so older backups still import without a version bump.
 /// </para>
@@ -50,7 +50,6 @@ public record BackupBundle(
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
-        WriteIndented = true,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 }
@@ -127,7 +126,8 @@ public record BackupProductUrl(
     bool IsOutOfStock,
     string? Selector,
     string SelectorType,
-    DateTime? LastSucceededAt = null);
+    DateTime? LastSucceededAt = null,
+    string? LastErrorCategory = null);
 
 public record BackupPricePoint(Guid? UrlRef, decimal Price, string Currency, DateTime RecordedAt);
 

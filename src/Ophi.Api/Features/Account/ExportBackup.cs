@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Ophi.Api.Common.Exceptions;
@@ -93,7 +94,8 @@ public static class ExportBackup
                 p.ComparisonGroupId,
                 p.ProductUrls.OrderBy(u => u.CreatedAt).Select(u => new BackupProductUrl(
                     u.Id, u.Url, u.StoreId, u.CurrentPrice, u.Currency, u.LastCheckedAt,
-                    u.Status.ToApiString(), u.IsOutOfStock, u.Selector, u.SelectorType.ToApiString(), u.LastSucceededAt)).ToList(),
+                    u.Status.ToApiString(), u.IsOutOfStock, u.Selector, u.SelectorType.ToApiString(), u.LastSucceededAt,
+                    u.LastErrorCategory?.ToApiString())).ToList(),
                 history[p.Id].Select(pp => new BackupPricePoint(pp.ProductUrlId, pp.Price, pp.Currency, pp.RecordedAt)).ToList(),
                 p.Alerts.OrderBy(a => a.CreatedAt).Select(a => new BackupAlert(
                     a.Condition.ToApiString(), a.TargetPrice, a.ReferencePrice, a.Currency, a.IsActive,
@@ -127,18 +129,36 @@ public static class ExportBackup
         }
     }
 
+    // The import cap counts the whole multipart request, so leave room for its envelope.
+    private const long PlainFileLimit = ImportBackup.MaxFileBytes - 64 * 1024;
+
     public static void MapExportBackupEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapGet("/api/v1/account/backup", async (IMessageBus bus, HttpContext context, TimeProvider time) =>
         {
             var bundle = await bus.InvokeAsync<BackupBundle>(new Query(context.User.GetUserId()));
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(bundle, BackupBundle.JsonOptions);
-            var fileName = $"ophi-backup-{time.GetUtcNow():yyyy-MM-dd}.json";
-            return Results.File(bytes, "application/json", fileName);
+            // A file over the import cap could never be restored, so a big account gets it gzipped. Serialized
+            // once to measure and once into the response, so the file is never held in memory.
+            var size = new CountingStream();
+            await JsonSerializer.SerializeAsync(size, bundle, BackupBundle.JsonOptions, context.RequestAborted);
+            var gzip = size.Length > PlainFileLimit;
+            var fileName = $"ophi-backup-{time.GetUtcNow():yyyy-MM-dd}.json{(gzip ? ".gz" : "")}";
+
+            return Results.Stream(async body =>
+            {
+                if (!gzip)
+                {
+                    await JsonSerializer.SerializeAsync(body, bundle, BackupBundle.JsonOptions, context.RequestAborted);
+                    return;
+                }
+
+                await using var compressed = new GZipStream(body, CompressionLevel.Fastest, leaveOpen: true);
+                await JsonSerializer.SerializeAsync(compressed, bundle, BackupBundle.JsonOptions, context.RequestAborted);
+            }, gzip ? "application/gzip" : "application/json", fileName);
         })
         .WithName("ExportBackup")
         .WithTags("Account")
         .WithSummary("Download a backup of the whole account")
-        .WithDescription("One JSON file: settings, tags, comparison groups, stores, products with URLs, " +
+        .WithDescription("One JSON file (gzipped, *.json.gz, when too large to upload plain): settings, tags, comparison groups, stores, products with URLs, " +
                          "full price history, alerts, shipping rates and baskets. Credentials (password, API keys, notification " +
                          "channel URLs/ids, outbound webhooks) are never included — see its 'excluded' list.")
         .Produces(200, contentType: "application/json")
