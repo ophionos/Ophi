@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api, ApiError } from './client';
+import { session } from '#lib/stores/session.svelte.ts';
 
 describe('ApiClient', () => {
 	beforeEach(() => {
@@ -1093,6 +1094,74 @@ describe('ApiClient', () => {
 				expect.stringMatching(/\/baskets\/b1\/history\?days=90$/),
 				expect.any(Object)
 			);
+		});
+	});
+
+	describe('expired session', () => {
+		function answer(status: number, body?: object) {
+			vi.mocked(fetch).mockResolvedValue(
+				new Response(body ? JSON.stringify(body) : null, { status })
+			);
+		}
+
+		beforeEach(() => session.reset());
+
+		it('should report it when a request is refused with 401', async () => {
+			answer(401);
+
+			await expect(api.getTags()).rejects.toThrow();
+
+			expect(session.expired).toBe(true);
+		});
+
+		it.each([
+			['export', () => api.exportProducts()],
+			['import', () => api.importProducts(new File(['url'], 'a.csv'))],
+			['backup', () => api.exportBackup()],
+			['restore', () => api.importBackup(new File(['{}'], 'b.json'))]
+		])('should report it when the %s request is refused with 401', async (_name, call) => {
+			answer(401);
+
+			await expect(call()).rejects.toThrow();
+
+			expect(session.expired).toBe(true);
+		});
+
+		it.each([
+			['a wrong password at login', () => api.login('a@b.co', 'x'), { message: 'Invalid email or password' }],
+			['a wrong current password', () => api.changePassword('x', 'y'), { message: 'Current password is incorrect' }],
+			['the anonymous session check', () => api.me(), undefined],
+			['logout', () => api.logout(), undefined]
+		])('should not report it for %s', async (_name, call, body) => {
+			answer(401, body);
+
+			await expect(call()).rejects.toThrow();
+
+			expect(session.expired).toBe(false);
+		});
+	});
+
+	describe('cancellation', () => {
+		it('should pass the abort signal to fetch', async () => {
+			vi.mocked(fetch).mockResolvedValue(new Response('{}'));
+			const { signal } = new AbortController();
+
+			await api.getProducts({ page: 2 }, signal);
+
+			expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal }));
+		});
+	});
+
+	describe('refused upload', () => {
+		it.each([
+			['import', () => api.importProducts(new File(['url'], 'a.csv'))],
+			['restore', () => api.importBackup(new File(['{}'], 'b.json'))]
+		])('should name ORIGIN when the web server refuses the %s', async (_name, call) => {
+			vi.mocked(fetch).mockResolvedValue(
+				new Response('Cross-site POST form submissions are forbidden', { status: 403 })
+			);
+
+			await expect(call()).rejects.toThrow(/ORIGIN/);
 		});
 	});
 });

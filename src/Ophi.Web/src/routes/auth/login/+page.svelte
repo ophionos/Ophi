@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api/client.ts';
 	import { auth } from '#lib/stores/auth.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { session } from '#lib/stores/session.svelte.ts';
+	import { safeReturnTo } from '#lib/utils/returnTo.ts';
 	import { LoaderCircle, Eye, EyeOff } from 'lucide-svelte';
 	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
 	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
@@ -34,8 +37,9 @@
 		try {
 			const user = await api.login(email, password);
 			auth.login(user);
+			session.reset();
 			toast.success('Welcome back!');
-			goto(resolve('dashboard'));
+			goto(safeReturnTo(page.url.searchParams.get('returnTo')) ?? resolve('dashboard'));
 		} catch (err) {
 			if (err instanceof ApiError && err.hasFieldErrors()) {
 				fieldErrors = err.details;

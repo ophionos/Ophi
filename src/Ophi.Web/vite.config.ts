@@ -11,7 +11,24 @@ export default defineConfig({
 			// Consult https://svelte.dev/docs/kit/integrations
 			// for more information about preprocessors
 			preprocess: vitePreprocess(),
-			adapter: adapter()
+			adapter: adapter(),
+			// SvelteKit adds a nonce for its own scripts; app.html's takes %sveltekit.nonce%.
+			// Images are remote store images. Styles need 'unsafe-inline' for transitions.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'data:', 'blob:', 'https:', 'http:'],
+					'font-src': ['self', 'data:'],
+					'connect-src': ['self'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self'],
+					'frame-ancestors': ['none']
+				}
+			}
 		})
 	],
 	server: {

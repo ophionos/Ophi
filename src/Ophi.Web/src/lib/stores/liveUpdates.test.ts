@@ -263,5 +263,82 @@ describe('liveUpdates store', () => {
 
 			expect(MockEventSource.count).toBe(1);
 		});
+	
+		function setHidden(value: boolean) {
+			hidden = value;
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+
+		it('should close the stream 5 s after the tab hides', () => {
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+			const first = MockEventSource.last!;
+
+			setHidden(true);
+			vi.advanceTimersByTime(4999);
+			expect(first.closed).toBe(false);
+			vi.advanceTimersByTime(1);
+
+			expect(first.closed).toBe(true);
+			expect(liveUpdates.connected).toBe(false);
+			vi.advanceTimersByTime(600_000);
+			expect(MockEventSource.count).toBe(1);
+		});
+
+		it('should keep the stream when the tab is shown again within 5 s', () => {
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+
+			setHidden(true);
+			vi.advanceTimersByTime(3000);
+			setHidden(false);
+			vi.advanceTimersByTime(10_000);
+
+			expect(MockEventSource.last!.closed).toBe(false);
+			expect(MockEventSource.count).toBe(1);
+		});
+
+		it('should reopen when visible and tell the reconnect listeners once', () => {
+			const onReconnect = vi.fn();
+			const unsubscribe = liveUpdates.subscribe(() => {}, onReconnect);
+			liveUpdates.connect();
+			MockEventSource.last!.emitOpen();
+			setHidden(true);
+			vi.advanceTimersByTime(5000);
+
+			setHidden(false);
+			setHidden(false);
+			expect(MockEventSource.count).toBe(2);
+			MockEventSource.last!.emitOpen();
+
+			expect(onReconnect).toHaveBeenCalledTimes(1);
+			unsubscribe();
+		});
+
+		it('should not open a stream for a tab that starts hidden', () => {
+			hidden = true;
+			liveUpdates.connect();
+			expect(MockEventSource.count).toBe(0);
+
+			setHidden(false);
+
+			expect(MockEventSource.count).toBe(1);
+		});
+
+		it('should keep the backoff when the tab is hidden and shown while the stream is refused', () => {
+			// A 429 (too many streams) reaches EventSource as an error before any open.
+			liveUpdates.connect();
+			MockEventSource.last!.emitError();
+			vi.advanceTimersByTime(1000);
+			MockEventSource.last!.emitError();
+
+			setHidden(true);
+			setHidden(false);
+			vi.advanceTimersByTime(1999);
+			expect(MockEventSource.count).toBe(2);
+			vi.advanceTimersByTime(1);
+
+			expect(MockEventSource.count).toBe(3);
+		});
 	});
 });

@@ -1,3 +1,5 @@
+import { session } from '#lib/stores/session.svelte.ts';
+
 const VITE_API_URL = import.meta.env.VITE_API_URL;
 if (!VITE_API_URL) throw new Error('VITE_API_URL is not configured. Set VITE_API_URL in your environment.');
 export const API_BASE = VITE_API_URL;
@@ -32,6 +34,34 @@ export class ApiError extends Error {
 
 	hasFieldErrors(): boolean {
 		return Object.keys(this.details).length > 0;
+	}
+}
+
+/**
+ * A 401 that means the sign-in ran out. The cookie check answers without a body; a 401 with another
+ * message is a wrong password. `/auth/me` asks whether anyone is signed in, and a logout that is
+ * already done needs no notice.
+ */
+function checkExpired(endpoint: string, status: number, message?: string): void {
+	// Not during server rendering: the store is shared by every request there.
+	if (status !== 401 || typeof window === 'undefined') return;
+	if (endpoint === '/auth/me' || endpoint === '/auth/logout') return;
+	if (!message || message === 'Authentication required') session.expire();
+}
+
+/** SvelteKit's origin check refuses a form upload in plain text, before it reaches the API. */
+async function uploadError(response: Response): Promise<{ error?: string; message?: string }> {
+	const text = await response.text().catch(() => '');
+	if (response.status === 403 && text.startsWith('Cross-site')) {
+		return {
+			message:
+				"The web server refused this upload: its ORIGIN setting does not match the address in your browser. Set ORIGIN to that address and restart the web server."
+		};
+	}
+	try {
+		return JSON.parse(text) ?? {};
+	} catch {
+		return {};
 	}
 }
 
@@ -71,6 +101,7 @@ class ApiClient {
 			} catch {
 				// Non-JSON response body (e.g. 502 HTML gateway error)
 			}
+			checkExpired(endpoint, response.status, error.message);
 			throw new ApiError(
 				error.error || 'UnknownError',
 				error.message || 'An error occurred',
@@ -168,7 +199,7 @@ class ApiClient {
 	}
 
 	// Products
-	async getProducts(params?: GetProductsParams) {
+	async getProducts(params?: GetProductsParams, signal?: AbortSignal) {
 		const query = new URLSearchParams();
 		if (params?.tagId) query.set('tagId', params.tagId);
 		if (params?.search) query.set('search', params.search);
@@ -186,7 +217,7 @@ class ApiClient {
 		if (params?.nearTarget) query.set('nearTarget', 'true');
 		if (params?.storeId) query.set('storeId', params.storeId);
 		const qs = query.toString();
-		return this.request<ProductListResponse>(`/products${qs ? `?${qs}` : ''}`);
+		return this.request<ProductListResponse>(`/products${qs ? `?${qs}` : ''}`, { signal });
 	}
 
 	async addProduct(url: string) {
@@ -653,6 +684,7 @@ class ApiClient {
 			cache: 'no-store',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' }
 		});
+		checkExpired('/products/export', response.status);
 		if (!response.ok) throw new ApiError('ExportError', 'Failed to export products', undefined, response.status);
 		return response;
 	}
@@ -668,12 +700,8 @@ class ApiClient {
 			body: formData
 		});
 		if (!response.ok) {
-			let error: { error?: string; message?: string } = {};
-			try {
-				error = await response.json();
-			} catch {
-				// Non-JSON error body — fall through to the generic message below
-			}
+			const error = await uploadError(response);
+			checkExpired('/products/import', response.status, error.message);
 			throw new ApiError(
 				error.error || 'ImportError',
 				error.message || 'Failed to import products',
@@ -691,6 +719,7 @@ class ApiClient {
 			cache: 'no-store',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' }
 		});
+		checkExpired('/account/backup', response.status);
 		if (!response.ok) throw new ApiError('ExportError', 'Failed to download backup', undefined, response.status);
 		return response;
 	}
@@ -707,12 +736,9 @@ class ApiClient {
 			body: formData
 		});
 		if (!response.ok) {
-			let body: { error?: string; message?: string } = {};
-			try {
-				body = await response.json();
-			} catch {
-				// non-JSON body (e.g. 413 from the size limit)
-			}
+			// Not always JSON: a 413 from the size limit is plain.
+			const body = await uploadError(response);
+			checkExpired('/account/backup', response.status, body.message);
 			// Minimal-API 400s put the human text in `error`; ApiException responses use `message`.
 			const message =
 				body.message ??

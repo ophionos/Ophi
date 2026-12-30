@@ -9,7 +9,6 @@
 		type UpdateStoreRequest,
 		type StoreImportRequest
 	} from '#lib/api/client.ts';
-	import { stores } from '#lib/stores/stores.svelte.ts';
 	import StoreCard from '#lib/components/stores/StoreCard.svelte';
 	import StoreModal from '#lib/components/stores/StoreModal.svelte';
 	import TestStoreModal from '#lib/components/stores/TestStoreModal.svelte';
@@ -35,14 +34,11 @@
 	let testingStore = $state<Store | undefined>(undefined);
 	let importModalOpen = $state(false);
 
-	$effect(() => {
-		stores.set(pageData.stores);
-	});
+	// Writable derived, so the server render has the cards; edits replace it until the next load.
+	let storeList = $derived<Store[]>(pageData.stores);
 
 	// Open the edit modal when arriving via ?edit=<domain> (e.g. the store-config gear on a product
 	// page, or the command palette while already here). Runs on mount and on each navigation.
-	// Deliberately NOT inside the data-sync $effect above: that effect writes `stores`, and reading
-	// `stores.items` back in the same effect looped forever (effect_update_depth_exceeded).
 	afterNavigate((navigation) => {
 		if (navigation.to) openStoreFromQueryParam(navigation.to.url);
 	});
@@ -51,7 +47,7 @@
 		const editDomain = url.searchParams.get('edit');
 		if (!editDomain) return;
 
-		const match = findStoreForDomain(stores.items, editDomain);
+		const match = findStoreForDomain(storeList, editDomain);
 
 		// Built-in stores are not editable (they have no DB row to update), so never auto-open
 		// the editor for them — this enforces the invariant regardless of how the ?edit link was
@@ -91,11 +87,12 @@
 	async function handleSave(data: CreateStoreRequest | UpdateStoreRequest) {
 		if (editingStore) {
 			const updated = await api.updateStore(editingStore.id!, data as UpdateStoreRequest);
-			stores.update(editingStore.storeId, updated);
+			const storeId = editingStore.storeId;
+			storeList = storeList.map((s) => (s.storeId === storeId ? updated : s));
 			toast.success(`Store "${updated.name}" updated`);
 		} else {
 			const created = await api.createStore(data as CreateStoreRequest);
-			stores.add(created);
+			storeList = [...storeList, created];
 			toast.success(`Store "${created.name}" created`);
 		}
 		handleCloseModal();
@@ -128,7 +125,8 @@
 		deleteLoading = true;
 		try {
 			await api.deleteStore(deletingStore.id);
-			stores.remove(deletingStore.storeId);
+			const { storeId } = deletingStore;
+			storeList = storeList.filter((s) => s.storeId !== storeId);
 			toast.success(`Store "${deletingStore.name}" deleted`);
 			handleCloseDelete();
 		} catch (error) {
@@ -159,7 +157,7 @@
 		// importStore returns only a partial store; re-fetch the full list so the
 		// imported store renders with all fields.
 		try {
-			stores.set((await api.getStores()).items);
+			storeList = (await api.getStores()).items;
 		} catch {
 			toast.error('Reload the page to see the imported store');
 		}
@@ -169,20 +167,20 @@
 	let storeFilter = $state<StoreFilter>('all');
 
 	const stats = $derived({
-		total: stores.items.length,
-		builtIn: stores.items.filter((s) => s.isBuiltIn).length,
-		custom: stores.items.filter((s) => !s.isBuiltIn && !s.isAutoCreated).length,
-		autoCreated: stores.items.filter((s) => s.isAutoCreated && !s.isBuiltIn).length
+		total: storeList.length,
+		builtIn: storeList.filter((s) => s.isBuiltIn).length,
+		custom: storeList.filter((s) => !s.isBuiltIn && !s.isAutoCreated).length,
+		autoCreated: storeList.filter((s) => s.isAutoCreated && !s.isBuiltIn).length
 	});
 
 	const filteredStores = $derived(
 		storeFilter === 'all'
-			? stores.items
+			? storeList
 			: storeFilter === 'built-in'
-				? stores.items.filter((s) => s.isBuiltIn)
+				? storeList.filter((s) => s.isBuiltIn)
 				: storeFilter === 'auto-detected'
-					? stores.items.filter((s) => s.isAutoCreated && !s.isBuiltIn)
-					: stores.items.filter((s) => !s.isBuiltIn && !s.isAutoCreated)
+					? storeList.filter((s) => s.isAutoCreated && !s.isBuiltIn)
+					: storeList.filter((s) => !s.isBuiltIn && !s.isAutoCreated)
 	);
 
 	const storeFilters = $derived(
@@ -244,7 +242,7 @@
 			<div class="text-center py-12 bg-surface-1 rounded-lg border border-danger/30">
 				<p role="alert" class="text-danger mb-2">{loadError}</p>
 			</div>
-		{:else if stores.items.length === 0}
+		{:else if storeList.length === 0}
 			<EmptyState
 				icon={StoreIcon}
 				title="No stores configured"

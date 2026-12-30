@@ -275,3 +275,19 @@ describe('timeAxis', () => {
 		expect(tickAxis.ticks.map((t) => t.value)).toContain(at);
 	});
 });
+
+describe('loadChart after a failed load', () => {
+	beforeEach(() => resetChartLoaderForTests());
+
+	it('should try again instead of keeping the failure', async () => {
+		const load = vi
+			.fn()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+			.mockImplementation(() => import('chart.js'));
+
+		await expect(loadChart(load)).rejects.toThrow('Failed to fetch');
+
+		await expect(loadChart(load)).resolves.toBeDefined();
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+});

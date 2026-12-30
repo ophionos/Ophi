@@ -4,6 +4,7 @@ import LoginPage from '../../../routes/auth/login/+page.svelte';
 import { auth } from '#lib/stores/auth.svelte.ts';
 import { api, ApiError } from '#lib/api/client.ts';
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { toast } from '#lib/stores/toast.svelte.ts';
 
 // Mock the API client
@@ -324,6 +325,30 @@ describe('Login Page', () => {
 			});
 
 			expect(goto).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('returnTo', () => {
+		async function signInAt(search: string) {
+			page.url = new URL(`http://localhost/auth/login${search}`) as unknown as typeof page.url;
+			vi.mocked(api.login).mockResolvedValue({ id: 'u1', email: 'a@b.co', name: 'A' });
+			render(LoginPage);
+			await fireEvent.input(screen.getByLabelText(/Email address/i), { target: { value: 'a@b.co' } });
+			await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'password1' } });
+			await fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
+			await waitFor(() => expect(goto).toHaveBeenCalled());
+		}
+
+		it('should go back to returnTo after signing in', async () => {
+			await signInAt('?returnTo=%2Fproducts%2Fp1');
+
+			expect(goto).toHaveBeenCalledWith('/products/p1');
+		});
+
+		it('should go to the dashboard when returnTo points to another site', async () => {
+			await signInAt('?returnTo=%2F%2Fevil.example');
+
+			expect(goto).toHaveBeenCalledWith('/dashboard');
 		});
 	});
 });

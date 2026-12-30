@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Alert } from '#lib/api/client.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
-	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import AlertRow from '#lib/components/alerts/AlertRow.svelte';
 	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import { Bell, Pause, Play, Trash2 } from 'lucide-svelte';
@@ -119,8 +120,11 @@
 	}
 
 	// A firing alert publishes a `notification` event after LastTriggeredAt is stamped.
+	const reload = coalesce(refresh);
+	onDestroy(reload.cancel);
+
 	$effect(() =>
-		liveRefresh({ matches: (evt) => evt.type === 'notification', refresh, intervalMs: 30000 })
+		liveRefresh({ matches: (evt) => evt.type === 'notification', refresh: reload, intervalMs: 30000 })
 	);
 
 	function replace(updated: Alert) {

@@ -47,7 +47,7 @@
 			<LoaderCircle size={16} class="animate-spin text-gray-400" />
 		</div>
 	{:else if product.imageUrl}
-		<img src={product.imageUrl} alt="" loading="lazy" class="h-10 w-10 shrink-0 rounded object-cover" />
+		<img referrerpolicy="no-referrer" src={product.imageUrl} alt="" loading="lazy" class="h-10 w-10 shrink-0 rounded object-cover" />
 	{:else}
 		<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-surface-2 font-semibold text-gray-500 dark:text-gray-400" aria-hidden="true" data-testid="product-initial">
 			{productInitial(product.name)}

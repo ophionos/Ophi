@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type ComparisonGroupDetail, type ComparisonProduct } from '#lib/api/client.ts';
 	import { formatPrice } from '#lib/format.ts';
 	import { findShippingRate } from '#lib/utils/shipping.ts';
-	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import ComparisonChart from '#lib/components/comparisons/ComparisonChart.svelte';
 	import AddProductToGroupModal from '#lib/components/products/AddProductToGroupModal.svelte';
 	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
@@ -77,24 +78,32 @@
 
 	const existingProductIds = $derived(group?.products.map((p) => p.id) ?? []);
 
+	// Bumped on a range change, so a late answer for the old range is dropped.
+	let groupRequest = 0;
+
+	// A failed background refresh keeps what is shown; the next push retries.
+	const reloadLive = coalesce(() => refreshGroupData().catch(() => {}));
+	onDestroy(reloadLive.cancel);
+
 	// Live updates: refresh the group when one of its products is rescraped.
-	$effect(() => {
-		return liveUpdates.subscribe((evt) => {
-			if (
+	$effect(() =>
+		liveRefresh({
+			matches: (evt) =>
 				evt.type === 'scrape-completed' &&
-				(!evt.productId || existingProductIds.includes(evt.productId))
-			) {
-				refreshGroupData();
-			}
-		});
-	});
+				(!evt.productId || existingProductIds.includes(evt.productId)),
+			refresh: reloadLive,
+			shouldPoll: () => false
+		})
+	);
 
 	async function handleDaysChange(days: number) {
+		const request = ++groupRequest;
 		selectedDays = days;
 		try {
-			group = await api.getComparisonGroup(groupId, days);
+			const fresh = await api.getComparisonGroup(groupId, days);
+			if (request === groupRequest) group = fresh;
 		} catch {
-			toast.error('Failed to load price history');
+			if (request === groupRequest) toast.error('Failed to load price history');
 		}
 	}
 
@@ -107,7 +116,10 @@
 	}
 
 	async function refreshGroupData() {
-		group = await api.getComparisonGroup(groupId, selectedDays);
+		const id = groupId;
+		const request = groupRequest;
+		const fresh = await api.getComparisonGroup(id, selectedDays);
+		if (id === groupId && request === groupRequest) group = fresh;
 	}
 
 	async function handleAddProducts(productIds: string[]) {
@@ -352,6 +364,7 @@
 						>
 							{#if product.imageUrl}
 								<img
+									referrerpolicy="no-referrer"
 									src={product.imageUrl}
 									alt=""
 									loading="lazy"

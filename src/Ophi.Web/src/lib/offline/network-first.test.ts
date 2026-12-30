@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fetchAndSave, type FetchAndSaveDeps } from './network-first';
+import { fetchAndSave, UpstreamDown, type FetchAndSaveDeps } from './network-first';
 import { CACHED_AT_HEADER } from './cache-policy';
 
 const request = new Request('http://localhost/api/v1/products');
@@ -58,5 +58,21 @@ describe('fetchAndSave', () => {
 		const d = deps({ fetch: vi.fn().mockRejectedValue(new TypeError('offline')) });
 
 		await expect(fetchAndSave(request, d)).rejects.toThrow('offline');
+	});
+
+	it.each([502, 503, 504])('should treat a %i as a network failure that keeps the answer', async (status) => {
+		const d = deps({ fetch: vi.fn().mockResolvedValue(new Response('down', { status })) });
+
+		const failure = await fetchAndSave(request, d).catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(UpstreamDown);
+		expect((failure as UpstreamDown).response.status).toBe(status);
+		expect(d.put).not.toHaveBeenCalled();
+	});
+
+	it('should pass a 500 on as an answer', async () => {
+		const d = deps({ fetch: vi.fn().mockResolvedValue(new Response('bug', { status: 500 })) });
+
+		expect((await fetchAndSave(request, d)).status).toBe(500);
 	});
 });
