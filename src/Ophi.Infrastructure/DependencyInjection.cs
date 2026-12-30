@@ -92,7 +92,11 @@ public static class DependencyInjection
         }
         else
         {
-            services.AddSingleton<IPlaywrightBrowserManager, PlaywrightBrowserManager>();
+            // Not where challenges are solved: the user has to see the picture.
+            var blockImages = configuration.GetValue<bool>(PlaywrightBrowserManager.BlockImagesKey)
+                && !configuration.GetValue<bool>(ChallengeSessionManager.EnabledKey);
+            services.AddSingleton<IPlaywrightBrowserManager>(sp =>
+                ActivatorUtilities.CreateInstance<PlaywrightBrowserManager>(sp, blockImages));
             services.AddScoped<PlaywrightScrapingService>();
             services.AddKeyedScoped<IScrapingService, PlaywrightScrapingService>("playwright",
                 (sp, _) => sp.GetRequiredService<PlaywrightScrapingService>());

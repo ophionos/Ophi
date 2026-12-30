@@ -125,6 +125,12 @@ builder.Services.AddOphiRateLimiting(builder.Environment);
 
 var app = builder.Build();
 
+if (app.Environment.IsProduction() && AuthSetup.AllowsPlainHttp(app.Configuration["APP_URL"]))
+{
+    app.Logger.LogWarning(
+        "APP_URL is a plain http:// address: session cookies are sent unencrypted, so anyone on the network can take over a session. Use HTTPS where you can");
+}
+
 // Ensure database is created and migrated (skip in testing environment, and under `codegen`, which
 // only builds the host to generate handler code and must not need a reachable database)
 if (!app.Environment.EnvironmentName.Equals("Testing", StringComparison.OrdinalIgnoreCase)

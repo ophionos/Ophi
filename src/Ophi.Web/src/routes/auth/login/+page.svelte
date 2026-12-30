@@ -48,7 +48,7 @@
 			const user = await api.login(email, password);
 			if (window.isSecureContext === false && !(await sessionKept())) {
 				error =
-					'Your browser refused the session cookie, because this page is not on HTTPS. Open Ophi over HTTPS (or on localhost).';
+					'Your browser refused the session cookie, because this page is not on HTTPS. Open Ophi over HTTPS, or ask the operator to set APP_URL to this address.';
 				return;
 			}
 			auth.login(user);

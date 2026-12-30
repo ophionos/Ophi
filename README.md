@@ -54,11 +54,12 @@ several minutes because the worker image installs Chromium.
    docker compose -f docker/docker-compose.yml up -d --build
    ```
 
-   This runs PostgreSQL, the API (published on `:5000` for API-key clients), the worker, and the
+   This runs PostgreSQL, the API (published on `127.0.0.1:5000` for API-key clients), the worker, and the
    web app.
 
-3. Open <http://localhost:3000> and register your account. From any other address you need HTTPS (a
-   reverse proxy with a certificate): browsers refuse the session cookie over plain HTTP.
+3. Open <http://localhost:3000> and register your account. For any other address set
+   `APP_URL` to it first. Use HTTPS (a reverse proxy with a certificate) where you can: with an `http://`
+   address, anyone on the network can take over a session.
 
 Optional: if other people can reach the instance, close sign-up after you register. Set
 `REGISTRATION_ENABLED=false` in `docker/.env` and run the `up` command again.
@@ -76,6 +77,8 @@ Compose reads these variables from the environment or from `docker/.env`:
 | `WEBHOOK_ALLOWED_NETWORKS` | no | Private networks outbound webhooks may reach, e.g. `192.168.1.0/24,100.64.0.0/10` for a LAN or tailnet ntfy/Gotify ([docs/security.md](docs/security.md)). |
 | `SCRAPE_PROXY_URL` | no | `http://` or `socks5://` proxy (optional `user:password@`) for scrapes of the domains in `SCRAPE_PROXY_DOMAINS`, for stores that refuse your network ([docs/security.md](docs/security.md)). |
 | `SCRAPE_PROXY_DOMAINS` | with `SCRAPE_PROXY_URL` | Comma-separated store domains, e.g. `shop.example,cdn.shop.example`. Each covers its subdomains. |
+| `API_BIND` | no | Address the API port `5000` listens on (default `127.0.0.1`). `0.0.0.0` lets other machines call the API. |
+| `SCRAPE_BLOCK_IMAGES` | no | `true` stops the scraping browser from loading images: less memory and traffic, but some stores may block it. |
 | `API_MEMORY_LIMIT`, `WORKER_MEMORY_LIMIT` | no | Container memory limits (default `768m` and `1536m`). |
 | `CHALLENGE_SOLVING` | no | `true` lets users solve a store's anti-bot challenge in a remote browser ([docs/security.md](docs/security.md)). Adds Chromium to the `api` image: run `docker compose build api` after you change it. |
 | `FORWARDED_HEADERS_KNOWN_NETWORKS` | behind your own reverse proxy | Which proxies to trust for client IPs (per-IP rate limits; [docs/security.md](docs/security.md)). |
