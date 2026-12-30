@@ -9,7 +9,6 @@ namespace Ophi.Worker.Handlers;
 /// <see cref="PriceUpdatedEvent"/>: it would share this chain and its retries.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("events")]
 public static class PriceUpdatedHandler
 {
     public static OutgoingMessages Handle(PriceUpdatedEvent @event) =>

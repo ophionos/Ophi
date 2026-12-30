@@ -9,7 +9,7 @@ namespace Ophi.Infrastructure.Tests.Handlers;
 
 public class SendAlertEmailHandlerTests
 {
-    private readonly Mock<IEmailService> _emailServiceMock = new();
+    private readonly Mock<IEmailService> _emailServiceMock = ConfiguredEmail.Mock();
 
     [Fact]
     public async Task HandleAsync_SendsPriceAlertEmail()
@@ -75,5 +75,17 @@ public class SendAlertEmailHandlerTests
             @event, _emailServiceMock.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<HttpRequestException>(act);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WithoutSmtp_DoesNotTryToSend()
+    {
+        var email = new Mock<IEmailService>();
+
+        await SendAlertEmailHandler.HandleAsync(
+            new SendAlertEmailRequested(Guid.NewGuid(), "a@example.com", "A", "Tent", "https://x", 45m, 50m, "EUR"),
+            email.Object, NullLogger.Instance, TestContext.Current.CancellationToken);
+
+        email.Verify(e => e.SendPriceAlertAsync(It.IsAny<PriceAlertEmail>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

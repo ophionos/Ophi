@@ -13,7 +13,6 @@ namespace Ophi.Worker.Handlers;
 /// of quantity or of a shipping rate does not run this check; the next price event does.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("events")]
 public static class CheckBasketAlertsHandler
 {
     public static async Task<IEnumerable<BasketAlertTriggeredEvent>> HandleAsync(

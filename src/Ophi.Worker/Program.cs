@@ -43,6 +43,8 @@ if (!DynamicCodeBuilder.WithinCodegenCommand)
 {
     using var scope = host.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
+    // An index build on a large table outlasts the 30 s query timeout, and would then fail at every start.
+    dbContext.Database.SetCommandTimeout(TimeSpan.FromHours(1));
     dbContext.Database.Migrate();
 }
 

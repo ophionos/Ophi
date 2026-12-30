@@ -9,7 +9,6 @@ namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
 // Not the serial "events" queue: a target that hangs would hold back every alert check.
-[LocalQueue("webhooks")]
 public static class DispatchPriceChangedWebhookHandler
 {
     public static async Task HandleAsync(

@@ -21,7 +21,6 @@ namespace Ophi.Worker.Handlers;
 /// notification persisted here.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertNotificationHandler
 {
     public static async Task<OutgoingMessages> HandleAsync(

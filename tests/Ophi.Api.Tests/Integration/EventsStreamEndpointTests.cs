@@ -70,6 +70,28 @@ public class EventsStreamEndpointTests : IsolatedIntegrationTest, IClassFixture<
         client.Dispose();
     }
 
+    [Fact]
+    public async Task Get_Events_WhenTheServerStops_EndsTheStream()
+    {
+        // One open tab held a shutdown for 30 s, until the container was killed. A factory of its own: this
+        // stops the host.
+        await using var factory = new OphiWebApplicationFactory();
+        var lifetime = factory.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        (await client.PostAsJsonAsync("/api/v1/auth/register",
+            new { email = "sse@example.com", password = "Password123!", name = "S" }, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var response = await client.GetAsync("/api/v1/events", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        (await reader.ReadLineAsync(timeout.Token)).Should().Be(": connected");
+
+        lifetime.StopApplication();
+
+        var rest = await reader.ReadToEndAsync(timeout.Token);
+        rest.Should().NotContain("data:");
+    }
+
     private static async Task<string?> ReadDataLineAsync(StreamReader reader, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)

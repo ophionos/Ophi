@@ -19,7 +19,7 @@ namespace Ophi.Worker.Configuration;
 /// API and Worker <c>Program.cs</c> files stop duplicating it (and diverging).
 ///
 /// - <see cref="WolverineMode.Embedded"/> — API runs the worker in-process (single container).
-///   Handles <c>ScrapeProductUrlCommand</c> locally via <c>[LocalQueue("scraping")]</c>.
+///   Handles <c>ScrapeProductUrlCommand</c> on the local <see cref="ScrapingQueue"/>.
 /// - <see cref="WolverineMode.SplitApi"/> — API with no in-process worker. Routes
 ///   <c>ScrapeProductUrlCommand</c> out to the Postgres transport queue.
 /// - <see cref="WolverineMode.SplitWorker"/> — standalone worker. Listens on that queue and runs the
@@ -35,7 +35,7 @@ public static class WolverineConfig
 {
     /// <summary>
     /// Postgres-transport queue carrying <c>ScrapeProductUrlCommand</c> API → Worker in split mode.
-    /// Deliberately distinct from the in-process <c>LocalQueue("scraping")</c> to avoid an
+    /// Deliberately distinct from the in-process <see cref="ScrapingQueue"/> to avoid an
     /// endpoint-name clash in the shared <c>wolverine_*</c> storage.
     /// </summary>
     public const string ScrapeRequestQueue = "scrape-requests";
@@ -52,6 +52,9 @@ public static class WolverineConfig
     /// </para>
     /// </summary>
     public const string ScrapeNotificationQueue = "scrape-notifications";
+
+    /// <summary>The local queue of every scrape. Its limit bounds the memory: each scrape may open a browser context.</summary>
+    public const string ScrapingQueue = "scraping";
 
     public static void Configure(WolverineOptions opts, WolverineMode mode, string? postgresConnectionString)
     {
@@ -75,7 +78,13 @@ public static class WolverineConfig
             // wolverine_* envelope tables at startup (idempotent), managed separately from EF's
             // app-table migrations — a deliberate two-schema-manager split. Startup already requires
             // Postgres reachable (EF Migrate + depends_on: db healthy), so no new ordering constraint.
-            opts.UsePostgresqlPersistenceAndTransport(postgresConnectionString!).AutoProvision();
+            // The split API gets its own message store. Every host on a store picks up its waiting messages,
+            // and the API has no handler for the worker's: it marked them handled, so a worker restart lost
+            // every queued check, alert and delivery retry. The transport queues between the two stay shared.
+            var storeSchema = mode == WolverineMode.SplitApi ? "wolverine_api" : "wolverine";
+            opts.UsePostgresqlPersistenceAndTransport(postgresConnectionString!, storeSchema).AutoProvision();
+            // A message that failed for good is kept for inspection; without this, for ever.
+            opts.Durability.DeadLetterQueueExpirationEnabled = true;
             opts.UseEntityFrameworkCoreTransactions();
         }
 
@@ -90,8 +99,9 @@ public static class WolverineConfig
         {
             case WolverineMode.SplitWorker when durable:
                 // Ingress for cross-process scrape requests. Wolverine dispatches the received command
-                // to ScrapeNewProductHandler ([LocalQueue("scraping")]).
-                opts.ListenToPostgresqlQueue(ScrapeRequestQueue);
+                // to ScrapeNewProductHandler in this listener, not in ScrapingQueue, so a user who adds a
+                // product does not wait behind the scheduled checks. That is why it has a limit of its own.
+                opts.ListenToPostgresqlQueue(ScrapeRequestQueue).MaximumParallelMessages(2);
                 // Egress for SSE pings. The fan-out handler lives in the Ophi.Api assembly, which this
                 // process doesn't discover, so routing LiveUpdate out (rather than handling it locally)
                 // is what keeps the worker from trying to fan out to streams it doesn't host.
@@ -111,16 +121,11 @@ public static class WolverineConfig
     {
         opts.Policies.UseDurableLocalQueues();
 
-        opts.LocalQueue("scraping").MaximumParallelMessages(3);
-        // Serial within this process so concurrent PriceUpdatedEvents can't both pass the alert
-        // cooldown check before either persists LastTriggeredAt. This is now just an in-process
-        // optimization, NOT the thing closing the race: the cross-worker guard is the xmin optimistic
-        // concurrency token on Alert plus the DbUpdateConcurrencyException catch in CheckAlertsHandler,
-        // so multiple worker processes are safe. Safe to raise this, or scale workers horizontally.
-        opts.LocalQueue("events").MaximumParallelMessages(1);
-        opts.LocalQueue("notifications").MaximumParallelMessages(2);
-
-        opts.LocalQueue("webhooks").MaximumParallelMessages(2);
+        // Every other message has a queue of its own (Wolverine's default), so a slow one does not hold back
+        // the alerts. Routing must be here: Wolverine ignores [LocalQueue] on a handler class.
+        opts.LocalQueue(ScrapingQueue).MaximumParallelMessages(3);
+        opts.PublishMessage<ScrapeProductUrlCommand>().ToLocalQueue(ScrapingQueue);
+        opts.PublishMessage<CheckProductUrlPriceCommand>().ToLocalQueue(ScrapingQueue);
 
         opts.Policies.Add(new WorkerHandlerPolicy());
     }

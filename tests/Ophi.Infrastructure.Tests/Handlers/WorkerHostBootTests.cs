@@ -124,6 +124,25 @@ public class WorkerHostBootTests : IDisposable
     }
 
     [Theory]
+    [InlineData(typeof(ScrapeProductUrlCommand))]
+    [InlineData(typeof(CheckProductUrlPriceCommand))]
+    public async Task WorkerHost_SendsBothScrapesToTheLimitedQueue(Type messageType)
+    {
+        // Each scrape may open a browser context. Wolverine ignores [LocalQueue] on a handler class, so both
+        // messages once had a queue of their own, with five slots each.
+        using var host = BuildWorkerHost();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var route = host.Services.GetRequiredService<IWolverineRuntime>().RoutingFor(messageType).Routes
+            .OfType<Wolverine.Runtime.Routing.MessageRoute>().Should().ContainSingle().Subject;
+
+        route.Sender.Destination.Should().Be(new Uri("local://scraping/"));
+        route.Sender.Endpoint.MaxDegreeOfParallelism.Should().Be(3);
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
     [InlineData(typeof(SendAlertEmailRequested))]
     [InlineData(typeof(SendAlertDiscordRequested))]
     [InlineData(typeof(SendAlertTelegramRequested))]

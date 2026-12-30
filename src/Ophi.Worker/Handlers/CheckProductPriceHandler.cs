@@ -19,7 +19,6 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("scraping")]
 public static class CheckProductPriceHandler
 {
     public static async Task<PriceUpdatedEvent?> HandleAsync(

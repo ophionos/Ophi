@@ -24,7 +24,7 @@ public class ScrapeToPipelineIntegrationTests : HandlerTestBase
     private readonly Mock<IScrapingService> _scrapingServiceMock = new();
     private readonly Mock<IAutoCreateStoreService> _autoCreateStoreServiceMock = new();
     private readonly Mock<IStoreConfigProvider> _configProviderMock = new();
-    private readonly Mock<IEmailService> _emailServiceMock = new();
+    private readonly Mock<IEmailService> _emailServiceMock = ConfiguredEmail.Mock();
     private readonly Mock<IDiscordService> _discordServiceMock = new();
     private readonly Mock<IWebhookDispatchService> _webhookDispatchServiceMock = new();
     private readonly IOptions<AlertSettings> _alertSettings = Options.Create(new AlertSettings { CooldownMinutes = 60, MaxAlertsPerUser = 100 });

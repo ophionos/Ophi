@@ -9,7 +9,6 @@ namespace Ophi.Worker.Handlers;
 /// Each target that is down gets its own <see cref="WebhookRetryRequested"/>.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendBasketAlertWebhookHandler
 {
     public static async Task<WebhookRetryRequested[]> HandleAsync(

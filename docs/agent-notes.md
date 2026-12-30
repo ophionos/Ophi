@@ -18,7 +18,7 @@ other kind of fact. Link to owners; don't restate them here.
     it returns `[]` (the winner fires the whole eligible set). `SendAlertNotificationHandler` catches
     the same exception, reloads and saves again (`SaveFiringAsync`): the claim allows one event per firing, so the
     other writer is the user or a price check, and giving up lost an alert that was already in cooldown.
-    `LocalQueue("events").MaximumParallelMessages(1)` is only an in-process optimization.
+    Alert checks run in parallel, so the claim is the only guard.
   - A naive "two concurrent events → one notification" test passes via the cooldown without xmin
     engaging. The real proofs are `Ophi.Postgres.Tests/AlertConcurrencyTests` (deterministic
     stale-context approach).
@@ -71,11 +71,9 @@ other kind of fact. Link to owners; don't restate them here.
 - **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).
   Several handlers of one message share a chain and its retries: when history recording failed after the
   alert claim had committed, the retry found the alert in cooldown and it was never sent. Do not use
-  `MultipleHandlerBehavior.Separated` instead; it gives each handler its own queue and loses the serial
-  `events` queue. The `price_changed` webhook has its own `webhooks` queue, so a hanging target does not
-  hold back alert checks. Guard: `CrossProcessDeliveryTests`.
+  `MultipleHandlerBehavior.Separated` instead: the messages are what the retries and queues attach to. Guard: `CrossProcessDeliveryTests`.
 - **Basket alerts reuse that shape, not the product rows.** `CheckBasketAlertsHandler` runs on the
-  same price update (serial `events` queue), computes totals through `BasketTotalsReader` (the
+  same price update, computes totals through `BasketTotalsReader` (the
   one place that loads a basket for `BasketTotals`), and claims under the `BasketAlert` xmin token like
   `CheckAlertsHandler`. `BasketAlert.Check` picks the watched store: its `Host`, or the best complete
   store. The alert takes the watched total's currency at create (no total → 422 `NoWatchedTotal`) and
@@ -95,6 +93,16 @@ other kind of fact. Link to owners; don't restate them here.
     with a lease (`InitialScrapeLease`) so a scrape that died mid-flight is re-run. A grace period
     fails under a queued import backlog; Wolverine dedup fails because the two publishes take
     different routes. `Ophi.Postgres.Tests/InitialScrapeClaimTests` is the proof.
+- **The split API has its own message store (`wolverine_api`); only the transport queues are shared.** Every
+  host on a store takes over its waiting messages. The API has no handler for the worker's, so it marked them
+  handled: a worker restart lost all queued checks, alerts and delivery retries. Guard: `CrossProcessDeliveryTests`.
+- **Queues are assigned in `WolverineConfig`; Wolverine ignores `[LocalQueue]` on a handler class.** Both scrape
+  messages share `scraping` (3 at once, each may open a browser context); first scrapes that arrive over the
+  transport run in its listener (2). Every other message has its own queue: a shared serial one let a history
+  write in retry hold back the alerts.
+- **A price-check message expires after 15 minutes**, the shortest interval, so a URL has at most one waiting.
+- **A database outage is not a scrape failure** (`DatabaseOutage`): the first scrape gives its claim back and
+  throws. Recorded as a failure, it set the product to `Error`, which nothing checks again.
 - **SSE is the live-update transport; the polls stay as the `!connected` fallback.** The
   `scrape-notifications` hop is competing-consumer, which is only correct with one API replica.
   Scaling the API horizontally needs Postgres LISTEN/NOTIFY there (`WolverineConfig.ScrapeNotificationQueue`).

@@ -9,7 +9,6 @@ namespace Ophi.Worker.Handlers;
 /// this leg alone — see <see cref="SendAlertDiscordHandler"/>.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertTelegramHandler
 {
     public static async Task HandleAsync(
@@ -28,7 +27,6 @@ public static class SendAlertTelegramHandler
 
 /// <summary>Pushover counterpart of <see cref="SendAlertTelegramHandler"/>.</summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertPushoverHandler
 {
     public static async Task HandleAsync(
@@ -47,7 +45,6 @@ public static class SendAlertPushoverHandler
 
 /// <summary>ntfy counterpart of <see cref="SendAlertTelegramHandler"/>.</summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertNtfyHandler
 {
     public static async Task HandleAsync(

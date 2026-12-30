@@ -7,7 +7,6 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("events")]
 public static class RecordPriceHistoryHandler
 {
     public static async Task HandleAsync(

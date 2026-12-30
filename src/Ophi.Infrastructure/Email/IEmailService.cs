@@ -4,6 +4,9 @@ namespace Ophi.Infrastructure.Email;
 
 public interface IEmailService
 {
+    /// <summary>False when the operator set no SMTP server; every send then fails.</summary>
+    bool IsConfigured { get; }
+
     Task SendPriceAlertAsync(PriceAlertEmail alert, CancellationToken cancellationToken = default);
     Task SendPasswordResetAsync(string email, string resetToken, CancellationToken cancellationToken = default);
 

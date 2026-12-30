@@ -20,7 +20,6 @@ namespace Ophi.Worker.Handlers;
 /// The webhook leg is its own event, <c>basket_alert_fired</c>.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendBasketAlertNotificationHandler
 {
     public static async Task<OutgoingMessages> HandleAsync(

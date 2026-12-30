@@ -12,6 +12,8 @@ public class EmailService(IOptions<EmailSettings> settings, ILogger<EmailService
 {
     private readonly EmailSettings _settings = settings.Value;
 
+    public bool IsConfigured => _settings.IsConfigured;
+
     public async Task SendPriceAlertAsync(PriceAlertEmail alert, CancellationToken cancellationToken = default)
     {
         // A basket alert sets Store: ProductName is the basket's name, CurrentPrice its total there.

@@ -19,7 +19,6 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("scraping")]
 public static class ScrapeNewProductHandler
 {
     /// <summary>
@@ -245,6 +244,26 @@ public static class ScrapeNewProductHandler
 
             await PublishScrapeCompleted();
             return null;
+        }
+        // The database went away, not the store. Recorded as a failed scrape it would set the product to Error,
+        // which nothing checks again. Give the claim back so the retry, or the dispatcher's poll, scrapes it.
+        catch (Exception ex) when (DatabaseOutage.Is(ex))
+        {
+            logger.LogWarning(ex, "The database was unavailable after scraping product URL {ProductUrlId}", command.ProductUrlId);
+            dbContext.ChangeTracker.Clear();
+            try
+            {
+                // The context can still hold the transaction and connection that broke.
+                await dbContext.Database.UseTransactionAsync(null, cancellationToken);
+                await dbContext.Database.CloseConnectionAsync();
+                await dbContext.ProductUrls.Where(pu => pu.Id == command.ProductUrlId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(pu => pu.InitialScrapeClaimedAt, (DateTime?)null), cancellationToken);
+            }
+            catch (Exception stillDown) when (DatabaseOutage.Is(stillDown))
+            {
+                // The claim runs out by itself (InitialScrapeLease).
+            }
+            throw;
         }
         // Cancellation escapes untouched: it is not a scrape failure (docs/agent-notes.md § Messaging).
         catch (Exception ex) when (ex is not OperationCanceledException)
