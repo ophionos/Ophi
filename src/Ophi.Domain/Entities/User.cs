@@ -5,7 +5,13 @@ public class User : BaseEntity
     public string Email { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
-    public bool EmailVerified { get; init; }
+    private bool _emailVerified = true;
+
+    /// <summary>
+    /// False only for an account registered while the server had SMTP, until its link is opened. Alert
+    /// mail waits for it, so nobody can sign up a stranger's address for mail.
+    /// </summary>
+    public bool EmailVerified { get => _emailVerified; init => _emailVerified = value; }
     public string SecurityStamp { get; set; } = NewSecurityStamp();
     public DateTime? LastLoginAt { get; set; }
     public string? PasswordResetTokenHash { get; set; }
@@ -92,7 +98,8 @@ public class User : BaseEntity
     private DateTime? _emailChangeTokenExpiresAt;
 
     /// <summary>
-    /// The address an email change waits on. <see cref="Email"/> stays the login until the link
+    /// The address an email change waits on, or the account's own address while that is not verified.
+    /// <see cref="Email"/> stays the login until the link
     /// mailed here is confirmed (<see cref="ConfirmEmailChange"/>).
     /// </summary>
     public string? PendingEmail { get => _pendingEmail; init => _pendingEmail = value; }
@@ -127,7 +134,13 @@ public class User : BaseEntity
         }
 
         ChangeEmail(_pendingEmail);
+        _emailVerified = true;
     }
+
+    /// <summary>
+    /// Invalidates every session issued before now. The caller refreshes <c>SecurityStampGuard</c>.
+    /// </summary>
+    public void SignOutEverywhere() => SecurityStamp = NewSecurityStamp();
 
     // Clears the pending change and any password-reset token: a reset link already mailed to the
     // old address must not outlive the address change.

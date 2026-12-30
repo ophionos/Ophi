@@ -565,7 +565,7 @@ describe('ApiClient', () => {
 				expect.stringContaining('/alerts'),
 				expect.objectContaining({
 					method: 'POST',
-					body: JSON.stringify({ productId: 'p1', targetPrice: 50, condition: 'below' })
+					body: JSON.stringify({ productId: 'p1', targetPrice: 50, condition: 'below', inStockOnly: false })
 				})
 			);
 			expect(result).toEqual(mockResponse);

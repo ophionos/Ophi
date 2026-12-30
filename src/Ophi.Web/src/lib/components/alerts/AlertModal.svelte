@@ -15,14 +15,10 @@
 		currency: string;
 		existingAlerts?: ExistingAlert[];
 		onClose: () => void;
-		onSave: (targetPrice: number, condition: AlertCondition) => Promise<void>;
+		onSave: (targetPrice: number, condition: AlertCondition, inStockOnly: boolean) => Promise<void>;
 	}
 
 	let { isOpen, productName, currentPrice, currency, existingAlerts = [], onClose, onSave }: Props = $props();
-
-	async function handleSubmit(targetPrice: number, condition: AlertCondition) {
-		await onSave(targetPrice, condition);
-	}
 </script>
 
 <Modal {isOpen} title="Create Price Alert" size="md" titleId="alert-modal-title" {onClose}>
@@ -32,7 +28,7 @@
 			{currentPrice}
 			{currency}
 			{existingAlerts}
-			onSubmit={handleSubmit}
+			onSubmit={onSave}
 			onCancel={onClose}
 		/>
 	</div>

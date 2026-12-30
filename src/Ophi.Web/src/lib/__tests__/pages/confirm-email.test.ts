@@ -35,7 +35,7 @@ describe('Confirm Email Page', () => {
 		// Mail link scanners open links (some run scripts); only a click may use the token.
 		render(ConfirmEmailPage);
 
-		expect(screen.getByRole('button', { name: /Confirm email change/i })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Confirm email/i })).toBeInTheDocument();
 		expect(api.confirmEmailChange).not.toHaveBeenCalled();
 	});
 
@@ -43,7 +43,7 @@ describe('Confirm Email Page', () => {
 		vi.mocked(api.confirmEmailChange).mockResolvedValue({ email: 'new@example.com' });
 		render(ConfirmEmailPage);
 
-		await fireEvent.click(screen.getByRole('button', { name: /Confirm email change/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /Confirm email/i }));
 
 		await waitFor(() => {
 			expect(api.confirmEmailChange).toHaveBeenCalledWith('abc123');
@@ -54,20 +54,20 @@ describe('Confirm Email Page', () => {
 		vi.mocked(api.confirmEmailChange).mockResolvedValue({ email: 'new@example.com' });
 		render(ConfirmEmailPage);
 
-		await fireEvent.click(screen.getByRole('button', { name: /Confirm email change/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /Confirm email/i }));
 
 		await waitFor(() => {
 			expect(screen.getByTestId('success-message')).toHaveTextContent('new@example.com');
 		});
 		expect(screen.getByRole('link', { name: /Continue to Ophi/i })).toHaveAttribute('href', '/dashboard');
-		expect(screen.queryByRole('button', { name: /Confirm email change/i })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Confirm email/i })).not.toBeInTheDocument();
 	});
 
 	it('should show the error when the link is invalid or expired', async () => {
 		vi.mocked(api.confirmEmailChange).mockRejectedValue(new Error('Invalid or expired confirmation link'));
 		render(ConfirmEmailPage);
 
-		await fireEvent.click(screen.getByRole('button', { name: /Confirm email change/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /Confirm email/i }));
 
 		await waitFor(() => {
 			expect(screen.getByText('Invalid or expired confirmation link')).toBeInTheDocument();
@@ -79,6 +79,6 @@ describe('Confirm Email Page', () => {
 		render(ConfirmEmailPage);
 
 		expect(screen.getByText(/link is incomplete/i)).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: /Confirm email change/i })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Confirm email/i })).not.toBeInTheDocument();
 	});
 });

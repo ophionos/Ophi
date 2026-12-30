@@ -7,6 +7,8 @@
 	let exporting = $state(false);
 	let importing = $state(false);
 	let result = $state<BackupImportResult | null>(null);
+	/** What the chosen file would do; nothing is saved until the user confirms. */
+	let pending = $state<{ file: File; preview: BackupImportResult } | null>(null);
 	let error = $state('');
 
 	async function handleExport() {
@@ -24,23 +26,52 @@
 		}
 	}
 
-	async function handleImport(e: Event) {
+	async function handlePreview(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
+		result = null;
+		pending = null;
+		await run(async () => {
+			pending = { file, preview: await api.importBackup(file, { preview: true }) };
+		});
+		input.value = '';
+	}
+
+	async function handleConfirm() {
+		const file = pending?.file;
+		if (!file) return;
+		await run(async () => {
+			result = await api.importBackup(file);
+			pending = null;
+		});
+	}
+
+	async function run(action: () => Promise<void>) {
 		importing = true;
 		error = '';
-		result = null;
 		try {
-			result = await api.importBackup(file);
+			await action();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to restore backup';
 		} finally {
 			importing = false;
-			input.value = '';
 		}
 	}
 </script>
+
+{#snippet summary(r: BackupImportResult)}
+	<p>
+		{r.productsAdded} products added{#if r.productsSkipped > 0}, {r.productsSkipped}
+			already tracked (skipped){/if}. {r.pricePointsAdded} price points, {r.alertsAdded}
+		alerts, {r.tagsAdded} tags, {r.comparisonGroupsAdded} comparison groups and {r.storesAdded}
+		stores added{#if r.storesKept > 0} ({r.storesKept} existing kept){/if}{#if r.shippingRatesRestored > 0}, {r.shippingRatesRestored} shipping rates restored{/if}{#if r.basketsRestored > 0}, {r.basketsRestored} baskets restored{/if}{#if r.basketAlertsAdded > 0}, {r.basketAlertsAdded} basket alerts added{/if}.
+		{r.settingsRestored ? 'Settings restored.' : ''}
+	</p>
+	{#each r.warnings as warning, i (i)}
+		<p class="text-warning">{warning}</p>
+	{/each}
+{/snippet}
 
 <div
 	class="bg-surface-1 p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3"
@@ -76,7 +107,7 @@
 				accept="application/json,application/gzip,.json,.gz"
 				class="sr-only"
 				aria-label="Restore from a backup file"
-				onchange={handleImport}
+				onchange={handlePreview}
 				disabled={importing}
 			/>
 		</label>
@@ -91,21 +122,38 @@
 		<FormError variant="box" message={error} />
 	{/if}
 
+	{#if pending}
+		<div
+			role="status"
+			class="p-3 rounded-md border border-gray-200 dark:border-gray-700 bg-surface-field text-sm text-gray-700 dark:text-gray-200 space-y-1"
+		>
+			<p class="font-medium">Nothing is saved yet. Restoring {pending.file.name} would give:</p>
+			{@render summary(pending.preview)}
+			<div class="flex gap-2 pt-2">
+				<button
+					onclick={handleConfirm}
+					disabled={importing}
+					class="px-3 min-h-11 text-sm font-medium text-white bg-brand hover:bg-brand-hover rounded-md disabled:opacity-50"
+				>
+					Restore
+				</button>
+				<button
+					onclick={() => (pending = null)}
+					disabled={importing}
+					class="px-3 min-h-11 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 disabled:opacity-50"
+				>
+					Cancel
+				</button>
+			</div>
+		</div>
+	{/if}
+
 	{#if result}
 		<div
 			role="status"
 			class="p-3 rounded-md bg-success/10 border border-success/30 text-sm text-success space-y-1"
 		>
-			<p>
-				{result.productsAdded} products added{#if result.productsSkipped > 0}, {result.productsSkipped}
-					already tracked (skipped){/if}. {result.pricePointsAdded} price points, {result.alertsAdded}
-				alerts, {result.tagsAdded} tags, {result.comparisonGroupsAdded} comparison groups and {result.storesAdded}
-				stores added{#if result.storesKept > 0} ({result.storesKept} existing kept){/if}{#if result.shippingRatesRestored > 0}, {result.shippingRatesRestored} shipping rates restored{/if}{#if result.basketsRestored > 0}, {result.basketsRestored} baskets restored{/if}{#if result.basketAlertsAdded > 0}, {result.basketAlertsAdded} basket alerts added{/if}.
-				{result.settingsRestored ? 'Settings restored.' : ''}
-			</p>
-			{#each result.warnings as warning, i (i)}
-				<p class="text-warning">{warning}</p>
-			{/each}
+			{@render summary(result)}
 		</div>
 	{/if}
 </div>

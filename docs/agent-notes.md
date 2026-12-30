@@ -52,6 +52,9 @@ other kind of fact. Link to owners; don't restate them here.
   - **An alert set before the product has a price adopts the first price's currency**
     (`Alert.CurrencyIsAssumed`, cleared in `CheckAlertsHandler`): nobody chose that "USD". A CSV row with
     a `currency` did choose, so it does not adopt.
+  - `Alert.InStockOnly` compares against `GetBestPricedUrl(inStockOnly: true)` instead of `CurrentPrice`, for
+    `TrackReference` too. An out-of-stock check emits no price event, and a restock does, so nothing else
+    has to wake the alert.
   - The only other alert writer is `SetAlertActive` (the `active` flag). Resume re-checks
     `MaxAlertsPerUser` (the cap counts active alerts, so pause → create → resume would bypass it), and
     on a concurrency conflict with the checker's xmin claim it reloads and reapplies once, then 409s
@@ -62,10 +65,11 @@ other kind of fact. Link to owners; don't restate them here.
   `LiveUpdate` for the bell. Channel handlers retry independently. `AlertCascadePipelineTests` guards it.
   - **Deliveries retry for about four hours** (`WolverineConfig.DeliveryMessages`), as scheduled messages: the
     alert is claimed and will not fire again, and the general rules gave up after 3 to 6 minutes. A new channel
-    message must be added to that list (`WorkerHostBootTests` checks the schedule).
-  - Webhooks go to every target at once; only a target that may recover gets its own `WebhookRetryRequested`,
-    so the others are not called twice. `price_changed` and `scrape_failed` are not retried: a late one would
-    overwrite newer data in the receiver.
+    message must be added to that list (`WorkerHostBootTests` checks the schedule) and to `FailureOf`, which
+    makes the in-app notice when the last retry fails.
+  - Webhooks go to every target at once; each target that failed gets its own `WebhookRetryRequested`, so the
+    others are not called twice. A 4xx on that call is reported at once, not retried. `price_changed` and
+    `scrape_failed` are not retried: a late one would overwrite newer data in the receiver.
   The product link in a message is `Product.GetBestPricedUrl()`, the store that has the announced price,
   not the primary (first-added) URL.
 - **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).
@@ -416,7 +420,8 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   come before everything that can answer a request, `ExceptionMiddleware` included, or a rejection is not
   counted and an exception is counted as a 200. Unlike CSRF and rate limiting it is
   NOT skipped in Testing.
-- **Cookie `Secure` policy is gated on `IsProduction()`**, not `!IsDevelopment()`, which would break Testing.
+- **Cookie `Secure` policy is gated on `IsProduction()`**, not `!IsDevelopment()`, which would break Testing. An
+  `http://` `APP_URL` relaxes it (`AuthSetup.AllowsPlainHttp`).
 - **`Login` verifies a decoy hash for an unknown email** so response time doesn't reveal accounts. The
   decoy comes from the injected `IPasswordHasher<User>` so it tracks tuned iteration counts. On
   `SuccessRehashNeeded` it stores the new hash with `User.UpgradePasswordHash`, never `ChangePassword`

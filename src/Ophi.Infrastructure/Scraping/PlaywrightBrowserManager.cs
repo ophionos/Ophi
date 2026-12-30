@@ -18,12 +18,16 @@ public sealed class PlaywrightBrowserManager(
     TimeProvider? timeProvider = null,
     Func<Task<IPlaywright>>? createPlaywright = null,
     int maxContextsPerBrowser = PlaywrightBrowserManager.DefaultMaxContextsPerBrowser,
-    TimeSpan? maxBrowserAge = null) : IPlaywrightBrowserManager
+    TimeSpan? maxBrowserAge = null,
+    bool blockImages = false) : IPlaywrightBrowserManager
 {
     // At ~100 MiB/day of driver growth, 6 hours bounds it to about 25 MiB. A relaunch costs a second
     // or two, a few times a day. The context limit is a backstop for a burst of browser scrapes.
     public const int DefaultMaxContextsPerBrowser = 200;
     public static readonly TimeSpan DefaultMaxBrowserAge = TimeSpan.FromHours(6);
+
+    /// <summary>Opt-in: a page without images costs less memory, but a store can notice it.</summary>
+    public const string BlockImagesKey = "Scraping:BlockImages";
 
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(5);
 
@@ -197,7 +201,8 @@ public sealed class PlaywrightBrowserManager(
                     "--disable-features=IsolateOrigins,site-per-process",
                     "--no-sandbox",
                     // WebRTC sends UDP directly, around the SOCKS proxy; this keeps it inside the proxy (TCP only).
-                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                    .. blockImages ? ["--blink-settings=imagesEnabled=false"] : Array.Empty<string>()
                 ]
             });
             var generation = new BrowserGeneration(_time.GetUtcNow());

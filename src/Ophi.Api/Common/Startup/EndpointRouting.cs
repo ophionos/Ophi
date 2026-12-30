@@ -39,6 +39,8 @@ internal static class EndpointRouting
         app.MapChangePasswordEndpoint();
         app.MapUpdateProfileEndpoint();
         app.MapConfirmEmailChangeEndpoint();
+        app.MapResendEmailVerificationEndpoint();
+        app.MapSignOutEverywhereEndpoint();
         app.MapDeleteAccountEndpoint();
         app.MapExportBackupEndpoint();
         app.MapImportBackupEndpoint();

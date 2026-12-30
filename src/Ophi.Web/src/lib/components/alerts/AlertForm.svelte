@@ -15,7 +15,7 @@
 		currentPrice?: number;
 		currency: string;
 		existingAlerts?: ExistingAlert[];
-		onSubmit: (targetPrice: number, condition: AlertCondition) => Promise<void>;
+		onSubmit: (targetPrice: number, condition: AlertCondition, inStockOnly: boolean) => Promise<void>;
 		onCancel: () => void;
 	}
 
@@ -28,6 +28,7 @@
 	let targetPrice = $state(priceTarget);
 	let targetEdited = false;
 	let condition = $state<AlertCondition>('below');
+	let inStockOnly = $state(false);
 
 	let loading = $state(false);
 	let error = $state('');
@@ -66,7 +67,7 @@
 		fieldErrors = {};
 
 		try {
-			await onSubmit(targetPrice, condition);
+			await onSubmit(targetPrice, condition, inStockOnly);
 		} catch (err) {
 			if (err instanceof ApiError) {
 				error = err.message;
@@ -204,6 +205,16 @@
 			<p role="alert" class="mt-1 text-sm text-danger">{getFieldError('targetprice')}</p>
 		{/if}
 	</div>
+
+	<label class="flex items-start gap-3 cursor-pointer">
+		<input type="checkbox" bind:checked={inStockOnly} disabled={loading} class="mt-0.5 h-4 w-4" />
+		<span>
+			<span class="block text-sm font-medium text-gray-900 dark:text-white">Only when in stock</span>
+			<span class="block text-xs text-gray-500 dark:text-gray-400">
+				Ignore the price of a store that is sold out
+			</span>
+		</span>
+	</label>
 
 	<div class="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
 		<button

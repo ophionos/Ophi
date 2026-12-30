@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http.Features;
+using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Events;
 using Ophi.Api.Common.Extensions;
+using Ophi.Infrastructure.Persistence;
 
 namespace Ophi.Api.Features.Events;
 
@@ -24,7 +27,7 @@ public static class StreamEvents
     internal const int MaxStreamsPerUser = 30;
 
     public static void MapStreamEventsEndpoint(this IEndpointRouteBuilder routes) =>
-        routes.MapGet("/api/v1/events", async (HttpContext context, ISseConnectionRegistry registry, IHostApplicationLifetime lifetime) =>
+        routes.MapGet("/api/v1/events", async (HttpContext context, ISseConnectionRegistry registry, SecurityStampGuard stampGuard, OphiDbContext dbContext, IHostApplicationLifetime lifetime) =>
         {
             var userId = context.User.GetUserId();
 
@@ -55,7 +58,8 @@ public static class StreamEvents
                 // Open the stream immediately so the client's onopen fires (and the proxy commits headers).
                 await WriteAsync(response, ": connected\n\n", cancellationToken);
 
-                while (!cancellationToken.IsCancellationRequested)
+                while (!cancellationToken.IsCancellationRequested
+                       && await IsStillSignedInAsync(stampGuard, dbContext, context.User, cancellationToken))
                 {
                     string? frame = null;
                     try
@@ -90,6 +94,20 @@ public static class StreamEvents
         .WithSummary("Subscribe to real-time updates")
         .WithDescription("Long-lived Server-Sent-Events stream of per-user change pings (scrape completed, notification created). Cookie authentication only.")
         .RequireAuthorization();
+
+    // The session is checked when the stream opens, and a stream can stay open for days after it ended.
+    private static async Task<bool> IsStillSignedInAsync(
+        SecurityStampGuard stampGuard, OphiDbContext dbContext, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await stampGuard.ValidateAsync(user, dbContext, cancellationToken);
+        }
+        catch (Exception ex) when (DatabaseOutage.Is(ex))
+        {
+            return true; // Not known. The next round asks again.
+        }
+    }
 
     private static async Task WriteAsync(HttpResponse response, string text, CancellationToken cancellationToken)
     {

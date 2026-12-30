@@ -37,6 +37,21 @@ public class ImportProductsHandlerTests : IDisposable
     private static ImportProducts.ImportRow Row(int line, string url, string? name = null, decimal? target = null, string? tags = null) =>
         new(line, url, name, target, tags);
 
+    [Fact]
+    public async Task Handle_Preview_ReportsTheSameAndSavesNothing()
+    {
+        ImportProducts.ImportRow[] rows = [Row(2, "https://shop.example.com/a", tags: "x"), Row(3, "https://shop.example.com/a"), Row(4, "bad")];
+
+        var preview = await _handler.Handle(
+            new ImportProducts.Command(rows) { UserId = _userId, Preview = true }, TestContext.Current.CancellationToken);
+        // Wolverine saves the context after the handler.
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await _dbContext.Products.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await Import(rows)).Should().BeEquivalentTo(preview);
+        preview.Should().BeEquivalentTo(new { Added = 1, Skipped = 1 });
+    }
+
     // The import saves every row in one SaveChanges. A value longer than its varchar column passes
     // SQLite and fails Postgres with a 500, which would lose every valid row in the file with it.
     // Each oversized row must become a per-line error instead.

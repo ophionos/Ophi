@@ -31,7 +31,7 @@ public class WebhookDispatchRetryTests
     }
 
     [Fact]
-    public async Task DispatchAsync_ReturnsOnlyTheTargetsThatMayTakeItLater()
+    public async Task DispatchAsync_ReturnsTheFailedTargets_AndARetryTellsARejectionFromAnOutage()
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, connection) = TestDbContextFactory.Create();
@@ -53,8 +53,9 @@ public class WebhookDispatchRetryTests
         var retries = await service.DispatchAsync(WebhookEvents.AlertFired, user.Id,
             new WebhookPayload(Guid.NewGuid(), "Tent", "https://shop.example/tent", 100m, 80m, "EUR", DateTime.UtcNow), ct);
 
-        var retry = retries.Should().ContainSingle().Subject;
-        retry.TargetId.Should().Be(down.Id);
+        retries.Select(r => r.TargetId).Should().BeEquivalentTo([down.Id, gone.Id]);
+        (await service.RetryAsync(retries.Single(r => r.TargetId == gone.Id), ct)).Should().BeFalse("a 404 does not pass");
+        var retry = retries.Single(r => r.TargetId == down.Id);
         retry.Json.Should().Contain("\"product_name\":\"Tent\"");
 
         // Still down: throws, so that the message is scheduled again.
@@ -62,7 +63,7 @@ public class WebhookDispatchRetryTests
 
         handler["down.example"] = HttpStatusCode.OK;
         handler.Sent.Clear();
-        await service.RetryAsync(retry, ct);
+        (await service.RetryAsync(retry, ct)).Should().BeTrue();
         handler.Sent.Should().Equal(("down.example", retry.Json));
 
         // The user turned the target off meanwhile.

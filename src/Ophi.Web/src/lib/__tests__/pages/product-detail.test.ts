@@ -777,7 +777,7 @@ describe('Product Detail Page', () => {
 			await waitFor(() => {
 				expect(screen.getByText(/Below: \$1,500\.00/)).toBeInTheDocument();
 			});
-			expect(api.createAlert).toHaveBeenCalledWith('p1', 1500, 'below');
+			expect(api.createAlert).toHaveBeenCalledWith('p1', 1500, 'below', false);
 			expect(api.getProduct).not.toHaveBeenCalled();
 		});
 

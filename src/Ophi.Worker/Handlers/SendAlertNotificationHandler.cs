@@ -46,7 +46,7 @@ public static class SendAlertNotificationHandler
             return outgoing;
         }
 
-        var productUrl = (alert.Product.GetBestPricedUrl() ?? alert.Product.GetPrimaryUrl())?.Url ?? "";
+        var productUrl = (alert.Product.GetBestPricedUrl(alert.InStockOnly) ?? alert.Product.GetPrimaryUrl())?.Url ?? "";
 
         // The sentence structure differs per condition, but the target itself goes through the same
         // formatter the email and Discord templates use — that is the piece that drifted before.
@@ -94,7 +94,7 @@ public static class SendAlertNotificationHandler
         // Email is opt-out per account, and only for alerts: password-reset mail and the SMTP test
         // send bypass this. Opting out silences the channel, not the alert — the in-app
         // notification, the webhook cascade and the live-update ping below are unaffected.
-        if (alert.User.EmailNotificationsEnabled)
+        if (alert.User is { EmailNotificationsEnabled: true, EmailVerified: true })
         {
             outgoing.Add(new SendAlertEmailRequested(
                 AlertId: alert.Id,

@@ -61,7 +61,10 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
 
 - Each channel (email, Discord, Telegram, Pushover, ntfy) has its own per-account switch. Turning one off
   silences only that channel; the in-app notification and webhooks still fire. Password-reset mail
-  and the SMTP test send ignore the email switch.
+  and the SMTP test send ignore the email switch. A new account gets alert mail once its address is confirmed.
+- A channel that still fails after about four hours of retries, or a webhook that rejects the call, leaves
+  one in-app notice until you mark it as read.
+- When the worker stops, every page says since when no price was checked.
 - Discord uses each user's own webhook URL. Telegram and Pushover use one operator bot/app; each user
   saves only a chat id or user key. Their settings cards are hidden when the server has no token.
   Both send plain text, so a product name cannot inject formatting.
@@ -69,6 +72,8 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
   self-hosted server). The URL is never returned by the API or put in a backup, because anyone who
   knows a public topic can read it. A self-hosted server on a private network is reachable only
   inside the operator's `Webhooks:AllowedNetworks`.
+- An alert can be set to fire **only when in stock**: it then follows the lowest price of the stores that
+  have the product, and waits while none does. The headline price keeps a sold-out store's last price.
 - `Alerts:MaxAlertsPerUser` (default 100) counts **active** alerts. Resuming a paused alert counts
   against it. Pausing keeps the trigger history. Both imports (CSV `target_price`, backup) create
   alerts beyond the cap as paused and say so.
@@ -83,6 +88,8 @@ name without a URL; a basket still points at the tracked product), skips with a 
 baskets by name (an existing basket keeps its quantities), and it restores settings only into an
 account with no products. The compose `web` service sets `BODY_SIZE_LIMIT=26M` so uploads above
 adapter-node's 512K default reach the API.
+
+Both imports show a preview first (`?preview=true`: the same code runs, nothing is saved).
 
 The CSV on the same page moves products only, of every status. `;`-separated and Windows-1252 files (European
 Excel) are read; an unclosed quote rejects the file. Columns: `url` (several stores of one product separated by

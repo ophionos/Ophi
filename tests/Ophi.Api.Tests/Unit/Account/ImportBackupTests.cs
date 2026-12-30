@@ -64,6 +64,23 @@ public class ImportBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task Import_Preview_ReportsTheSameAndSavesNothing()
+    {
+        var bundle = Bundle(Product("Sony XM5", "https://shop.test/xm5", Alert() with { InStockOnly = true }));
+
+        var preview = await new ImportBackup.Handler(_db, Options.Create(new AlertSettings()), NullLogger<ImportBackup.Handler>.Instance)
+            .Handle(new ImportBackup.Command(bundle) { UserId = _userId, Preview = true }, TestContext.Current.CancellationToken);
+        // Wolverine saves the context after the handler.
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await Fresh().Products.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await _db.Tags.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await _db.Users.SingleAsync(TestContext.Current.CancellationToken)).DisplayCurrency.Should().BeNull();
+        (await ImportAsync(bundle)).Should().BeEquivalentTo(preview);
+        (await Fresh().Alerts.SingleAsync(TestContext.Current.CancellationToken)).InStockOnly.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Import_IntoAnEmptyAccount_RestoresEverythingWithNewIds()
     {
         var result = await ImportAsync(Bundle(Product("Sony XM5", "https://shop.test/xm5", Alert())));

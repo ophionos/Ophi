@@ -14,6 +14,7 @@ vi.mock('#lib/api/client.ts', async () => {
 			changePassword: vi.fn(),
 			updateProfile: vi.fn(),
 			deleteAccount: vi.fn(),
+			signOutEverywhere: vi.fn(),
 			// DisplayCurrencySetting loads these on mount.
 			getSettings: vi.fn().mockResolvedValue({ displayCurrency: null }),
 			getFxRates: vi.fn().mockResolvedValue({ base: 'EUR', asOf: null, rates: {}, supported: ['EUR', 'USD'] })
@@ -54,6 +55,21 @@ function renderPage() {
 beforeEach(() => {
 	vi.clearAllMocks();
 	auth.logout();
+});
+
+describe('Account Settings — sign out everywhere', () => {
+	it('should end the other sessions and revoke the keys once confirmed', async () => {
+		vi.mocked(api.signOutEverywhere).mockResolvedValue({ apiKeysRevoked: 2 });
+		renderPage();
+
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Also revoke all API keys' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
+		expect(api.signOutEverywhere).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+		await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Signed out everywhere else. 2 API keys revoked.'));
+		expect(api.signOutEverywhere).toHaveBeenCalledExactlyOnceWith(true);
+	});
 });
 
 describe('Account Settings — Table density', () => {

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Domain.Entities;
 using Ophi.Domain.Enums;
 using Ophi.Domain.Messages.Events;
 using Ophi.Infrastructure.Tests.Helpers;
@@ -502,6 +503,23 @@ public class SendAlertNotificationHandlerTests : HandlerTestBase
             @event, DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
 
         outgoing.OfType<SendAlertEmailRequested>().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenTheAddressIsNotConfirmed_SkipsEmailCascade()
+    {
+        var user = new User { Id = Guid.NewGuid(), Email = "new@example.com", Name = "New", PasswordHash = "h", EmailVerified = false };
+        var (product, productUrl) = TestEntityFactory.CreateProduct("Widget", user.Id);
+        var alert = TestEntityFactory.CreateAlert(product.Id, user.Id, 50m);
+        DbContext.AddRange(user, product, productUrl, alert);
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var outgoing = await SendAlertNotificationHandler.HandleAsync(
+            new AlertTriggeredEvent(alert.Id, product.Id, user.Id, 45m, 50m, "USD"),
+            DbContext, TimeProvider.System, LoggerMock.Object, TestContext.Current.CancellationToken);
+
+        outgoing.OfType<SendAlertEmailRequested>().Should().BeEmpty();
+        outgoing.OfType<LiveUpdate>().Should().ContainSingle();
     }
 
     [Fact]

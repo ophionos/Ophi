@@ -2,8 +2,9 @@
 
 ## Authentication
 
-- **UI:** cookie sessions (ASP.NET Core Identity, PBKDF2). The cookie is `Secure`-always only in
-  Production, so the Testing environment keeps working over HTTP.
+- **UI:** cookie sessions (ASP.NET Core Identity, PBKDF2). In Production the cookie is
+  always `Secure`, unless `APP_URL` names a plain `http://` address other than localhost. That is the
+  operator's opt-in for a home network without a certificate, and it logs a warning at start.
 - **Scripting:** bearer API keys (`ophi_...`), SHA-256 hashed at rest, with optional expiry and scopes.
   `ApiKeyScopeMiddleware` refuses a key without `write` on any method other than
   GET/HEAD/OPTIONS/TRACE. The rule is method-based, so read-only keys are also refused on non-mutating
@@ -15,8 +16,11 @@
   on every request (60 s cache). A password change or reset rotates the stamp and signs out every
   other session; the caller gets a fresh cookie.
 
+  An open event stream asks the guard again every round, so it ends too. **Sign out everywhere**
+  (Settings, Account) rotates the stamp without a password change.
+
   > The stamp protects cookie sessions only. API keys survive a password change or reset. After a
-  > suspected compromise, delete the keys separately.
+  > suspected compromise, sign out everywhere with "Also revoke all API keys".
 
 - **Account changes** (`/account/*`): changing the email or deleting the account needs the current
   password, so a hijacked session cannot take over or destroy the account. Deletion is a hard delete
@@ -25,6 +29,9 @@
   link mailed to it (valid 24 h) is confirmed; the old address gets a notice. Confirming also voids
   any password-reset link sent to the old address. Without SMTP no link can be sent, so the
   password-gated change applies at once. The pending address is not shown again after a reload.
+- **Address of a new account:** registered while the server has SMTP, an account gets no alert or test
+  mail until the link mailed to it is confirmed, so nobody can sign up a stranger's address for mail.
+  Sign-in and the other channels work at once. Accounts from before this rule count as confirmed.
 - **CSRF:** `CsrfMiddleware` refuses any non-safe request without an `X-Requested-With` header.
 
 ## Closing sign-up
@@ -75,10 +82,9 @@ The API sees the client IP only through a proxy:
   `ForwardedHeaders__KnownIPNetworks` (compose: `FORWARDED_HEADERS_KNOWN_NETWORKS`). Any caller that
   reaches the API from a trusted address can claim any client IP.
 - Connections to a published Docker port arrive from the bridge gateway. Trusting the bridge range
-  therefore trusts every caller of that port. The compose stack publishes `:5000` on all interfaces,
-  so it leaves the setting empty and all clients share one per-IP bucket. Set the bridge range
-  (e.g. `172.16.0.0/12`) only when the API port is unreachable by untrusted clients, for example
-  bound to `127.0.0.1` behind a host proxy.
+  therefore trusts every caller of that port. The compose stack publishes `:5000` on
+  `127.0.0.1` (`API_BIND`) and leaves the setting empty, so all clients share one per-IP bucket. Set the bridge range
+  (e.g. `172.16.0.0/12`) only while the API port is unreachable by untrusted clients.
 - The SvelteKit hook (`#lib/server/handle.ts`) overwrites `X-Forwarded-For` with the socket address
   and drops client-supplied `Forwarded` / `X-Forwarded-*` / `X-Real-IP`. Behind another reverse proxy
   in front of `web`, set adapter-node's `ADDRESS_HEADER` so the hook forwards the real client.

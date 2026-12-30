@@ -44,12 +44,11 @@ export class DataSettingsPage extends BasePage {
 		return this.export(this.exportJsonButton);
 	}
 
-	/** Uploads a CSV via the hidden file input and returns the import API response. */
+	/** Uploads a CSV via the hidden file input, confirms the preview, and returns the import API response. */
 	async importCsv(content: string) {
-		let response: import('@playwright/test').Response | undefined;
 		await expect(async () => {
 			const pending = this.page.waitForResponse(
-				(r) => r.url().includes('/api/v1/products/import') && r.request().method() === 'POST',
+				(r) => r.url().includes('/api/v1/products/import?preview=true') && r.request().method() === 'POST',
 				{ timeout: 3000 }
 			);
 			await this.fileInput.setInputFiles({
@@ -57,8 +56,13 @@ export class DataSettingsPage extends BasePage {
 				mimeType: 'text/csv',
 				buffer: Buffer.from(content)
 			});
-			response = await pending;
+			await pending;
 		}).toPass({ timeout: 20000 });
-		return response!;
+
+		const imported = this.page.waitForResponse(
+			(r) => r.url().endsWith('/api/v1/products/import') && r.request().method() === 'POST'
+		);
+		await this.page.getByRole('button', { name: 'Import', exact: true }).click();
+		return imported;
 	}
 }

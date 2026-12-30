@@ -13,9 +13,9 @@ namespace Ophi.Api.Features.Alerts;
 
 public static class CreateAlert
 {
-    public record Request(Guid ProductId, decimal TargetPrice, string Condition);
+    public record Request(Guid ProductId, decimal TargetPrice, string Condition, bool InStockOnly = false);
 
-    public record Command(Guid ProductId, decimal TargetPrice, string Condition)
+    public record Command(Guid ProductId, decimal TargetPrice, string Condition, bool InStockOnly = false)
     {
         public Guid UserId { get; init; }
     }
@@ -45,7 +45,8 @@ public static class CreateAlert
         DateTime CreatedAt,
         string Currency,
         string ProductCurrency,
-        bool HasCurrencyMismatch
+        bool HasCurrencyMismatch,
+        bool InStockOnly
     );
 
     public class Validator : AbstractValidator<Command>
@@ -115,6 +116,7 @@ public static class CreateAlert
                 // Without a price the user saw no currency; the first price decides.
                 CurrencyIsAssumed = product.CurrentPrice is null,
                 Condition = condition,
+                InStockOnly = request.InStockOnly,
                 IsActive = true
             };
 
@@ -135,7 +137,8 @@ public static class CreateAlert
                 alert.CreatedAt,
                 alert.Currency,
                 product.Currency,
-                alert.HasCurrencyMismatch(product.Currency)
+                alert.HasCurrencyMismatch(product.Currency),
+                alert.InStockOnly
             );
         }
     }
@@ -143,7 +146,7 @@ public static class CreateAlert
     public static void MapCreateAlertEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapPost("/api/v1/alerts", async (Request request, IMessageBus bus, HttpContext context) =>
         {
-            var command = new Command(request.ProductId, request.TargetPrice, request.Condition)
+            var command = new Command(request.ProductId, request.TargetPrice, request.Condition, request.InStockOnly)
             {
                 UserId = context.User.GetUserId()
             };
@@ -154,7 +157,7 @@ public static class CreateAlert
         .WithName("CreateAlert")
         .WithTags("Alerts")
         .WithSummary("Create an alert")
-        .WithDescription("Creates a price alert for a product. Conditions: 'below' (price drops below target), 'above' (price rises above target), or 'percentDrop' (price drops by a percentage from its highest since the alert was set, resumed or last fired). Each user can have at most Alerts:MaxAlertsPerUser active alerts (default 100); over the cap the request fails with 422. Notifications go to the user's enabled channels, with a cooldown to prevent spam.")
+        .WithDescription("Creates a price alert for a product. Conditions: 'below' (price drops below target), 'above' (price rises above target), or 'percentDrop' (price drops by a percentage from its highest since the alert was set, resumed or last fired). With 'inStockOnly' the alert follows the lowest price that is in stock and waits while there is none. Each user can have at most Alerts:MaxAlertsPerUser active alerts (default 100); over the cap the request fails with 422. Notifications go to the user's enabled channels, with a cooldown to prevent spam.")
         .Produces<Response>(201)
         .RequireAuthorization()
         .RequireRateLimiting(Common.RateLimitPolicies.AlertCreation);

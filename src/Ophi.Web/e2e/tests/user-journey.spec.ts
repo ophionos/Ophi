@@ -61,7 +61,8 @@ test.describe('User Journey', () => {
 			});
 
 			await test.step('Navigate to product detail', async () => {
-				await page.goto(`/products/${productId}`);
+				// Waits for hydration: a click before it does nothing, and the alert dialog never opens.
+				await productDetailPage.goto(productId!);
 
 				await productDetailPage.waitForProductLoaded();
 				await expect(page).toHaveURL(new RegExp(`/products/${productId}`));

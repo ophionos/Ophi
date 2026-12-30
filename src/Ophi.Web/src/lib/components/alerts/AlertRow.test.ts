@@ -104,6 +104,12 @@ describe('AlertRow', () => {
 			expect(screen.getByTestId('alert-distance')).toHaveTextContent('$129.00 now · $49.00 above target');
 		});
 
+		it('should not claim the target is reached when the alert counts only stores in stock', () => {
+			renderRow({ productCurrentPrice: 79.5, alert: { ...baseAlert, inStockOnly: true } });
+			expect(screen.getByTestId('alert-distance')).toHaveTextContent('fires only while in stock');
+			expect(screen.getByTestId('alert-row')).toHaveTextContent('in stock only');
+		});
+
 		it('should say the target is reached when the price is at or below a below-target', () => {
 			renderRow({ productCurrentPrice: 79.5 });
 			expect(screen.getByTestId('alert-distance')).toHaveTextContent('$79.50 now · target reached');

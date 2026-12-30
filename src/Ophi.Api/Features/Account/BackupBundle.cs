@@ -139,4 +139,5 @@ public record BackupAlert(
     bool Active,
     DateTime? LastTriggeredAt,
     int TriggerCount,
-    bool CurrencyIsAssumed = false);
+    bool CurrencyIsAssumed = false,
+    bool InStockOnly = false);

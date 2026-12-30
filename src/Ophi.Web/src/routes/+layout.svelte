@@ -5,7 +5,7 @@
 	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
 	import { auth } from '#lib/stores/auth.svelte.ts';
 	import { theme } from '#lib/stores/theme.svelte.ts';
-	import { api, ApiError } from '#lib/api/client.ts';
+	import { api, ApiError, type SessionUser } from '#lib/api/client.ts';
 	import { goto, invalidateAll, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page, navigating } from '$app/state';
@@ -20,6 +20,8 @@
 	import { tags } from '#lib/stores/tags.svelte.ts';
 	import SkipLink from '#lib/components/shared/SkipLink.svelte';
 	import OfflineBanner from '#lib/components/shared/OfflineBanner.svelte';
+	import StalledChecksBanner from '#lib/components/shared/StalledChecksBanner.svelte';
+	import VerifyEmailBanner from '#lib/components/shared/VerifyEmailBanner.svelte';
 	import { menuKeyNav } from '#lib/actions/menuKeyNav.ts';
 	import InstallPrompt from '#lib/components/shared/InstallPrompt.svelte';
 	import NavigationProgress from '#lib/components/shared/NavigationProgress.svelte';
@@ -29,7 +31,7 @@
 	interface Props {
 		children?: import('svelte').Snippet;
 		data: {
-			user: { id: string; email: string; name: string } | null;
+			user: SessionUser | null;
 			authChecked: boolean;
 			isPublic: boolean;
 		};
@@ -482,6 +484,12 @@
 
 	{#if data.user}
 		<OfflineBanner />
+		{#if data.user.checksStalledSince}
+			<StalledChecksBanner since={data.user.checksStalledSince} />
+		{/if}
+		{#if data.user.emailUnverified}
+			<VerifyEmailBanner email={data.user.email} />
+		{/if}
 	{/if}
 
 	{#if session.expired && !data.isPublic}
