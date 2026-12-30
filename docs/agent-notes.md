@@ -416,7 +416,8 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   come before everything that can answer a request, `ExceptionMiddleware` included, or a rejection is not
   counted and an exception is counted as a 200. Unlike CSRF and rate limiting it is
   NOT skipped in Testing.
-- **Cookie `Secure` policy is gated on `IsProduction()`**, not `!IsDevelopment()`, which would break Testing.
+- **Cookie `Secure` policy is gated on `IsProduction()`**, not `!IsDevelopment()`, which would break Testing. An
+  `http://` `APP_URL` relaxes it (`AuthSetup.AllowsPlainHttp`).
 - **`Login` verifies a decoy hash for an unknown email** so response time doesn't reveal accounts. The
   decoy comes from the injected `IPasswordHasher<User>` so it tracks tuned iteration counts. On
   `SuccessRehashNeeded` it stores the new hash with `User.UpgradePasswordHash`, never `ChangePassword`
