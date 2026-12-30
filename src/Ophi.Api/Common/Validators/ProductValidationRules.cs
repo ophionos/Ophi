@@ -8,7 +8,7 @@ namespace Ophi.Api.Common.Validators;
 
 public static class ProductValidationRules
 {
-    public const string CurrencyPattern = "^[A-Z]{3}$";
+    public const string CurrencyPattern = @"^[A-Z]{3}\z";
     public const string CurrencyMessage = "Currency must be a 3-letter uppercase code (e.g., USD, EUR)";
 
     public const int CheckIntervalMinutesMin = 15;
@@ -64,7 +64,10 @@ public static class ProductValidationRules
         validator.When(x => getList(x) != null, () =>
         {
             validator.RuleFor(selector)
+                // Stop: a JSON null item or name passes the annotations, and the name check below would throw on it.
+                .Cascade(CascadeMode.Stop)
                 .Must(f => f!.Count <= 50).WithMessage("Cannot have more than 50 custom fields")
+                .Must(f => f!.All(cf => cf?.Name is not null)).WithMessage("Custom field name is required")
                 .Must(f => f!.Select(cf => cf.Name.ToLowerInvariant()).Distinct().Count() == f!.Count)
                 .WithMessage("Custom field names must be unique");
 

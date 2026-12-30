@@ -275,6 +275,9 @@ other kind of fact. Link to owners; don't restate them here.
   and ImportStore (`StoreSelectorDtoValidator`, `StoreRuleExtensions`). The three copies had drifted:
   ImportStore never checked `CurrencyOverride`. Child errors keep the `Selectors.*` paths the
   frontend keys on.
+- **A bad store row must not break the account.** `CombinedStoreConfigProvider` ignores a row with unreadable
+  JSON, and merges a row without domains and price selectors that carries a built-in id (affiliate only) into
+  that built-in (`IsBuiltIn` stays true, `EntityId` is the row's).
 - **`ProductUrlKey` decides "same product URL"; `TrackedUrlIndex` is the only duplicate check.**
   AddProduct, AddProductUrl, both imports and `GET /products/lookup` go through it. The key is
   computed in memory and never stored: the stored URL stays as given, because scraping and the
@@ -453,6 +456,11 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **Metric cardinality:** price gauges carry only `product_id` + `store`; names live on
   `ophi_product_info{product_id, product_name}`, joined in Grafana with
   `* on(product_id) group_left(product_name) ophi_product_info`. Never add `product_name` to the gauges.
+- **`ExceptionMiddleware` owns the 4xx for errors that are not ours** (bad request, bad form, NUL in text,
+  concurrent change). A `Delete*` slice whose row is already gone succeeds: use `dbContext.DeleteAsync`.
+- **OpenAPI schema ids of nested types include the slice name** (`AddProductRequest`), or all the
+  `Request`/`Response` records share one schema.
+- **Anchor validator regexes with `\z`:** `$` also matches before a trailing newline.
 - **Enum → API strings:** `Enum.ToApiString()` lowercases the first letter only (`PercentDrop → "percentDrop"`).
 - **CSV import:** CsvHelper with trim+lowercase header matching and silenced
   `HeaderValidated`/`MissingFieldFound`/`BadDataFound`, so optional columns are forgiving.

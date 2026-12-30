@@ -36,6 +36,18 @@ public class GetProductsHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_WithAPageBeyondTheIntRange_ReturnsAnEmptyPage()
+    {
+        _dbContext.Products.Add(TestEntityFactory.Product(_testUserId).Named("Thing").Build());
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetProducts.Query(_testUserId, Page: int.MaxValue, PageSize: 100), TestContext.Current.CancellationToken);
+
+        result.Items.Should().BeEmpty();
+        result.Total.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Handle_WithNoProducts_ReturnsEmptyList()
     {
         // Arrange

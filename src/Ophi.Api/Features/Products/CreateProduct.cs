@@ -67,7 +67,7 @@ public static class CreateProduct
             RuleFor(x => x.Currency)
                 .Matches(ProductValidationRules.CurrencyPattern)
                 .WithMessage(ProductValidationRules.CurrencyMessage)
-                .When(x => !string.IsNullOrEmpty(x.Currency));
+                .When(x => x.Currency != null);
 
             ProductValidationRules.ApplyCustomFieldsRules(this, x => x.CustomFields);
         }

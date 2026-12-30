@@ -18,17 +18,7 @@ public static class DeleteBasketAlert
                 .FirstOrDefaultAsync(a => a.Id == request.AlertId && a.BasketId == request.BasketId && a.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("Basket alert not found");
 
-            dbContext.BasketAlerts.Remove(alert);
-            try
-            {
-                await dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // A claim (xmin) changed the row after it was read. The delete still stands.
-                dbContext.ChangeTracker.Clear();
-                await dbContext.BasketAlerts.Where(a => a.Id == alert.Id).ExecuteDeleteAsync(cancellationToken);
-            }
+            await dbContext.DeleteAsync(alert, dbContext.BasketAlerts.Where(x => x.Id == alert.Id), cancellationToken);
 
             logger.LogInformation("Basket alert {BasketAlertId} deleted", request.AlertId);
         }

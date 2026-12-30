@@ -263,8 +263,9 @@ public static class GetProducts
             logger.LogDebug("Fetching products for user {UserId} (page={Page}, search={Search}, status={Status})",
                 request.UserId, request.Page, request.Search, request.Status);
 
-            var page = Math.Max(request.Page ?? 1, 1);
             var pageSize = Math.Clamp(request.PageSize ?? PaginationDefaults.DefaultPageSize, 1, PaginationDefaults.MaxPageSize);
+            // The upper bound keeps the offset below from overflowing.
+            var page = Math.Clamp(request.Page ?? 1, 1, int.MaxValue / pageSize);
 
             var query = dbContext.Products
                 .AsNoTracking()

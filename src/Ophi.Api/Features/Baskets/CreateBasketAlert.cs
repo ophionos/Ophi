@@ -25,7 +25,8 @@ public static class CreateBasketAlert
     {
         public Validator()
         {
-            RuleFor(x => x.TargetTotal).GreaterThan(0);
+            // The column is numeric(18,2).
+            RuleFor(x => x.TargetTotal).GreaterThanOrEqualTo(0.01m).PrecisionScale(18, 2, true);
             RuleFor(x => x.Host).MaximumLength(ShippingRateConfiguration.HostMaxLength);
         }
     }

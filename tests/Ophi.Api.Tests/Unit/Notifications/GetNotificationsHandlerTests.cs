@@ -35,6 +35,18 @@ public class GetNotificationsHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_WithAPageBeyondTheIntRange_ReturnsAnEmptyPage()
+    {
+        _dbContext.Notifications.Add(new Notification { Id = Guid.NewGuid(), UserId = _testUserId, Title = "t", Message = "m" });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new GetNotifications.Query(_testUserId, false, int.MaxValue, 100), TestContext.Current.CancellationToken);
+
+        result.Items.Should().BeEmpty();
+        result.Total.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Handle_WithNoNotifications_ReturnsEmptyList()
     {
         var query = new GetNotifications.Query(_testUserId, false);

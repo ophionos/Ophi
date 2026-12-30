@@ -17,17 +17,7 @@ public static class DeleteAlert
             var alert = await dbContext.Alerts
                 .FirstOrDefaultAsync(a => a.Id == request.AlertId && a.UserId == request.UserId, cancellationToken) ?? throw new NotFoundException("Alert not found");
 
-            dbContext.Alerts.Remove(alert);
-            try
-            {
-                await dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // A claim (xmin) changed the row after it was read. The delete still stands.
-                dbContext.ChangeTracker.Clear();
-                await dbContext.Alerts.Where(a => a.Id == alert.Id).ExecuteDeleteAsync(cancellationToken);
-            }
+            await dbContext.DeleteAsync(alert, dbContext.Alerts.Where(x => x.Id == alert.Id), cancellationToken);
 
             logger.LogInformation("Alert {AlertId} deleted", request.AlertId);
         }

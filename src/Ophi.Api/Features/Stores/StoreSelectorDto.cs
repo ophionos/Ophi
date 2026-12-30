@@ -106,7 +106,7 @@ internal static class StoreRuleExtensions
             .MaximumLength(StoreConfig.CustomUserAgentMaxLength);
 
     public static IRuleBuilderOptions<T, string?> MustBeCurrencyCode<T>(this IRuleBuilder<T, string?> rule) =>
-        rule.Matches(@"^[A-Z]{3}$")
+        rule.Matches(@"^[A-Z]{3}\z")
             .When(currency => currency != null)
             .WithMessage("Currency override must be a 3-letter uppercase ISO 4217 code (e.g., EUR, USD)");
 }

@@ -18,8 +18,7 @@ public static class DeleteComparisonGroup
                 .FirstOrDefaultAsync(cg => cg.Id == request.GroupId && cg.UserId == request.UserId, cancellationToken) ??
                 throw new NotFoundException("Comparison group not found");
 
-            dbContext.ComparisonGroups.Remove(group);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(group, dbContext.ComparisonGroups.Where(x => x.Id == group.Id), cancellationToken);
 
             logger.LogInformation("Comparison group {GroupId} deleted", request.GroupId);
         }

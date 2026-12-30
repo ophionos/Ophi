@@ -97,10 +97,11 @@ public static class CreateStore
         public Validator()
         {
             RuleFor(x => x.StoreId)
+                .Cascade(CascadeMode.Stop)
                 .NotEmpty().WithMessage("Store ID is required")
                 .MinimumLength(3).WithMessage("Store ID must be at least 3 characters")
                 .MaximumLength(50).WithMessage("Store ID must not exceed 50 characters")
-                .Matches(@"^[a-z0-9\-]+$").WithMessage("Store ID must contain only lowercase letters, numbers, and hyphens")
+                .Matches(@"^[a-z0-9\-]+\z").WithMessage("Store ID must contain only lowercase letters, numbers, and hyphens")
                 .Must(id => !BuiltInStoreIds.Contains(id.ToLowerInvariant()))
                 .WithMessage("Cannot use a built-in store ID");
 

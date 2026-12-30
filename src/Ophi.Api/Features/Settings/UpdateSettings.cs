@@ -164,7 +164,7 @@ public static class UpdateSettings
             When(x => !string.IsNullOrEmpty(x.TelegramChatId), () =>
             {
                 RuleFor(x => x.TelegramChatId)
-                    .Matches(@"^(-?\d{1,20}|@[A-Za-z0-9_]{5,32})$")
+                    .Matches(@"^(-?\d{1,20}|@[A-Za-z0-9_]{5,32})\z")
                     .WithMessage("Telegram chat id must be a number (e.g. 123456789) or an @channel name");
             });
 
@@ -172,7 +172,7 @@ public static class UpdateSettings
             When(x => !string.IsNullOrEmpty(x.PushoverUserKey), () =>
             {
                 RuleFor(x => x.PushoverUserKey)
-                    .Matches("^[A-Za-z0-9]{30}$")
+                    .Matches(@"^[A-Za-z0-9]{30}\z")
                     .WithMessage("Pushover user key must be 30 letters and digits");
             });
 
