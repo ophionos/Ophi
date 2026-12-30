@@ -63,7 +63,7 @@
 		<div class="aspect-16/9 w-full animate-shimmer bg-surface-2" aria-hidden="true"></div>
 	{:else if product.imageUrl}
 		<a href={resolve(`products/${product.id}`)} class="block aspect-16/9 w-full overflow-hidden bg-surface-2" tabindex="-1" aria-hidden="true">
-			<img src={product.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
+			<img referrerpolicy="no-referrer" src={product.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
 		</a>
 	{/if}
 

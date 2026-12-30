@@ -10,7 +10,8 @@ public class SecurityHeadersMiddleware(RequestDelegate next)
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         headers["X-Permitted-Cross-Domain-Policies"] = "none";
         headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'";
-        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+        // Not includeSubDomains: the other services of a home server often sit on subdomains without TLS.
+        headers["Strict-Transport-Security"] = "max-age=31536000";
 
         await next(context);
     }

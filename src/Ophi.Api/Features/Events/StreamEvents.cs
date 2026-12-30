@@ -21,12 +21,21 @@ public static class StreamEvents
     // (WSL/nginx) when no real events flow. Comments are ignored by the EventSource parser.
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
 
+    internal const int MaxStreamsPerUser = 30;
+
     public static void MapStreamEventsEndpoint(this IEndpointRouteBuilder routes) =>
-        routes.MapGet("/api/v1/events", async (HttpContext context, ISseConnectionRegistry registry) =>
+        routes.MapGet("/api/v1/events", async (HttpContext context, ISseConnectionRegistry registry, IHostApplicationLifetime lifetime) =>
         {
             var userId = context.User.GetUserId();
 
             var response = context.Response;
+            // Each tab holds one. The client falls back to polling when it is refused.
+            if (registry.Count(userId) >= MaxStreamsPerUser)
+            {
+                response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            }
+
             response.Headers.ContentType = "text/event-stream";
             response.Headers.CacheControl = "no-cache";
             // Note: no `Connection: keep-alive` header — it's a hop-by-hop header that is illegal under
@@ -37,7 +46,9 @@ public static class StreamEvents
             context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
 
             var connection = registry.Register(userId);
-            var cancellationToken = context.RequestAborted;
+            // An open stream would hold up a shutdown until the container is killed.
+            using var closing = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping);
+            var cancellationToken = closing.Token;
 
             try
             {
@@ -67,7 +78,7 @@ public static class StreamEvents
             }
             catch (OperationCanceledException)
             {
-                // Client disconnected — expected; fall through to cleanup.
+                // Client disconnected or server stopping — expected; fall through to cleanup.
             }
             finally
             {

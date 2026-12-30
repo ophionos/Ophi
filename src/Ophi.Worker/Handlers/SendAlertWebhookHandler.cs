@@ -10,7 +10,6 @@ namespace Ophi.Worker.Handlers;
 /// <see cref="WebhookRetryRequested"/>.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertWebhookHandler
 {
     public static async Task<WebhookRetryRequested[]> HandleAsync(

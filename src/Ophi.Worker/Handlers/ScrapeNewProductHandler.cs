@@ -19,7 +19,6 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("scraping")]
 public static class ScrapeNewProductHandler
 {
     /// <summary>
@@ -109,6 +108,8 @@ public static class ScrapeNewProductHandler
                 cancellationToken: cancellationToken);
             stopwatch.Stop();
 
+            await using var productLock = await ScrapeOutcomeWriter.LockProductAsync(dbContext, product.Id, cancellationToken);
+
             // A scrape takes up to minutes; apply its result to the rows as they are now.
             if (!await ScrapeOutcomeWriter.ReloadAsync(dbContext, productUrl, product, cancellationToken))
             {
@@ -157,7 +158,7 @@ public static class ScrapeNewProductHandler
                     product.Id, productUrl.Id, result.Price.Value,
                     stopwatch.ElapsedMilliseconds, storeDomain));
 
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
                 if (labelCorrected)
                     await ScrapeOutcomeWriter.CorrectBasketAlertsAsync(dbContext, productUrl, cancellationToken);
 
@@ -215,7 +216,7 @@ public static class ScrapeNewProductHandler
                     Type = NotificationType.OutOfStock
                 });
 
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
 
                 logger.LogInformation("Product URL {ProductUrlId} scraped but out of stock: {Name}",
                     command.ProductUrlId, product.Name);
@@ -236,13 +237,33 @@ public static class ScrapeNewProductHandler
                 product.Id, productUrl.Id, result.Error ?? "Failed to extract price",
                 stopwatch.ElapsedMilliseconds, storeDomain));
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await ScrapeOutcomeWriter.SaveAsync(dbContext, productLock, cancellationToken);
 
             logger.LogWarning("Failed to scrape product URL {ProductUrlId}: {Error}",
                 command.ProductUrlId, result.Error);
 
             await PublishScrapeCompleted();
             return null;
+        }
+        // The database went away, not the store. Recorded as a failed scrape it would set the product to Error,
+        // which nothing checks again. Give the claim back so the retry, or the dispatcher's poll, scrapes it.
+        catch (Exception ex) when (DatabaseOutage.Is(ex))
+        {
+            logger.LogWarning(ex, "The database was unavailable after scraping product URL {ProductUrlId}", command.ProductUrlId);
+            dbContext.ChangeTracker.Clear();
+            try
+            {
+                // The context can still hold the transaction and connection that broke.
+                await dbContext.Database.UseTransactionAsync(null, cancellationToken);
+                await dbContext.Database.CloseConnectionAsync();
+                await dbContext.ProductUrls.Where(pu => pu.Id == command.ProductUrlId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(pu => pu.InitialScrapeClaimedAt, (DateTime?)null), cancellationToken);
+            }
+            catch (Exception stillDown) when (DatabaseOutage.Is(stillDown))
+            {
+                // The claim runs out by itself (InitialScrapeLease).
+            }
+            throw;
         }
         // Cancellation escapes untouched: it is not a scrape failure (docs/agent-notes.md § Messaging).
         catch (Exception ex) when (ex is not OperationCanceledException)

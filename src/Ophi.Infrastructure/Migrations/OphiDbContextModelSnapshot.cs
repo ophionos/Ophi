@@ -16,7 +16,7 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224220106_RestartPercentDropReference";
+    public override string LastMigrationId => "20261229163721_TuneScrapeWrites";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -380,7 +380,9 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ProductId", "RecordedAt");
 
-                b.HasIndex("ProductUrlId", "RecordedAt");
+                var index = b.HasIndex("ProductUrlId", "RecordedAt");
+
+                NpgsqlIndexBuilderExtensions.IncludeProperties(index, new[] { "Price", "Currency" });
 
                 b.ToTable("PricePoints");
             });
@@ -547,8 +549,6 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("LastCheckedAt");
-
                 b.HasIndex("ProductId", "Status");
 
                 b.HasIndex("ProductId", "Url")
@@ -604,8 +604,6 @@ partial class OphiDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ProductUrlId");
 
                 b.HasIndex("ProductId", "CreatedAt");
-
-                b.HasIndex("StoreDomain", "CreatedAt");
 
                 b.ToTable("ScrapeLogs");
             });

@@ -6,7 +6,6 @@ namespace Ophi.Worker.Handlers;
 
 /// <summary>Retries an alert webhook on the delivery schedule (<c>WolverineConfig.DeliveryRetryDelays</c>).</summary>
 [WolverineHandler]
-[LocalQueue("webhooks")]
 public static class RetryWebhookHandler
 {
     public static Task HandleAsync(

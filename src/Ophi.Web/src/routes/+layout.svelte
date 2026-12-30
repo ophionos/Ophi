@@ -13,10 +13,11 @@
 	import NotificationBell from '#lib/components/shared/NotificationBell.svelte';
 	import CommandPalette from '#lib/components/shared/CommandPalette.svelte';
 	import Toaster from '#lib/components/shared/Toaster.svelte';
+	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { notifications } from '#lib/stores/notifications.svelte.ts';
 	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
+	import { session } from '#lib/stores/session.svelte.ts';
 	import { tags } from '#lib/stores/tags.svelte.ts';
-	import { stores } from '#lib/stores/stores.svelte.ts';
 	import SkipLink from '#lib/components/shared/SkipLink.svelte';
 	import OfflineBanner from '#lib/components/shared/OfflineBanner.svelte';
 	import { menuKeyNav } from '#lib/actions/menuKeyNav.ts';
@@ -38,7 +39,7 @@
 	const data = $derived(props.data);
 	const children = $derived(props.children);
 	let mobileMenuOpen = $state(false);
-	let sessionCheck = $state<'checking' | 'unreachable'>('checking');
+	let sessionCheck = $state<'checking' | 'unreachable' | 'limited'>('checking');
 	let sessionCheckRunning = false;
 	let manageOpen = $state(false);
 	let userMenuOpen = $state(false);
@@ -62,6 +63,16 @@
 	}
 
 	const shouldCheckAuth = $derived(!data.isPublic && !data.authChecked);
+
+	// Back to where the user is now. After a shallow replaceState that is page.shallow's URL.
+	function loginHref(): string {
+		const url = page.shallow?.url ?? page.url;
+		return `${resolve('auth/login')}?returnTo=${encodeURIComponent(url.pathname + url.search)}`;
+	}
+
+	$effect(() => {
+		if (data.isPublic) session.reset();
+	});
 
 	function getUserInitial(): string {
 		if (!data.user?.name) return '?';
@@ -135,8 +146,9 @@
 			await invalidateAll();
 			if (shouldCheckAuth) sessionCheck = 'unreachable';
 		} catch (error) {
-			if (error instanceof ApiError && error.status === 401) goto(resolve('auth/login'));
-			else sessionCheck = 'unreachable';
+			const status = error instanceof ApiError ? error.status : 0;
+			if (status === 401) goto(loginHref());
+			else sessionCheck = status === 429 ? 'limited' : 'unreachable';
 		} finally {
 			sessionCheckRunning = false;
 		}
@@ -160,19 +172,29 @@
 		}
 	});
 
+	/** Drops what belongs to the signed-in account, so the next one does not see it. */
+	function clearAccountState() {
+		auth.logout();
+		liveUpdates.disconnect();
+		fx.reset();
+		notifications.clear();
+		tags.clear();
+	}
+
 	async function handleLogout() {
 		try {
 			await api.logout();
-			auth.logout();
-			liveUpdates.disconnect();
-			fx.reset();
-			notifications.clear();
-			tags.clear();
-			stores.clear();
-			goto(resolve('auth/login'));
 		} catch (error) {
-			console.error('Logout failed:', error);
+			// 401: the session is gone already, which is what logout is for.
+			if (!(error instanceof ApiError && error.status === 401)) {
+				console.error('Logout failed:', error);
+				toast.error('Could not log out. Try again.');
+				return;
+			}
 		}
+		clearAccountState();
+		session.reset();
+		goto(resolve('auth/login'));
 	}
 </script>
 
@@ -462,9 +484,23 @@
 		<OfflineBanner />
 	{/if}
 
-	{#if shouldCheckAuth && sessionCheck === 'unreachable'}
+	{#if session.expired && !data.isPublic}
+		<div
+			role="alert"
+			class="sticky top-14 z-40 flex flex-wrap items-center justify-center gap-x-3 bg-warning/10 border-b border-warning/30 px-4 text-sm text-warning"
+		>
+			Session expired.
+			<a href={loginHref()} onclick={clearAccountState} class="inline-flex min-h-11 items-center font-semibold underline">
+				Sign in again
+			</a>
+		</div>
+	{/if}
+
+	{#if shouldCheckAuth && sessionCheck !== 'checking'}
 		<main id="main-content" class="flex flex-col items-center justify-center gap-4 min-h-screen px-4 text-center">
-			<p role="alert" class="text-sm text-gray-600 dark:text-gray-300">Could not reach the server</p>
+			<p role="alert" class="text-sm text-gray-600 dark:text-gray-300">
+				{sessionCheck === 'limited' ? 'Too many requests, try again in a moment' : 'Could not reach the server'}
+			</p>
 			<button
 				onclick={checkSession}
 				class="min-h-11 px-4 text-sm font-medium text-white bg-brand rounded-md hover:bg-brand-hover"

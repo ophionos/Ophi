@@ -24,6 +24,10 @@ public class AddressPolicyTests
     [InlineData("ff02::1")]            // IPv6 multicast
     [InlineData("::ffff:10.0.0.1")]    // IPv4-mapped
     [InlineData("64:ff9b::a9fe:a9fe")] // NAT64 of 169.254.169.254
+    [InlineData("64:ff9b:1::a9fe:a9fe")] // local-use NAT64
+    [InlineData("2002:a9fe:a9fe::1")]  // 6to4 of 169.254.169.254
+    [InlineData("2001:0:a00:1::1")]    // Teredo
+    [InlineData("::ffff:0:a9fe:a9fe")] // IPv4-translated
     public void IsBlocked_PrivateOrReservedAddress_ReturnsTrue(string address)
     {
         AddressPolicy.IsBlocked(IPAddress.Parse(address)).Should().BeTrue();

@@ -26,6 +26,7 @@ public static class AddProductsToGroup
                 .NotEmpty();
 
             RuleFor(x => x.ProductIds)
+                .Cascade(CascadeMode.Stop)
                 .NotEmpty().WithMessage("At least one product is required")
                 .Must(ids => ids.Count <= MaxProductsPerRequest)
                 .WithMessage($"Cannot add more than {MaxProductsPerRequest} products at once");

@@ -183,7 +183,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.click(screen.getByTestId('opportunity-lowest'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ atLowest: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ atLowest: true }), expect.anything());
 		});
 	});
 
@@ -193,7 +193,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.click(screen.getByTestId('opportunity-near'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ nearTarget: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ nearTarget: true }), expect.anything());
 		});
 	});
 
@@ -203,7 +203,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.click(screen.getByTestId('opportunity-drop'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ priceDrop: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ priceDrop: true }), expect.anything());
 		});
 	});
 
@@ -213,7 +213,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.click(screen.getByTestId('opportunity-action'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true }), expect.anything());
 		});
 	});
 
@@ -223,7 +223,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.click(screen.getByTestId('favourite-filter'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ favourite: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ favourite: true }), expect.anything());
 		});
 	});
 
@@ -238,7 +238,7 @@ describe('Dashboard Page — server-side filters', () => {
 		await fireEvent.change(screen.getByLabelText('Store'), { target: { value: 'shop' } });
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ storeId: 'shop' }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ storeId: 'shop' }), expect.anything());
 		});
 	});
 
@@ -249,7 +249,7 @@ describe('Dashboard Page — server-side filters', () => {
 
 		await waitFor(() => {
 			expect(api.getProducts).toHaveBeenCalledWith(
-				expect.objectContaining({ status: 'paused', includeSparkline: true })
+				expect.objectContaining({ status: 'paused', includeSparkline: true }), expect.anything()
 			);
 		});
 	});
@@ -273,7 +273,7 @@ describe('Dashboard Page — active filters', () => {
 		expect(screen.getByTestId('opportunity-drop')).toHaveAttribute('aria-pressed', 'true');
 		await fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'paused' } });
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ priceDrop: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ priceDrop: true }), expect.anything());
 		});
 	});
 
@@ -296,7 +296,7 @@ describe('Dashboard Page — active filters', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove filter: Status: Paused' }));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, favourite: true }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, favourite: true }), expect.anything());
 		});
 		expect(screen.queryByTestId('active-filter-status')).not.toBeInTheDocument();
 	});
@@ -308,7 +308,7 @@ describe('Dashboard Page — active filters', () => {
 
 		await waitFor(() => {
 			expect(api.getProducts).toHaveBeenCalledWith(
-				expect.objectContaining({ status: undefined, favourite: undefined, atLowest: undefined })
+				expect.objectContaining({ status: undefined, favourite: undefined, atLowest: undefined }), expect.anything()
 			);
 		});
 		expect(screen.queryByTestId('active-filters')).not.toBeInTheDocument();
@@ -322,7 +322,7 @@ describe('Dashboard Page — active filters', () => {
 		await fireEvent.click(screen.getByTestId('empty-clear-filters'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ status: undefined }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ status: undefined }), expect.anything());
 		});
 	});
 });
@@ -358,7 +358,10 @@ describe('Dashboard Page — needs your action', () => {
 		await waitFor(() => {
 			expect(api.retryScrapeProductUrl).toHaveBeenCalledWith('product-blocked', 'url-9');
 		});
-		expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true }));
+		expect(api.getProducts).toHaveBeenCalledWith(
+			expect.objectContaining({ needsAction: true, includeCounts: false }),
+			expect.anything()
+		);
 	});
 
 	it('should filter the table to the action rows when Show in table is clicked', async () => {
@@ -368,7 +371,7 @@ describe('Dashboard Page — needs your action', () => {
 		await fireEvent.click(screen.getByTestId('needs-action-show'));
 
 		await waitFor(() => {
-			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true, page: 1 }));
+			expect(api.getProducts).toHaveBeenCalledWith(expect.objectContaining({ needsAction: true, page: 1 }), expect.anything());
 		});
 		const url = vi.mocked(replaceState).mock.calls.at(-1)![0] as URL;
 		expect(url.searchParams.get('filter')).toBe('action');

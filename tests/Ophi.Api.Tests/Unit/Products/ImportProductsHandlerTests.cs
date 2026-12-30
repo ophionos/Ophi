@@ -53,6 +53,20 @@ public class ImportProductsHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_WithUnstorableTargetOrNul_ReportsLineErrorsAndImportsTheRest()
+    {
+        var result = await Import(
+            Row(2, "https://shop.example.com/big", target: 100_000_000_000_000_000m),
+            Row(3, "https://shop.example.com/nul", name: "a\0b"),
+            Row(4, "https://shop.example.com/tag", tags: "a\0"),
+            Row(5, "https://shop.example.com/tiny", target: 0.001m),
+            Row(6, "https://shop.example.com/ok"));
+
+        result.Added.Should().Be(1);
+        result.Errors.Should().HaveCount(4);
+    }
+
+    [Fact]
     public async Task Handle_WithRowsDifferingOnlyByTrackingParams_ImportsOneAndSkipsTheRest()
     {
         var result = await Import(

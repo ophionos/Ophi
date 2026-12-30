@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Scraping;
 
@@ -19,6 +20,30 @@ public sealed class TrackedUrlIndex
     private readonly Dictionary<string, Match> _byKey;
 
     private TrackedUrlIndex(Dictionary<string, Match> byKey) => _byKey = byKey;
+
+    // Any constant no other advisory lock uses ("OPUR").
+    private const int LockClassId = 0x4F505552;
+
+    /// <summary>
+    /// Call before <see cref="LoadAsync"/> when the result decides an insert: without it two parallel requests
+    /// both see the URL as untracked. Holds a per-user Postgres lock until the transaction ends, and returns
+    /// the transaction it began (commit it), or null when the caller already had one. SQLite has one writer.
+    /// </summary>
+    public static async Task<IDbContextTransaction?> LockAsync(
+        OphiDbContext dbContext, Guid userId, CancellationToken cancellationToken)
+    {
+        var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        if (dbContext.Database.IsNpgsql())
+        {
+            await dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock({LockClassId}, hashtext({userId.ToString()}))", cancellationToken);
+        }
+
+        return transaction;
+    }
 
     public static async Task<TrackedUrlIndex> LoadAsync(
         OphiDbContext dbContext, Guid userId, CancellationToken cancellationToken)

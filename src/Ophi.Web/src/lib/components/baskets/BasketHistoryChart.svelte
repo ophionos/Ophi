@@ -2,6 +2,7 @@
 	import type { BasketHistorySeries } from '#lib/api/client.ts';
 	import { theme } from '#lib/stores/theme.svelte.ts';
 	import CurrencyMismatchBanner from '#lib/components/shared/CurrencyMismatchBanner.svelte';
+	import ChartLoadError from '#lib/components/shared/ChartLoadError.svelte';
 	import {
 		loadChart,
 		getChartThemeColors,
@@ -20,6 +21,13 @@
 	let { series }: Props = $props();
 	let canvas = $state<HTMLCanvasElement>();
 	let chartReady = $state(false);
+	let loadFailed = $state(false);
+	let attempt = $state(0);
+
+	function retry() {
+		loadFailed = false;
+		attempt++;
+	}
 
 	let uniqueCurrencies = $derived([...new Set(series.map((s) => s.currency))]);
 	let hasMismatch = $derived(uniqueCurrencies.length > 1);
@@ -29,6 +37,7 @@
 
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
+		void attempt; // a retry runs this again
 
 		let chart: { destroy(): void } | undefined;
 		let cancelled = false;
@@ -69,6 +78,7 @@
 		loadChart().then((Chart) => {
 			if (cancelled || !canvas) return;
 			chartReady = true;
+			loadFailed = false;
 			chart = new Chart(ctx, {
 				type: 'line',
 				data: { datasets },
@@ -126,6 +136,8 @@
 					}
 				}
 			});
+		}, () => {
+			if (!cancelled) loadFailed = true;
 		});
 
 		return () => {
@@ -146,7 +158,9 @@
 		{/if}
 		<div class="relative h-80 w-full">
 			<canvas bind:this={canvas}></canvas>
-			{#if !chartReady}
+			{#if loadFailed}
+				<ChartLoadError onRetry={retry} />
+			{:else if !chartReady}
 				<div
 					class="absolute inset-0 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400"
 					role="status"

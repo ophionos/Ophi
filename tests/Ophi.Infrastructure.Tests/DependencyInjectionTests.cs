@@ -235,7 +235,7 @@ public class DependencyInjectionTests
             ["POSTGRES_CONNECTION"] = "Host=unused"
         }));
         // Registered after AddInfrastructure so it also replaces the per-client primary handlers
-        // (UsePublicAddressesOnly); ConfigureHttpClientDefaults runs first and would lose to them.
+        // (PublicAddressHandler); ConfigureHttpClientDefaults runs first and would lose to them.
         services.ConfigureAll<HttpClientFactoryOptions>(o =>
             o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = new StubHandler()));
         return (services.BuildServiceProvider(), logs);
@@ -259,5 +259,51 @@ public class DependencyInjectionTests
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
                 Func<TState, Exception?, string> formatter) => logs.Enqueue(formatter(state, exception));
         }
+    }
+
+    [Theory]
+    [InlineData("SMTP_PORT", "58x7")]
+    [InlineData("SMTP_PORT", "0")]
+    [InlineData("SMTP_FROM", "not an address@")]
+    [InlineData("APP_URL", "nas:3000")]
+    public void AddInfrastructure_WithAMistypedSetting_ThrowsNamingIt(string key, string value)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["SMTP_HOST"] = "smtp.example.com",
+            ["SMTP_USER"] = "user@example.com",
+            ["SMTP_PASS"] = "secret",
+            ["SMTP_FROM"] = "Ophi <noreply@example.com>",
+            [key] = value
+        };
+
+        var act = () => new ServiceCollection().AddInfrastructure(BuildConfig(values));
+
+        act.Should().Throw<InvalidOperationException>().WithMessage($"*{key}*");
+    }
+
+    [Theory]
+    [InlineData("http://nas:3000/", "http://nas:3000")]
+    [InlineData("https://a.example.com, http://b:3000", "https://a.example.com")]
+    [InlineData(null, "http://localhost:5173")]
+    public void ParseAppUrl_ReturnsTheFirstAddressWithoutASlash(string? value, string expected) =>
+        Ophi.Infrastructure.Email.EmailSettings.ParseAppUrl(value).Should().Be(expected);
+
+    [Theory]
+    [InlineData("Shop Watch <noreply@example.com>", "Shop Watch")]
+    [InlineData("noreply@example.com", "Ophi")]
+    public void AddInfrastructure_SplitsTheSenderNameFromSmtpFrom(string from, string expectedName)
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure(BuildConfig(new Dictionary<string, string?>
+        {
+            ["SMTP_HOST"] = "smtp.example.com", ["SMTP_USER"] = "u", ["SMTP_PASS"] = "p", ["SMTP_FROM"] = from
+        }));
+
+        var settings = services.BuildServiceProvider()
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Ophi.Infrastructure.Email.EmailSettings>>().Value;
+
+        settings.FromEmail.Should().Be("noreply@example.com");
+        settings.FromName.Should().Be(expectedName);
     }
 }

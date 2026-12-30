@@ -35,8 +35,7 @@ public static class DeleteShippingRate
                 .FirstOrDefaultAsync(r => r.UserId == request.UserId && r.Host == host, cancellationToken)
                 ?? throw new NotFoundException("Shipping rate not found");
 
-            dbContext.ShippingRates.Remove(rate);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(rate, dbContext.ShippingRates.Where(x => x.Id == rate.Id), cancellationToken);
             logger.LogInformation("Shipping rate for {Host} deleted by user {UserId}", host, request.UserId);
         }
     }

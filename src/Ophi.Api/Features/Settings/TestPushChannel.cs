@@ -59,6 +59,8 @@ public static class TestPushChannel
         private static readonly PushPriceAlert Sample =
             new("Test Product", "https://example.com", 29.99m, 35.00m, "USD", AlertCondition.Below);
 
+        internal const string NtfyFailedMessage = "The ntfy message could not be delivered. Check the topic URL and that the server accepts it.";
+
         public async Task<Response> Handle(Command command, CancellationToken cancellationToken)
         {
             logger.LogInformation("{Channel} test for user {UserId}", command.Channel, command.UserId);
@@ -98,6 +100,10 @@ public static class TestPushChannel
             }
             catch (HttpRequestException ex)
             {
+                // The user chose the ntfy host: "connection refused" or a status would show which hosts and
+                // ports exist behind this server.
+                if (command.Channel == PushChannel.Ntfy)
+                    return new Response(false, NtfyFailedMessage);
                 return new Response(false, $"{command.Channel} returned an error: {ex.Message}");
             }
             // HttpClient.Timeout surfaces as a cancellation the caller did not ask for.

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Moq;
 using Ophi.Domain.Entities;
 using Ophi.Infrastructure.Scraping.Adapters;
 using Ophi.Infrastructure.Tests.Helpers;
@@ -15,13 +17,14 @@ public class CombinedStoreConfigProviderTests : IDisposable
     private readonly IMemoryCache _cache;
     private readonly CombinedStoreConfigProvider _provider;
     private readonly Guid _testUserId = Guid.NewGuid();
+    private readonly Mock<ILogger<CombinedStoreConfigProvider>> _logger = new();
 
     public CombinedStoreConfigProviderTests()
     {
         (_dbContext, _connection) = TestDbContextFactory.Create();
         var codeProvider = new CodeStoreConfigProvider();
         _cache = new MemoryCache(new MemoryCacheOptions());
-        _provider = new CombinedStoreConfigProvider(_dbContext, codeProvider, _cache);
+        _provider = new CombinedStoreConfigProvider(_dbContext, codeProvider, _cache, _logger.Object);
 
         // Create test user
         var testUser = new User
@@ -376,7 +379,7 @@ public class CombinedStoreConfigProviderTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var clock = new FakeClock();
         using var cache = new MemoryCache(new MemoryCacheOptions { Clock = clock });
-        var provider = new CombinedStoreConfigProvider(_dbContext, new CodeStoreConfigProvider(), cache);
+        var provider = new CombinedStoreConfigProvider(_dbContext, new CodeStoreConfigProvider(), cache, _logger.Object);
         var store = CreateUserStoreConfig("shop", "Before", ["shop.example"]);
         _dbContext.StoreConfigurations.Add(store);
         await _dbContext.SaveChangesAsync(ct);
@@ -407,6 +410,97 @@ public class CombinedStoreConfigProviderTests : IDisposable
         config.Should().NotBeNull();
         config!.Id.Should().Be("shop");
     }
+
+    [Theory]
+    [InlineData("{}", "[]")]
+    [InlineData("null", "null")]
+    [InlineData("not json", "[\"shop.example\"]")]
+    [InlineData("{\"PriceSelectors\":[],\"NameSelectors\":[],\"ImageSelectors\":[]}", "not json")]
+    public async Task GetConfigForUrlAsync_WithABadRow_StillResolvesTheOtherStores(string selectorsJson, string domainsJson)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _dbContext.StoreConfigurations.Add(RawStore("broken", selectorsJson, domainsJson));
+        _dbContext.StoreConfigurations.Add(CreateUserStoreConfig("good", "Good", ["good.example"]));
+        await _dbContext.SaveChangesAsync(ct);
+
+        var good = await _provider.GetConfigForUrlAsync("https://good.example/p", _testUserId, ct);
+        var all = await _provider.GetConfigsForUserAsync(_testUserId, ct);
+
+        good!.Id.Should().Be("good");
+        var broken = all.Single(c => c.Id == "broken");
+        broken.Selectors.PriceSelectors.Should().BeEmpty();
+        broken.DomainPatterns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetConfigsForUserAsync_WithABadRow_WarnsOncePerLoadWithTheStoreId()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _dbContext.StoreConfigurations.Add(RawStore("broken", "{}", "not json"));
+        await _dbContext.SaveChangesAsync(ct);
+
+        await _provider.GetConfigsForUserAsync(_testUserId, ct);
+        await _provider.GetConfigsForUserAsync(_testUserId, ct);
+
+        _logger.Verify(l => l.Log(
+            LogLevel.Warning,
+            It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) => state!.ToString()!.Contains("broken")),
+            It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"PriceSelectors\":[],\"NameSelectors\":[],\"ImageSelectors\":[]}")]
+    public async Task GetConfigsForUserAsync_WithAnAffiliateOnlyRow_MergesItIntoTheBuiltIn(string selectorsJson)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var row = RawStore("amazon", selectorsJson, "[]", "tag", "ophi-20");
+        _dbContext.StoreConfigurations.Add(row);
+        await _dbContext.SaveChangesAsync(ct);
+
+        var all = await _provider.GetConfigsForUserAsync(_testUserId, ct);
+        var forUrl = await _provider.GetConfigForUrlAsync("https://www.amazon.com/dp/B1", _testUserId, ct);
+
+        var builtIn = new CodeStoreConfigProvider().GetAllConfigs().Single(c => c.Id == "amazon");
+        foreach (var config in new[] { all.Single(c => c.Id == "amazon"), forUrl! })
+        {
+            config.IsBuiltIn.Should().BeTrue();
+            config.EntityId.Should().Be(row.Id);
+            config.AffiliateParamName.Should().Be("tag");
+            config.AffiliateTag.Should().Be("ophi-20");
+            config.DomainPatterns.Should().BeEquivalentTo(builtIn.DomainPatterns);
+            config.Selectors.PriceSelectors.Should().BeEquivalentTo(builtIn.Selectors.PriceSelectors);
+            config.RequiresJavaScript.Should().Be(builtIn.RequiresJavaScript);
+        }
+    }
+
+    [Fact]
+    public async Task GetConfigForUrlAsync_WithACustomStoreOnABuiltInDomain_PrefersItOverTheAffiliateOverlay()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _dbContext.StoreConfigurations.Add(RawStore("amazon", "{}", "[]", "tag", "ophi-20"));
+        _dbContext.StoreConfigurations.Add(CreateUserStoreConfig("mine", "Mine", ["amazon.com"]));
+        await _dbContext.SaveChangesAsync(ct);
+
+        var config = await _provider.GetConfigForUrlAsync("https://amazon.com/dp/B1", _testUserId, ct);
+
+        config!.Id.Should().Be("mine");
+    }
+
+    private StoreConfiguration RawStore(string storeId, string selectorsJson, string domainsJson,
+        string? affiliateParamName = null, string? affiliateTag = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        UserId = _testUserId,
+        StoreId = storeId,
+        Name = storeId,
+        SelectorsJson = selectorsJson,
+        DomainPatternsJson = domainsJson,
+        AffiliateParamName = affiliateParamName,
+        AffiliateTag = affiliateTag
+    };
 
     private sealed class FakeClock : Microsoft.Extensions.Internal.ISystemClock
     {

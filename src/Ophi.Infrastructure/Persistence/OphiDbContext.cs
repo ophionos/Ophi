@@ -38,6 +38,11 @@ public class OphiDbContext(DbContextOptions<OphiDbContext> options) : DbContext(
         // to keep EnsureCreated working there. No DDL — xmin is a system column.
         if (Database.IsNpgsql())
         {
+            // Covering: the last price of each URL is read from the index alone.
+            modelBuilder.Entity<PricePoint>()
+                .HasIndex(p => new { p.ProductUrlId, p.RecordedAt })
+                .IncludeProperties(p => new { p.Price, p.Currency });
+
             // Npgsql maps a uint, OnAddOrUpdate, concurrency-token property to the system "xmin" column
             // (no DDL — it's always present). A shadow property keeps Alert clean and the SQLite model
             // free of it. (EF Core 10 / Npgsql 10 dropped the old UseXminAsConcurrencyToken() helper.)
@@ -72,7 +77,9 @@ public class OphiDbContext(DbContextOptions<OphiDbContext> options) : DbContext(
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = DateTime.UtcNow;
+                    // Kept when the caller set it: a restore orders a product's URLs by it.
+                    if (entry.Entity.CreatedAt == default)
+                        entry.Entity.CreatedAt = DateTime.UtcNow;
                     entry.Entity.UpdatedAt = DateTime.UtcNow;
                     break;
                 case EntityState.Modified:

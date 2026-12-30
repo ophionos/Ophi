@@ -84,7 +84,7 @@ public partial class AutoCreateStoreService(ILogger<AutoCreateStoreService> logg
 
         // Strategy 3: Schema.org JSON-LD
         if (JsonPathExtractor.ExtractProductOfferPrices(JsonPathExtractor.GetJsonLdContents(document))
-            .Any(p => PriceParser.Parse(p) != null))
+            .Any(o => PriceParser.Parse(o.Price, fromJsonLd: true) != null))
             selectors.Add(CommonSelectors.JsonLdProductPrice);
 
         // Strategy 4: Common CSS patterns

@@ -13,7 +13,6 @@
 	import { liveUpdates } from '#lib/stores/liveUpdates.svelte.ts';
 	import { notifications } from '#lib/stores/notifications.svelte.ts';
 	import { tags } from '#lib/stores/tags.svelte.ts';
-	import { stores } from '#lib/stores/stores.svelte.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -127,7 +126,6 @@
 			liveUpdates.disconnect();
 			notifications.clear();
 			tags.clear();
-			stores.clear();
 			goto(resolve('auth/login'));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to delete account');

@@ -20,7 +20,6 @@ namespace Ophi.Worker.Handlers;
 /// The webhook leg is its own event, <c>basket_alert_fired</c>.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendBasketAlertNotificationHandler
 {
     public static async Task<OutgoingMessages> HandleAsync(
@@ -56,18 +55,12 @@ public static class SendBasketAlertNotificationHandler
             Message = $"Total at {@event.Host} is {@event.Currency} {PriceFormatter.FormatPrice(@event.Total)} (target: {target})",
             Type = NotificationType.BasketAlert
         });
-        alert.Trigger(timeProvider.GetUtcNow().UtcDateTime);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        alert.Trigger(now);
 
-        // As in SendAlertNotificationHandler: the notification and the trigger share one transaction,
-        // and a concurrency conflict discards both instead of retrying into a duplicate notification.
-        try
+        if (!await SendAlertNotificationHandler.SaveFiringAsync(dbContext, alert, () => alert.Trigger(now), cancellationToken))
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            logger.LogInformation(ex,
-                "Basket alert {BasketAlertId} was concurrently updated; skipping duplicate notification", @event.BasketAlertId);
+            logger.LogInformation("Basket alert {BasketAlertId} was deleted while it fired", @event.BasketAlertId);
             return outgoing;
         }
 

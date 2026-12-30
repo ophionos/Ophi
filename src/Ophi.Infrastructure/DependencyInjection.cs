@@ -113,6 +113,7 @@ public static class DependencyInjection
         // Auto store creation service
         services.AddScoped<IAutoCreateStoreService, AutoCreateStoreService>();
 
+        MimeKit.MailboxAddress? from = null;
         // Email — all four fields must be present together, or none (PORT has a safe default)
         if (!string.IsNullOrEmpty(configuration["SMTP_HOST"]))
         {
@@ -124,17 +125,27 @@ public static class DependencyInjection
                     $"SMTP is partially configured. Missing: {string.Join(", ", missing)}. " +
                     "Configure all of SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM, or leave SMTP_HOST empty to disable email.");
             }
+            if (!MimeKit.MailboxAddress.TryParse(configuration["SMTP_FROM"], out from))
+                throw new InvalidOperationException("SMTP_FROM is not an email address.");
         }
+
+        var smtpPort = 587;
+        if (configuration["SMTP_PORT"] is { Length: > 0 } portText
+            && (!int.TryParse(portText, out smtpPort) || smtpPort is < 1 or > 65535))
+        {
+            throw new InvalidOperationException($"SMTP_PORT is not a port number: '{portText}'.");
+        }
+        var appUrl = EmailSettings.ParseAppUrl(configuration["APP_URL"]);
 
         services.Configure<EmailSettings>(options =>
         {
             options.SmtpHost = configuration["SMTP_HOST"] ?? "";
-            options.SmtpPort = int.TryParse(configuration["SMTP_PORT"], out var port) ? port : 587;
+            options.SmtpPort = smtpPort;
             options.SmtpUser = configuration["SMTP_USER"] ?? "";
             options.SmtpPass = configuration["SMTP_PASS"] ?? "";
-            options.FromEmail = configuration["SMTP_FROM"] ?? "";
-            options.FromName = "Ophi";
-            options.AppUrl = configuration["APP_URL"] ?? "http://localhost:5173";
+            options.FromEmail = from?.Address ?? "";
+            options.FromName = string.IsNullOrWhiteSpace(from?.Name) ? "Ophi" : from.Name;
+            options.AppUrl = appUrl;
         });
         services.AddSingleton<ISmtpClientFactory, SmtpClientFactory>();
         services.AddScoped<IEmailService, EmailService>();

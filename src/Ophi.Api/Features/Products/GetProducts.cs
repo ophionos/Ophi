@@ -18,16 +18,16 @@ public static class GetProducts
 {
     public static void MapGetProductsEndpoint(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet("/api/v1/products", async (Guid? tagId, string? search, string? status, string? sortBy, string? sortDirection, int? page, int? pageSize, bool? includeSparkline, bool? atLowest, bool? favourite, bool? priceDrop, bool? hasAlerts, bool? needsAction, bool? nearTarget, string? storeId, IMessageBus bus, HttpContext context) =>
+        routes.MapGet("/api/v1/products", async (Guid? tagId, string? search, string? status, string? sortBy, string? sortDirection, int? page, int? pageSize, bool? includeSparkline, bool? atLowest, bool? favourite, bool? priceDrop, bool? hasAlerts, bool? needsAction, bool? nearTarget, string? storeId, bool? includeCounts, IMessageBus bus, HttpContext context) =>
         {
-            var query = new Query(context.User.GetUserId(), tagId, search, status, sortBy, sortDirection, page, pageSize, includeSparkline, atLowest, favourite, priceDrop, hasAlerts, needsAction, nearTarget, storeId);
-            var result = await bus.InvokeAsync<Response>(query);
+            var query = new Query(context.User.GetUserId(), tagId, search, status, sortBy, sortDirection, page, pageSize, includeSparkline, atLowest, favourite, priceDrop, hasAlerts, needsAction, nearTarget, storeId, includeCounts);
+            var result = await bus.InvokeAsync<Response>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetProducts")
         .WithTags("Products")
         .WithSummary("List products with filtering")
-        .WithDescription("Returns a paginated list of products for the current user. Supports filtering by tag, search text, and status. Sortable by name, price (grouped by currency, then by price), pricechange (change7d), dateadded, lastchecked, or favourites (favourites first, then newest); no sort pins favourites otherwise. Each item carries `change7d`, the percent change of the product price over 7 days across the same URLs (null with less than 7 days of history), `trackedSince`, its first price point, and `newCheapestStore`, true when the store that gives the price had no price 7 days ago while the product had one; priceDrop=true and priceDropCount use change7d < 0. Pass includeSparkline=true to include the product price at the end of each of the last 30 days and the 90-day price range, which includes the current price (more expensive query). atLowest means at a real 90-day low: a first price point 30+ days old and a different price in the window. Each item carries `attention` (its worst URL state, or null) and `closestAlert` (the active below/above target nearest the price, in the product's currency); needsAction=true and nearTarget=true filter on them, and needsActionCount/nearTargetCount count them account-wide. productCount, urlCount and stores (the stores the account's URLs use) are account-wide too.")
+        .WithDescription("Returns a paginated list of products for the current user. Supports filtering by tag, search text, and status. Sortable by name, price (grouped by currency, then by price), pricechange (change7d), dateadded, lastchecked, or favourites (favourites first, then newest); no sort pins favourites otherwise. Each item carries `change7d`, the percent change of the product price over 7 days across the same URLs (null with less than 7 days of history), `trackedSince`, its first price point, and `newCheapestStore`, true when the store that gives the price had no price 7 days ago while the product had one; priceDrop=true and priceDropCount use change7d < 0. Pass includeSparkline=true to include the product price at the end of each of the last 30 days and the 90-day price range, which includes the current price (more expensive query). atLowest means at a real 90-day low: a first price point 30+ days old and a different price in the window. Each item carries `attention` (its worst URL state, or null) and `closestAlert` (the active below/above target nearest the price, in the product's currency); needsAction=true and nearTarget=true filter on them, and needsActionCount/nearTargetCount count them account-wide. productCount, urlCount and stores (the stores the account's URLs use) are account-wide too. includeCounts=false skips the account-wide counts (*Count), which are then null.")
         .Produces<Response>(200)
         .RequireAuthorization();
     }
@@ -48,7 +48,8 @@ public static class GetProducts
         bool? HasAlerts = null,
         bool? NeedsAction = null,
         bool? NearTarget = null,
-        string? StoreId = null
+        string? StoreId = null,
+        bool? IncludeCounts = null
     );
 
     public record Response(
@@ -56,13 +57,13 @@ public static class GetProducts
         int Total,
         int Page,
         int PageSize,
-        int AtLowestCount = 0,
-        int PriceDropCount = 0,
-        int WithAlertsCount = 0,
-        int NeedsActionCount = 0,
-        int NearTargetCount = 0,
-        int ProductCount = 0,
-        int UrlCount = 0,
+        int? AtLowestCount = null,
+        int? PriceDropCount = null,
+        int? WithAlertsCount = null,
+        int? NeedsActionCount = null,
+        int? NearTargetCount = null,
+        int? ProductCount = null,
+        int? UrlCount = null,
         List<StoreOptionDto>? Stores = null);
 
     /// <summary>A store the account's URLs use; <c>Name</c> falls back to the id without a configuration.</summary>
@@ -262,15 +263,12 @@ public static class GetProducts
             logger.LogDebug("Fetching products for user {UserId} (page={Page}, search={Search}, status={Status})",
                 request.UserId, request.Page, request.Search, request.Status);
 
-            var page = Math.Max(request.Page ?? 1, 1);
             var pageSize = Math.Clamp(request.PageSize ?? PaginationDefaults.DefaultPageSize, 1, PaginationDefaults.MaxPageSize);
+            // The upper bound keeps the offset below from overflowing.
+            var page = Math.Clamp(request.Page ?? 1, 1, int.MaxValue / pageSize);
 
             var query = dbContext.Products
                 .AsNoTracking()
-                .AsSplitQuery()
-                .Include(p => p.ProductUrls)
-                .Include(p => p.ProductTags)
-                .ThenInclude(pt => pt.Tag)
                 .Where(p => p.UserId == request.UserId);
 
             if (request.TagId.HasValue)
@@ -383,31 +381,36 @@ public static class GetProducts
             // only in production, at volume, once the planner picks a different scan.
             orderedQuery = orderedQuery.ThenBy(p => p.Id);
 
-            // Stats-bar counts are computed against the global user scope (unfiltered) in one DB
-            // roundtrip, so each number stays independent of whatever filter is currently applied —
-            // the bar always describes the whole watchlist, the list shows the filtered slice.
-            var userProducts = dbContext.Products
-                .AsNoTracking()
-                .Where(p => p.UserId == request.UserId);
-            var counts = await userProducts
-                .GroupBy(_ => 1)
-                .Select(g => new
-                {
-                    Products = g.Count(),
-                    Urls = g.Sum(p => p.ProductUrls.Count),
-                    WithAlerts = g.Count(p => p.Alerts.Any())
-                })
-                .FirstOrDefaultAsync(cancellationToken);
-            // Separate counts: the shared predicates are Expressions, which a g.Count(...) lambda
-            // cannot embed without restating them.
-            var needsActionCount = await userProducts.CountAsync(ProductAttention.NeedsAction, cancellationToken);
-            var atLowestCount = await userProducts.CountAsync(isAtLowest, cancellationToken);
-            var nearTargetCount = await userProducts.CountAsync(AlertProximity.NearTarget, cancellationToken);
-            var priceDropCount = await userProducts.CountAsync(isPriceDrop, cancellationToken);
+            // Stats-bar counts are computed against the global user scope (unfiltered), so each number
+            // stays independent of whatever filter is currently applied — the bar always describes the
+            // whole watchlist, the list shows the filtered slice.
+            int? productCount = null, urlCount = null, withAlertsCount = null;
+            int? needsActionCount = null, atLowestCount = null, nearTargetCount = null, priceDropCount = null;
+            if (request.IncludeCounts != false)
+            {
+                var userProducts = dbContext.Products
+                    .AsNoTracking()
+                    .Where(p => p.UserId == request.UserId);
+                var counts = await userProducts
+                    .GroupBy(_ => 1)
+                    .Select(g => new
+                    {
+                        Products = g.Count(),
+                        Urls = g.Sum(p => p.ProductUrls.Count),
+                        WithAlerts = g.Count(p => p.Alerts.Any())
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+                productCount = counts?.Products ?? 0;
+                urlCount = counts?.Urls ?? 0;
+                withAlertsCount = counts?.WithAlerts ?? 0;
+                // Separate counts: the shared predicates are Expressions, which a g.Count(...) lambda
+                // cannot embed without restating them.
+                needsActionCount = await userProducts.CountAsync(ProductAttention.NeedsAction, cancellationToken);
+                atLowestCount = await userProducts.CountAsync(isAtLowest, cancellationToken);
+                nearTargetCount = await userProducts.CountAsync(AlertProximity.NearTarget, cancellationToken);
+                priceDropCount = await userProducts.CountAsync(isPriceDrop, cancellationToken);
+            }
 
-            var productCount = counts?.Products ?? 0;
-            var urlCount = counts?.Urls ?? 0;
-            var withAlertsCount = counts?.WithAlerts ?? 0;
             var total = await query.CountAsync(cancellationToken);
 
             // Store names for the filter and each row's best store. Configurations are per user and
@@ -429,14 +432,28 @@ public static class GetProducts
                 .ThenBy(st => st.StoreId, StringComparer.Ordinal)
                 .ToList();
 
-            var entities = await orderedQuery
+            // Ids first: with the includes on the sorted query, each of its split queries sorts again.
+            var pageIds = await orderedQuery
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
+                .Select(p => p.Id)
                 .ToListAsync(cancellationToken);
+            var loaded = pageIds.Count == 0
+                ? []
+                : await dbContext.Products
+                    .AsNoTracking()
+                    .AsSplitQuery()
+                    .Include(p => p.ProductUrls)
+                    .Include(p => p.ProductTags)
+                    .ThenInclude(pt => pt.Tag)
+                    .Where(p => pageIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, cancellationToken);
+            // A product deleted between the two reads drops out.
+            var entities = pageIds.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
 
             // Load per-product alert summary in one round-trip instead of Include(Alerts).
             // Need: total count + the active below/above targets (AlertProximity).
-            var entityIds = entities.Select(e => e.Id).ToList();
+            var entityIds = entities.ConvertAll(e => e.Id);
             var alertSummaries = entityIds.Count == 0
                 ? new Dictionary<Guid, (int Count, List<Alert> TargetAlerts)>()
                 : await dbContext.Alerts

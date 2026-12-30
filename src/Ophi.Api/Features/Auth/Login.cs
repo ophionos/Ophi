@@ -1,9 +1,10 @@
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Logging;
@@ -28,6 +29,7 @@ public static class Login
         {
             RuleFor(x => x.Email)
                 .NotEmpty()
+                .MaximumLength(256)
                 .EmailAddress();
 
             RuleFor(x => x.Password)
@@ -112,5 +114,5 @@ public static class Login
         .WithDescription("Authenticates a user with email and password credentials. Sets an HTTP-only authentication cookie on success. Rate-limited to prevent brute force attacks.")
         .Produces<Login.Response>(200)
         .AllowAnonymous()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

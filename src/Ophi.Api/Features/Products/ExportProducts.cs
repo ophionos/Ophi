@@ -20,7 +20,7 @@ public static class ExportProducts
             var outputFormat = format?.ToLowerInvariant() ?? "csv";
 
             var products = await dbContext.Products
-                .Where(p => p.UserId == userId && p.Status == ProductStatus.Active)
+                .Where(p => p.UserId == userId)
                 .Include(p => p.ProductUrls)
                 .Include(p => p.ProductTags).ThenInclude(pt => pt.Tag)
                 .Include(p => p.Alerts.Where(a => a.IsActive))
@@ -67,7 +67,7 @@ public static class ExportProducts
         .WithName("ExportProducts")
         .WithTags("Products")
         .WithSummary("Export products as CSV or JSON")
-        .WithDescription("Exports all active products. Pass ?format=json for JSON, defaults to CSV.")
+        .WithDescription("Exports all products, whatever their status. Pass ?format=json for JSON, defaults to CSV.")
         .Produces<string>(200)
         .RequireAuthorization();
     }

@@ -33,8 +33,7 @@ public static class DeleteWebhookTarget
                 .FirstOrDefaultAsync(w => w.Id == request.Id && w.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("Webhook target not found");
 
-            dbContext.WebhookTargets.Remove(target);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(target, dbContext.WebhookTargets.Where(x => x.Id == target.Id), cancellationToken);
 
             logger.LogInformation("Webhook target {WebhookId} deleted", request.Id);
         }

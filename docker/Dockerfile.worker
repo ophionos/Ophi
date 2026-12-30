@@ -74,7 +74,7 @@ USER app
 ENV DATABASE_PATH=/app/data/ophi.db
 ENV WORKER_HEARTBEAT_PATH=/tmp/ophi-worker.heartbeat
 
-# Liveness: PriceCheckDispatcher writes the heartbeat file each loop (~60s).
+# Liveness: PriceCheckDispatcher writes the heartbeat file after each complete loop (~60s).
 # Mark unhealthy if it hasn't been touched in the last 3 minutes (1 cycle of slack
 # for long DataRetentionService cleanups).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

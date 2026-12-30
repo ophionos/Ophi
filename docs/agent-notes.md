@@ -16,8 +16,9 @@ other kind of fact. Link to owners; don't restate them here.
   emits no DDL.
   - The `LastTriggeredAt` save in `CheckAlertsHandler` is the claim: on `DbUpdateConcurrencyException`
     it returns `[]` (the winner fires the whole eligible set). `SendAlertNotificationHandler` catches
-    the same exception and must NOT rethrow — a retry would persist a duplicate notification.
-    `LocalQueue("events").MaximumParallelMessages(1)` is only an in-process optimization.
+    the same exception, reloads and saves again (`SaveFiringAsync`): the claim allows one event per firing, so the
+    other writer is the user or a price check, and giving up lost an alert that was already in cooldown.
+    Alert checks run in parallel, so the claim is the only guard.
   - A naive "two concurrent events → one notification" test passes via the cooldown without xmin
     engaging. The real proofs are `Ophi.Postgres.Tests/AlertConcurrencyTests` (deterministic
     stale-context approach).
@@ -70,11 +71,11 @@ other kind of fact. Link to owners; don't restate them here.
 - **`PriceUpdatedEvent` has one handler, which sends one message per consumer** (`PriceUpdatedHandler`).
   Several handlers of one message share a chain and its retries: when history recording failed after the
   alert claim had committed, the retry found the alert in cooldown and it was never sent. Do not use
-  `MultipleHandlerBehavior.Separated` instead; it gives each handler its own queue and loses the serial
-  `events` queue. The `price_changed` webhook has its own `webhooks` queue, so a hanging target does not
-  hold back alert checks. Guard: `CrossProcessDeliveryTests`.
+  `MultipleHandlerBehavior.Separated` instead: the messages are what the retries and queues attach to.
+  `PriceUpdatedHandler` sends the `price_changed` webhook only when the price changed; history and alerts
+  still get every check (`Alert.TrackReference`). Guard: `CrossProcessDeliveryTests`.
 - **Basket alerts reuse that shape, not the product rows.** `CheckBasketAlertsHandler` runs on the
-  same price update (serial `events` queue), computes totals through `BasketTotalsReader` (the
+  same price update, computes totals through `BasketTotalsReader` (the
   one place that loads a basket for `BasketTotals`), and claims under the `BasketAlert` xmin token like
   `CheckAlertsHandler`. `BasketAlert.Check` picks the watched store: its `Host`, or the best complete
   store. The alert takes the watched total's currency at create (no total → 422 `NoWatchedTotal`) and
@@ -94,6 +95,16 @@ other kind of fact. Link to owners; don't restate them here.
     with a lease (`InitialScrapeLease`) so a scrape that died mid-flight is re-run. A grace period
     fails under a queued import backlog; Wolverine dedup fails because the two publishes take
     different routes. `Ophi.Postgres.Tests/InitialScrapeClaimTests` is the proof.
+- **The split API has its own message store (`wolverine_api`); only the transport queues are shared.** Every
+  host on a store takes over its waiting messages. The API has no handler for the worker's, so it marked them
+  handled: a worker restart lost all queued checks, alerts and delivery retries. Guard: `CrossProcessDeliveryTests`.
+- **Queues are assigned in `WolverineConfig`; Wolverine ignores `[LocalQueue]` on a handler class.** Both scrape
+  messages share `scraping` (3 at once, each may open a browser context); first scrapes that arrive over the
+  transport run in its listener (2). Every other message has its own queue: a shared serial one let a history
+  write in retry hold back the alerts.
+- **A price-check message expires after 15 minutes**, the shortest interval, so a URL has at most one waiting.
+- **A database outage is not a scrape failure** (`DatabaseOutage`): the first scrape gives its claim back and
+  throws. Recorded as a failure, it set the product to `Error`, which nothing checks again.
 - **SSE is the live-update transport; the polls stay as the `!connected` fallback.** The
   `scrape-notifications` hop is competing-consumer, which is only correct with one API replica.
   Scaling the API horizontally needs Postgres LISTEN/NOTIFY there (`WolverineConfig.ScrapeNotificationQueue`).
@@ -180,6 +191,12 @@ other kind of fact. Link to owners; don't restate them here.
 - **An element with several different amounts has no price.** `PriceParser` reads each amount as a token and
   returns null when they differ ("$35 $25"), so the next selector is tried. Stripping everything but digits
   and separators joined them into 3525, and read "Rs. 499" as 0.499.
+- **A lone dot before three digits is thousands in a currency whose shops group with dots** (`DotGroupingCurrencies`):
+  "1.299 €" was read as €1.30 and fired every "below" alert. JSON-LD is exempt, because schema.org prices have a
+  decimal point ("499.000"); there only the store's `PriceLocale` can say otherwise. A separator before any other
+  number of digits (not three) is a decimal point in every locale.
+- **Prices are rounded to the two decimals of the column in `PriceParser.AsPrice`.** An unrounded 82.6446 never equals
+  the stored 82.64, so every check looked like a price change.
 - **Never turn a `double` into a money `decimal`.** From .NET 11, `(decimal)499.9` is the exact binary
   value `499.8999999999999772…`, not `499.9`. Prices reach `decimal` only through strings
   (`PriceParser`, `JsonValue.ToString()`). Test data from `[InlineData]` doubles goes through a
@@ -224,6 +241,12 @@ other kind of fact. Link to owners; don't restate them here.
   site filters them out, and both auto-pauses in `CheckProductPriceHandler` re-aggregate without the
   paused URL; otherwise its price held the MIN until a sibling's next scrape, or forever on a
   single-URL product (which now shows no price). No `PriceUpdatedEvent` follows a pause.
+  - **`Resume()` drops a paused URL's price**, so the frozen number cannot rejoin the MIN before a scrape works.
+- **The price on another page is not stored** (`ScrapeHealthAnalyzer`, `WrongPage`: a redirect or a soft 404). It is the
+  first card on the home page, and it fired alerts. A price anomaly on the right page is stored and flagged, as it can be a real sale.
+- **A scrape outcome is applied under a lock on the product row** (`ScrapeOutcomeWriter.LockProductAsync`, taken after the
+  scrape). Two URLs of one product otherwise each aggregate over the other's old price, and the last save keeps the wrong
+  MIN. `SaveAsync` commits; do it before any network call. Guard: `SiblingUrlConcurrencyTests`.
 - **`RemoveProductUrl` must go through the aggregator.** Direct assignment left `Currency` pointing at
   the removed URL and skipped the `PreviousPrice` capture. `ApplyAggregate` no-ops on an empty set (a
   scrape that found nothing must not clobber a price); a caller passing the complete live set after a
@@ -252,6 +275,9 @@ other kind of fact. Link to owners; don't restate them here.
   and ImportStore (`StoreSelectorDtoValidator`, `StoreRuleExtensions`). The three copies had drifted:
   ImportStore never checked `CurrencyOverride`. Child errors keep the `Selectors.*` paths the
   frontend keys on.
+- **A bad store row must not break the account.** `CombinedStoreConfigProvider` ignores a row with unreadable
+  JSON, and merges a row without domains and price selectors that carries a built-in id (affiliate only) into
+  that built-in (`IsBuiltIn` stays true, `EntityId` is the row's).
 - **`ProductUrlKey` decides "same product URL"; `TrackedUrlIndex` is the only duplicate check.**
   AddProduct, AddProductUrl, both imports and `GET /products/lookup` go through it. The key is
   computed in memory and never stored: the stored URL stays as given, because scraping and the
@@ -260,6 +286,8 @@ other kind of fact. Link to owners; don't restate them here.
   stores pick the variant or SKU by query parameter (`variant`, Amazon `th`/`psc`/`smid`), and
   dropping one tracks another price. The `(ProductId, Url)` unique index stays exact-string; it only
   backs the race.
+  A check that decides an insert calls `TrackedUrlIndex.LockAsync` first (a per-user Postgres advisory
+  lock), or two parallel requests both pass; commit before publishing the scrape.
 - **`ScrapeHelpers.NormalizeHost` is the only host comparison.** A raw `Uri.Host` comparison read an
   apex ↔ `www.` redirect as a domain change, climbed `SuspiciousCount`, and auto-paused healthy URLs.
 - **`AntiBotSignals` is the only definition of a challenge page.** Challenges arrive as HTTP 200, so
@@ -269,7 +297,8 @@ other kind of fact. Link to owners; don't restate them here.
   `ScrapingService.DetectChallenge`** (including `ScrapeWithConfigAsync`, behind `TestStore`).
 - **Geo gates are not anti-bot; don't reuse `AntiBot` for them.** Add a geo category only for a signal
   observed on the product page itself — the scraper requests only that URL, never a homepage.
-- **An `AntiBot` failure at the threshold pauses the URL, not just the product.** `MarkAsError` fires
+- **An `AntiBot` or `NotFound` failure at the threshold pauses the URL, not just the product.** A removed page kept its
+  last price in the product MIN for ever (alerts at a price nobody asks, linking to a dead page). `MarkAsError` fires
   only when every URL is at the threshold, and the dispatcher filters on product status, so a blocked
   URL beside a healthy sibling was re-scraped (for `RequiresJavaScript`, a Chromium launch) every
   cycle. Strictly category-gated — `RateLimited`/`NetworkError`/`ServerError` can clear on their own.
@@ -303,6 +332,7 @@ other kind of fact. Link to owners; don't restate them here.
   `PriceSeriesLoader`). "No later point before T" gives the same rows but is quadratic in the history: the
   watchlist took 9 s with 300 products and two years of prices. In a filter use a scalar
   `OrderByDescending(…).Select(…).FirstOrDefault()`; `SelectMany(… Take(1))` becomes a `ROW_NUMBER` over the whole table.
+  Filter the lookup by `ProductUrlId` alone: adding `ProductId` makes Postgres BitmapAnd two indexes and sort.
   The compose database runs with `jit=off`, because Postgres overestimates these queries and compiled each for ~700 ms.
 - **"Old price" reads `ProductUrl.LastSucceededAt`, never `LastCheckedAt`.** A failed check moves
   `LastCheckedAt`, and price points are written only when the price changes, so neither tells when a
@@ -350,6 +380,8 @@ missing Postgres can't silently drop provider coverage. Known classes:
   by a raw-SQL insert test.
 - `ExecuteUpdate` paths (`ApiKeyAuthenticationHandler.TouchLastUsedAsync`, `MarkAllNotificationsRead`,
   `PriceCheckDispatcher`) bypass `BaseEntity.UpdatedAt` stamping by design.
+- **Do not index `ProductUrls.LastCheckedAt`.** Every check writes it; an indexed column rules out HOT updates,
+  so each check would rewrite every index entry, the trigram GIN included.
 
 ## Auth & security invariants
 
@@ -426,7 +458,14 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
 - **Metric cardinality:** price gauges carry only `product_id` + `store`; names live on
   `ophi_product_info{product_id, product_name}`, joined in Grafana with
   `* on(product_id) group_left(product_name) ophi_product_info`. Never add `product_name` to the gauges.
+- **`ExceptionMiddleware` owns the 4xx for errors that are not ours** (bad request, bad form, NUL in text,
+  concurrent change). A `Delete*` slice whose row is already gone succeeds: use `dbContext.DeleteAsync`.
+- **OpenAPI schema ids of nested types include the slice name** (`AddProductRequest`), or all the
+  `Request`/`Response` records share one schema.
+- **Anchor validator regexes with `\z`:** `$` also matches before a trailing newline.
 - **Enum → API strings:** `Enum.ToApiString()` lowercases the first letter only (`PercentDrop → "percentDrop"`).
+- **`SaveChangesAsync` keeps a `CreatedAt` the caller set.** Restore uses it to keep a product's URL order
+  (the first is the primary one).
 - **CSV import:** CsvHelper with trim+lowercase header matching and silenced
   `HeaderValidated`/`MissingFieldFound`/`BadDataFound`, so optional columns are forgiving.
   An export must import again: several URLs of a product share the `url` cell (` | `), and a text cell that a
@@ -467,7 +506,16 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   `NewPageAsync` with no context open. Open contexts are counted per driver generation through
   `IBrowserContext.Close`, so callers must close the **context**, not only the page, or every recycle
   waits (logged once per generation). `PlaywrightDriverRecycleTests` (Integration trait) proves the old
-  driver process exits.
+  driver process exits. Both also end after 5 idle minutes (about 250 MiB).
+- **A hostile page must cost one failure, not a slot or the process.** `HtmlCharset.ParseAsync` stops the
+  parser after 5 s (60 KB of unclosed tags became gigabytes), `FetchTimeout` covers a body sent byte by byte,
+  and `HybridScrapingService.Deadline` (4 min, below the message timeout) records the rest as `NetworkError`.
+  Text patterns run on whole pages: no two adjacent `\s*`, and no JSONPath `search()`/`match()`.
+- **`BrowserCannotHelp` and `RateLimited` skip the Playwright fallback.** A 404 does not: some stores answer
+  the plain client with one, and `NotFound` pauses the URL.
+- **`PublicAddressHandler` keeps no cookies and follows no redirects.** `PageRedirectHandler` does both per
+  page load; `PostToUserEndpointAsync` re-sends a moved webhook's POST (the framework makes it a GET and calls
+  the page it lands on a success) and never reads the reply.
 - **Empty 2xx:** `client.ts` special-cases body-less `202`/`204`; treating them as errors once showed a
   false "Failed to retry scrape" toast.
 - **TimeProvider:** production code uses injected `TimeProvider` (static Wolverine handlers take it as a
@@ -501,6 +549,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   product the user has left.
 - **`$derived.by()`** for function-based derived values; no colons or slashes in `class:` directives.
 - **`liveRefresh()`** (`#lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
+  Make its `refresh` once per component with `coalesce()` (not inside the effect, which re-runs).
+  A tab hidden for 5 s also closes its stream (6 connections per server over HTTP/1.1), so a surface
+  must refresh on reconnect, as `liveRefresh` does.
   The SSE URL is `${API_BASE}/events` — `API_BASE` already contains `/api/v1` (`liveUpdates.test.ts`
   guards the doubled prefix). `liveUpdates` closes the `EventSource` on every error and reconnects
   on its own backoff (2 s doubling to 60 s, jittered, none while the tab is hidden), then refreshes once for the missed pushes; the browser's
@@ -634,6 +685,8 @@ Coverage targets are advisory, not CI-enforced.
 - **The web image runs adapter-node on Node, not bun** — bun's `node:http` resets proxied POST bodies.
   The `/api/*` proxy in `#lib/server/handle.ts` strips `Content-Encoding`/`Content-Length`/
   `Transfer-Encoding` and hop-by-hop headers, or the browser gunzips an already-decompressed body.
+  It streams request bodies and must not let the body be cancelled: adapter-node's cancel destroys
+  the client socket, and the API's early answer (413, 401) is lost with it.
 - **Data Protection keys persist to the `ophi-data` volume** (`AuthSetup.cs`, skipped in Testing);
   without it every `api` recreate logs everyone out. The data dir must be writable by the non-root user.
 - **Runtime stages must not hardcode an arch.** The worker's Playwright node path follows `TARGETARCH`

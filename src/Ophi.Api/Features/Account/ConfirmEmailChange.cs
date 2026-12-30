@@ -1,9 +1,10 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Text;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Middleware;
 using Ophi.Api.Features.Auth;
@@ -98,5 +99,5 @@ public static class ConfirmEmailChange
         .WithDescription("Completes an email change with the token from the confirmation link (valid 24 hours). The token alone authorizes it, so the link works in any browser. Returns 409 if the address was registered by another account in the meantime. Sessions stay signed in; a session of the same user gets its cookie refreshed.")
         .Produces(200)
         .AllowAnonymous()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

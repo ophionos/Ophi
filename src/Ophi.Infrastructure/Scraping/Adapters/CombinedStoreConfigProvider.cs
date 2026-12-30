@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Ophi.Infrastructure.Persistence;
 
 namespace Ophi.Infrastructure.Scraping.Adapters;
@@ -9,7 +10,11 @@ namespace Ophi.Infrastructure.Scraping.Adapters;
 /// Provides store configurations by combining built-in (code) and user-defined (database) configs.
 /// User-defined configs take precedence over built-in configs for matching domains.
 /// </summary>
-public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfigProvider codeProvider, IMemoryCache cache) : IStoreConfigProvider
+public class CombinedStoreConfigProvider(
+    OphiDbContext dbContext,
+    CodeStoreConfigProvider codeProvider,
+    IMemoryCache cache,
+    ILogger<CombinedStoreConfigProvider> logger) : IStoreConfigProvider
 {
     private static readonly TimeSpan CacheExpiration = TimeSpan.FromMinutes(1);
     private const string CacheKeyPrefix = "store-configs-";
@@ -64,10 +69,15 @@ public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfi
 
         // First, check user-defined configs
         var userConfigs = await GetUserConfigsFromCacheOrDbAsync(userId, cancellationToken);
-        var userMatch = FindMatchingConfig(userConfigs, host);
-        
-        // Fall back to built-in configs
-        return userMatch ?? codeProvider.GetConfigForUrl(url);
+        var userMatch = FindMatchingConfig(userConfigs.Where(c => !c.IsBuiltIn), host);
+        if (userMatch is not null)
+        {
+            return userMatch;
+        }
+
+        // Fall back to built-in configs, with the user's affiliate overlay if there is one
+        var builtIn = codeProvider.GetConfigForUrl(url);
+        return userConfigs.FirstOrDefault(c => c.IsBuiltIn && c.Id == builtIn?.Id) ?? builtIn;
     }
 
     /// <summary>
@@ -103,16 +113,33 @@ public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfi
         return configs;
     }
 
-    private static StoreConfig ToStoreConfig(Domain.Entities.StoreConfiguration entity)
+    private StoreConfig ToStoreConfig(Domain.Entities.StoreConfiguration entity)
     {
-        var domainPatterns = JsonSerializer.Deserialize<string[]>(entity.DomainPatternsJson) ?? [];
-        var selectors = JsonSerializer.Deserialize<StoreSelectorConfig>(entity.SelectorsJson)
-            ?? new StoreSelectorConfig
+        var bad = false;
+        var domainPatterns = ReadJson<string[]>(entity.DomainPatternsJson, ref bad);
+        var selectors = ReadJson<StoreSelectorConfig>(entity.SelectorsJson, ref bad);
+        if (bad)
+        {
+            // Half a row is no use: domains without selectors would take URLs away from the generic config.
+            logger.LogWarning("Store configuration '{StoreId}' holds unreadable JSON; ignoring it", entity.StoreId);
+            (domainPatterns, selectors) = (null, null);
+        }
+
+        domainPatterns ??= [];
+        selectors ??= new StoreSelectorConfig { PriceSelectors = [], NameSelectors = [], ImageSelectors = [] };
+
+        // A row with nothing to scrape by, named after a built-in store, only adds the user's affiliate code to it.
+        if (domainPatterns.Length == 0 && selectors.PriceSelectors is not { Length: > 0 }
+            && codeProvider.GetAllConfigs().FirstOrDefault(c =>
+                string.Equals(c.Id, entity.StoreId, StringComparison.OrdinalIgnoreCase)) is { } builtIn)
+        {
+            return builtIn with
             {
-                PriceSelectors = [],
-                NameSelectors = [],
-                ImageSelectors = []
+                EntityId = entity.Id,
+                AffiliateParamName = entity.AffiliateParamName,
+                AffiliateTag = entity.AffiliateTag
             };
+        }
 
         return new StoreConfig
         {
@@ -133,9 +160,24 @@ public class CombinedStoreConfigProvider(OphiDbContext dbContext, CodeStoreConfi
         };
     }
 
+    private static T? ReadJson<T>(string json, ref bool bad) where T : class
+    {
+        try
+        {
+            var value = JsonSerializer.Deserialize<T>(json);
+            bad |= value is null;
+            return value;
+        }
+        catch (JsonException)
+        {
+            bad = true;
+            return null;
+        }
+    }
+
     private static string NormalizeHost(string host) => ScrapeHelpers.NormalizeHost(host);
 
-    private static StoreConfig? FindMatchingConfig(IReadOnlyList<StoreConfig> configs, string host) =>
+    private static StoreConfig? FindMatchingConfig(IEnumerable<StoreConfig> configs, string host) =>
         configs.FirstOrDefault(config =>
             config.DomainPatterns.Select(NormalizeHost).Any(lowerPattern =>
                 host == lowerPattern || host.EndsWith($".{lowerPattern}", StringComparison.Ordinal)));

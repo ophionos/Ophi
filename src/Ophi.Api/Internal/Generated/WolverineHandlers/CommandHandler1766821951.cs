@@ -17,15 +17,17 @@ namespace Ophi.Api.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _memoryCache;
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Stores.CreateStore.Handler> _loggerOfHandler;
+        private readonly Microsoft.Extensions.Logging.ILogger<Ophi.Infrastructure.Scraping.Adapters.CombinedStoreConfigProvider> _loggerOfCombinedStoreConfigProvider;
         private readonly Ophi.Infrastructure.Scraping.Adapters.CodeStoreConfigProvider _codeStoreConfigProvider;
         private readonly Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Stores.CreateStore.Command> _failureActionOfCommand;
 
-        public CommandHandler1766821951(FluentValidation.IValidator<Ophi.Api.Features.Stores.CreateStore.Command> validatorOfCommand, Microsoft.Extensions.Caching.Memory.IMemoryCache memoryCache, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Stores.CreateStore.Handler> loggerOfHandler, Ophi.Infrastructure.Scraping.Adapters.CodeStoreConfigProvider codeStoreConfigProvider, Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Stores.CreateStore.Command> failureActionOfCommand)
+        public CommandHandler1766821951(FluentValidation.IValidator<Ophi.Api.Features.Stores.CreateStore.Command> validatorOfCommand, Microsoft.Extensions.Caching.Memory.IMemoryCache memoryCache, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<Ophi.Api.Features.Stores.CreateStore.Handler> loggerOfHandler, Microsoft.Extensions.Logging.ILogger<Ophi.Infrastructure.Scraping.Adapters.CombinedStoreConfigProvider> loggerOfCombinedStoreConfigProvider, Ophi.Infrastructure.Scraping.Adapters.CodeStoreConfigProvider codeStoreConfigProvider, Wolverine.FluentValidation.IFailureAction<Ophi.Api.Features.Stores.CreateStore.Command> failureActionOfCommand)
         {
             _validatorOfCommand = validatorOfCommand;
             _memoryCache = memoryCache;
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfHandler = loggerOfHandler;
+            _loggerOfCombinedStoreConfigProvider = loggerOfCombinedStoreConfigProvider;
             _codeStoreConfigProvider = codeStoreConfigProvider;
             _failureActionOfCommand = failureActionOfCommand;
         }
@@ -36,7 +38,7 @@ namespace Ophi.Api.Generated.WolverineHandlers
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var ophiDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Ophi.Infrastructure.Persistence.OphiDbContext>(serviceScope.ServiceProvider);
-            var combinedStoreConfigProvider = new Ophi.Infrastructure.Scraping.Adapters.CombinedStoreConfigProvider(ophiDbContext, _codeStoreConfigProvider, _memoryCache);
+            var combinedStoreConfigProvider = new Ophi.Infrastructure.Scraping.Adapters.CombinedStoreConfigProvider(ophiDbContext, _codeStoreConfigProvider, _memoryCache, _loggerOfCombinedStoreConfigProvider);
             // The actual message body
             var command = (Ophi.Api.Features.Stores.CreateStore.Command)context.Envelope.Message;
 

@@ -7,12 +7,15 @@
 # OPHI_COMPOSE overrides the compose command (default: docker compose -f docker/docker-compose.yml,
 # run from the repo root). Use sudo when your user cannot reach the Docker socket.
 set -euo pipefail
+umask 077 # the dump holds password hashes and webhook secrets
 
+out="${1:-}"
+[[ -z "$out" || "$out" == /* ]] || out="$PWD/$out"
 cd "$(dirname "$0")/.."
 read -r -a compose <<< "${OPHI_COMPOSE:-docker compose -f docker/docker-compose.yml}"
 service="${OPHI_DB_SERVICE:-db}"
 
-out="${1:-backups/ophi-$(date -u +%Y%m%dT%H%M%SZ).dump}"
+out="${out:-backups/ophi-$(date -u +%Y%m%dT%H%M%SZ).dump}"
 mkdir -p "$(dirname "$out")"
 tmp="$out.partial"
 trap 'rm -f "$tmp"' EXIT

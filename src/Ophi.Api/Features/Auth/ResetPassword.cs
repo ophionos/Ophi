@@ -3,6 +3,7 @@ using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Domain.Entities;
@@ -78,5 +79,5 @@ public static class ResetPassword
         .WithDescription("Resets a user's password using the token from the forgot-password email. Token must be valid and not expired (1-hour window). The same password requirements as registration apply.")
         .Produces(200)
         .AllowAnonymous()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

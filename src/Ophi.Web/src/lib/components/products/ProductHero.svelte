@@ -43,6 +43,7 @@
 				class="w-full md:w-40 h-32 shrink-0 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 bg-white mb-6 md:mb-0"
 			>
 				<img
+					referrerpolicy="no-referrer"
 					src={product.imageUrl}
 					alt={product.name}
 					loading="lazy"

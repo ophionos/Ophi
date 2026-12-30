@@ -139,8 +139,8 @@ public class PriceParserTests
     // Period with 3 trailing digits remains ambiguous — locale decides
     // "1.299" with pt-PT → 1299 (period is thousands separator)
     [InlineData("1.299", "pt-PT", 1299)]
-    // "1.299" with en-US → 1.299 (period is decimal separator)
-    [InlineData("1.299", "en-US", 1.299)]
+    // "1.299" with en-US → 1.30 (period is decimal separator, stored with two decimals)
+    [InlineData("1.299", "en-US", 1.30)]
     public void ParsePrice_PeriodWithThreeTrailingDigits_DeferToLocale(
         string priceText, string locale, double expected)
     {
@@ -218,4 +218,63 @@ public class PriceParserTests
     public void ParsePrice_TheSameAmountTwice_ReturnsIt() =>
         // Amazon's .a-price holds the price for screen readers and again for the eye.
         PriceParser.Parse("$1,299.99$1,299.99", "en-US")!.Value.Amount.Should().Be(1299.99m);
+
+    [Theory]
+    // No shop prices to a tenth of a cent, so in a currency that groups with dots three digits are thousands.
+    [InlineData("1.299 \u20AC", null, 1299)]
+    [InlineData("Rp 299.000", "IDR", 299000)]
+    [InlineData("1.299", "DKK", 1299)]
+    [InlineData("1.299.000 \u20AB", null, 1299000)]
+    [InlineData("1.299.000", null, 1299000)]
+    [InlineData("0.299 \u20AC", null, 0.30)]
+    public void ParsePrice_DotWithThreeDigitsInADotGroupingCurrency_ReadsThousands(
+        string priceText, string? siteCurrency, double expected) =>
+        PriceParser.Parse(priceText, "en-US", siteCurrency)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Theory]
+    // A price that a shop computed (net plus tax) has more than two decimals, whatever the locale.
+    [InlineData("82.6446", "de-DE", 82.64)]
+    [InlineData("49.9900", "pt-PT", 49.99)]
+    [InlineData("82,6446", "en-US", 82.64)]
+    [InlineData("10.005", "en-US", 10.01)]
+    public void ParsePrice_MoreThanTwoDecimals_RoundsToWhatTheColumnKeeps(
+        string priceText, string locale, double expected) =>
+        PriceParser.Parse(priceText, locale)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Fact]
+    public void ParsePrice_RoundsToZero_ReturnsNull() =>
+        PriceParser.Parse("0.0049").Should().BeNull();
+
+    [Theory]
+    [InlineData("20% OFF")]
+    [InlineData("Save 20 %")]
+    public void ParsePrice_Percentage_ReturnsNull(string priceText) =>
+        PriceParser.Parse(priceText).Should().BeNull();
+
+    [Theory]
+    [InlineData("49.95.-", 49.95)]
+    [InlineData("$1,299.50. - free shipping", 1299.50)]
+    public void ParsePrice_DashAfterCents_KeepsTheCents(string priceText, double expected) =>
+        PriceParser.Parse(priceText)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Theory]
+    [InlineData("en-US", 499)]
+    [InlineData("de-DE", 499000)]
+    public void ParsePrice_ThreeDecimalsFromJsonLd_OnlyTheStoreLocaleReadsThousands(string locale, double expected) =>
+        PriceParser.Parse("499.000", locale, "EUR", fromJsonLd: true)!.Value.Amount.Should().Be(Dec(expected));
+
+    [Fact]
+    public void Parse_MinusFollowedByManySpaces_IsNotQuadratic()
+    {
+        var text = "-" + new string(' ', 200_000) + "x";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        PriceParser.Parse(text).Should().BeNull();
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "the quadratic pattern took minutes");
+    }
+
+    [Fact]
+    public void Parse_NumberTheColumnCannotHold_ReturnsNull() =>
+        PriceParser.Parse("$12345678901234567890").Should().BeNull();
 }

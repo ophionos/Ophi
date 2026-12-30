@@ -49,7 +49,7 @@ public class ImportBackupTests : IDisposable
         new BackupSettings(false, 120, 5, 30, 40, 7, false, "GBP"),
         [new BackupTag(TagRef, "Audio", "#112233", 2)],
         [new BackupComparisonGroup(GroupRef, "Headphones", "d")],
-        [new BackupStore("mystore", "My Store", "[\"mystore.test\"]", "{}", "en-US", false, null, null, "aff-1", null)],
+        [new BackupStore("mystore", "My Store", "[\"mystore.test\"]", """{"PriceSelectors":[".price"],"NameSelectors":["h1"],"ImageSelectors":["img"]}""", "en-US", false, null, null, "aff-1", null)],
         products);
 
     private Task<ImportBackup.Response> ImportAsync(BackupBundle bundle, int maxAlerts = 100) =>

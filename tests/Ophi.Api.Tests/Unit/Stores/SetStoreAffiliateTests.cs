@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using FluentAssertions;
 using FluentValidation.TestHelper;
 using Microsoft.Data.Sqlite;
@@ -75,6 +78,23 @@ public class SetStoreAffiliateTests : IDisposable
         stored.AffiliateTag.Should().Be("ophi-20");
         stored.DomainPatternsJson.Should().Be("[]");
         stored.IsAutoCreated.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handle_WithBuiltInStore_LeavesTheUsersStoreListReadable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _handler.Handle(new SetStoreAffiliate.Command("amazon", "tag", "ophi-20") { UserId = _testUserId }, ct);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var logger = new Mock<ILogger<CombinedStoreConfigProvider>>();
+        var provider = new CombinedStoreConfigProvider(_dbContext, new CodeStoreConfigProvider(), cache, logger.Object);
+
+        var configs = await provider.GetConfigsForUserAsync(_testUserId, ct);
+
+        var amazon = configs.Single(c => c.Id == "amazon");
+        amazon.AffiliateTag.Should().Be("ophi-20");
+        amazon.Selectors.PriceSelectors.Should().NotBeEmpty();
+        logger.Invocations.Should().BeEmpty("the stored row is valid");
     }
 
     [Fact]

@@ -22,7 +22,7 @@ namespace Ophi.Infrastructure.Tests.Handlers;
 public class CheckProductPricePipelineTests : HandlerTestBase
 {
     private readonly Mock<IScrapingService> _scrapingServiceMock = new();
-    private readonly Mock<IEmailService> _emailServiceMock = new();
+    private readonly Mock<IEmailService> _emailServiceMock = ConfiguredEmail.Mock();
     private readonly Mock<IDiscordService> _discordServiceMock = new();
     private readonly Mock<IWebhookDispatchService> _webhookDispatchServiceMock = new();
     private readonly IOptions<WorkerSettings> _workerSettings = Options.Create(new WorkerSettings());

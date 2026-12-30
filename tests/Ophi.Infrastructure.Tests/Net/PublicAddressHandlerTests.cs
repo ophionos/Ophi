@@ -13,9 +13,9 @@ namespace Ophi.Infrastructure.Tests.Net;
 public class PublicAddressHandlerTests
 {
     private static HttpClient ClientFor(Dictionary<string, IPAddress[]> dns, Func<IPAddress, bool> isBlocked) =>
-        new(PublicAddressHandler.Create(
+        new(new PageRedirectHandler(PublicAddressHandler.Create(
             (host, _) => Task.FromResult(dns.TryGetValue(host, out var addresses) ? addresses : []),
-            isBlocked));
+            isBlocked)));
 
     [Fact]
     public async Task Send_HostResolvingToPrivateAddress_ThrowsBlockedWithoutTheAddress()

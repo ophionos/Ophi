@@ -104,7 +104,7 @@ public static class GetComparisonGroups
         routes.MapGet("/api/v1/comparisons", async (IMessageBus bus, HttpContext context) =>
         {
             var query = new Query(context.User.GetUserId());
-            var result = await bus.InvokeAsync<Response>(query);
+            var result = await bus.InvokeAsync<Response>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetComparisonGroups")

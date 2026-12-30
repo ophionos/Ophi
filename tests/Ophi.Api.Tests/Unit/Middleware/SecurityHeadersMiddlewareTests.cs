@@ -67,7 +67,7 @@ public class SecurityHeadersMiddlewareTests
         await middleware.InvokeAsync(context);
 
         context.Response.Headers["Strict-Transport-Security"].ToString()
-            .Should().Be("max-age=31536000; includeSubDomains");
+            .Should().Be("max-age=31536000", "the user's other subdomains may not have TLS");
     }
 
     [Fact]

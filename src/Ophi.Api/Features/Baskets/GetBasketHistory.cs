@@ -96,7 +96,7 @@ public static class GetBasketHistory
         routes.MapGet("/api/v1/baskets/{id:guid}/history", async (Guid id, int? days, IMessageBus bus, HttpContext context) =>
         {
             var query = new Query(id, context.User.GetUserId(), Math.Clamp(days ?? 30, 1, 365));
-            var result = await bus.InvokeAsync<BasketHistoryDto>(query);
+            var result = await bus.InvokeAsync<BasketHistoryDto>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetBasketHistory")

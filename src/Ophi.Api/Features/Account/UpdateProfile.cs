@@ -1,10 +1,11 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
@@ -176,5 +177,5 @@ public static class UpdateProfile
         .Produces<Response>(200)
         // The re-issued cookie is a full session, which no API key may obtain.
         .RequireAuthorization(AuthPolicies.SessionOnly)
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

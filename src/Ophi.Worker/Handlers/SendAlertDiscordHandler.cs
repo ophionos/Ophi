@@ -10,7 +10,6 @@ namespace Ophi.Worker.Handlers;
 /// handler can send unconditionally.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertDiscordHandler
 {
     public static async Task HandleAsync(

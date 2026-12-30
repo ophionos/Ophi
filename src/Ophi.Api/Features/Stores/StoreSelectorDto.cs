@@ -74,7 +74,10 @@ public class StoreSelectorDtoValidator : AbstractValidator<StoreSelectorDto>
             .When(x => x.ImageJsonPaths is { Length: > 0 });
     }
 
-    private static bool IsValidJsonPath(string? p) => !string.IsNullOrWhiteSpace(p) && JsonPath.TryParse(p, out _);
+    // search() and match() run a regular expression over the page's text without a time limit.
+    private static bool IsValidJsonPath(string? p) =>
+        !string.IsNullOrWhiteSpace(p) && !p.Contains("search(", StringComparison.Ordinal)
+        && !p.Contains("match(", StringComparison.Ordinal) && JsonPath.TryParse(p, out _);
 }
 
 /// <summary>Rule-builder extensions for the fields every store slice validates identically.</summary>
@@ -98,8 +101,12 @@ internal static class StoreRuleExtensions
         rule.MaximumLength(StoreConfigurationConfiguration.PriceLocaleMaxLength)
             .WithMessage(StoreValidationHelper.PriceLocaleTooLongMessage);
 
+    public static IRuleBuilderOptions<T, string?> MustBeUserAgent<T>(this IRuleBuilder<T, string?> rule) =>
+        rule.Matches(@"^[ -~]*\z").WithMessage("User agent may contain only plain ASCII characters")
+            .MaximumLength(StoreConfig.CustomUserAgentMaxLength);
+
     public static IRuleBuilderOptions<T, string?> MustBeCurrencyCode<T>(this IRuleBuilder<T, string?> rule) =>
-        rule.Matches(@"^[A-Z]{3}$")
+        rule.Matches(@"^[A-Z]{3}\z")
             .When(currency => currency != null)
             .WithMessage("Currency override must be a 3-letter uppercase ISO 4217 code (e.g., EUR, USD)");
 }

@@ -1,8 +1,9 @@
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
@@ -93,5 +94,5 @@ public static class ChangePassword
         .WithDescription("Changes the signed-in user's password. Requires the current password. All other sessions are signed out; the current session receives a fresh cookie. The same password requirements as registration apply.")
         .Produces(200)
         .RequireAuthorization()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }

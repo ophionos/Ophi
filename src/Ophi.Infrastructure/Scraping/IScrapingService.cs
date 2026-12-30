@@ -58,6 +58,12 @@ public record ScrapingResult
     public ScrapeErrorCategory ErrorCategory { get; init; } = ScrapeErrorCategory.None;
 
     /// <summary>
+    /// The HTTP attempt failed in a way a browser cannot get past (nothing answers, the page is too large),
+    /// so <see cref="HybridScrapingService"/> does not start one.
+    /// </summary>
+    public bool BrowserCannotHelp { get; init; }
+
+    /// <summary>
     /// Whether the product was detected as out of stock on the page.
     /// A scrape can be Success=true with IsOutOfStock=true when the page loads but the product is unavailable.
     /// </summary>

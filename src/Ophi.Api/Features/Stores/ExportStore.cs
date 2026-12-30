@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.Extensions;
@@ -62,8 +61,8 @@ public static class ExportStore
             if (store == null)
                 throw new NotFoundException("Store not found");
 
-            var domainPatterns = JsonSerializer.Deserialize<string[]>(store.DomainPatternsJson) ?? [];
-            var selectors = JsonSerializer.Deserialize<StoreSelectorConfig>(store.SelectorsJson)
+            var domainPatterns = StoreValidationHelper.ReadJson<string[]>(store.DomainPatternsJson) ?? [];
+            var selectors = StoreValidationHelper.ReadJson<StoreSelectorConfig>(store.SelectorsJson)
                 ?? new StoreSelectorConfig { PriceSelectors = [], NameSelectors = [], ImageSelectors = [] };
 
             return new Response(

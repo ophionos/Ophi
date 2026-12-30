@@ -31,7 +31,7 @@ public static class GetBasketAlerts
     public static void MapGetBasketAlertsEndpoint(this IEndpointRouteBuilder routes) =>
         routes.MapGet("/api/v1/baskets/{id:guid}/alerts", async (Guid id, IMessageBus bus, HttpContext context) =>
         {
-            var result = await bus.InvokeAsync<BasketAlertListDto>(new Query(id, context.User.GetUserId()));
+            var result = await bus.InvokeAsync<BasketAlertListDto>(new Query(id, context.User.GetUserId()), context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetBasketAlerts")

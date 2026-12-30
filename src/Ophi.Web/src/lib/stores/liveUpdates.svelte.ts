@@ -16,6 +16,9 @@ type Listener = (event: LiveUpdateEvent) => void;
 // Without this, EventSource's built-in retry hits a down server every few seconds from every tab.
 const BASE_RECONNECT_MS = 2000;
 const MAX_RECONNECT_MS = 60_000;
+// A hidden tab gives up its stream after this: over HTTP/1.1 a browser has 6 connections per server,
+// so a few background tabs would leave none for requests.
+const HIDDEN_CLOSE_MS = 5000;
 
 let source: EventSource | null = null;
 let connected = $state(false);
@@ -23,6 +26,7 @@ let active = false; // between connect() and disconnect()
 let failures = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let awaitingVisible = false;
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let dropped = false; // the stream failed since it last opened, so pushes may have been missed
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listener registry, never rendered
 const listeners = new Set<Listener>();
@@ -79,8 +83,29 @@ function scheduleReconnect() {
 	}, delay);
 }
 
+/** Closes the stream of a hidden tab. A pending backoff stays: it opens nothing while hidden. */
+function pause() {
+	hideTimer = null;
+	if (!source) return;
+	source.close();
+	source = null;
+	connected = false;
+	dropped = true;
+	awaitingVisible = true;
+}
+
+function clearHideTimer() {
+	if (hideTimer) clearTimeout(hideTimer);
+	hideTimer = null;
+}
+
 function handleVisibilityChange() {
-	if (awaitingVisible && !document.hidden) {
+	if (document.hidden) {
+		hideTimer ??= setTimeout(pause, HIDDEN_CLOSE_MS);
+		return;
+	}
+	clearHideTimer();
+	if (awaitingVisible) {
 		awaitingVisible = false;
 		open();
 	}
@@ -100,13 +125,20 @@ export const liveUpdates = {
 		if (!browser || active) return;
 		active = true;
 		document.addEventListener('visibilitychange', handleVisibilityChange);
-		open();
+		if (document.hidden) {
+			// Opened in the background: what the page loaded may be old by the time it is seen.
+			dropped = true;
+			awaitingVisible = true;
+		} else {
+			open();
+		}
 	},
 	disconnect() {
 		active = false;
 		document.removeEventListener('visibilitychange', handleVisibilityChange);
 		if (reconnectTimer) clearTimeout(reconnectTimer);
 		reconnectTimer = null;
+		clearHideTimer();
 		awaitingVisible = false;
 		failures = 0;
 		dropped = false;

@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Ophi.Api.Common;
+using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Startup;
 
 namespace Ophi.Api.Tests.Unit.Middleware;
@@ -95,6 +96,30 @@ public class RateLimitPipelineTests
     }
 
     [Fact]
+    public async Task GlobalLimiter_ExhaustedApiKey_LeavesTheOwnersSessionAlone()
+    {
+        await using var app = await StartAppAsync();
+
+        for (var i = 0; i < RateLimitSetup.GlobalPerPartitionLimit; i++)
+            await SendAsync(app, "GET", "/read", "user-a/leaked");
+
+        (await SendAsync(app, "GET", "/read", "user-a/leaked")).Should().Be(StatusCodes.Status429TooManyRequests);
+        (await SendAsync(app, "GET", "/read", "user-a")).Should().Be(StatusCodes.Status200OK);
+    }
+
+    [Fact]
+    public async Task CreationPolicy_ApiKeyAndSessionOfOneUser_ShareTheBucket()
+    {
+        await using var app = await StartAppAsync();
+        var limit = RateLimitPolicies.GetLimiterOptions(RateLimitPolicies.WebhookCreation)!.PermitLimit;
+
+        for (var i = 0; i < limit; i++)
+            await SendAsync(app, "POST", "/webhooks", "user-a/key");
+
+        (await SendAsync(app, "POST", "/webhooks", "user-a")).Should().Be(StatusCodes.Status429TooManyRequests);
+    }
+
+    [Fact]
     public async Task OutboundFetchPolicy_IsPerUser()
     {
         await using var app = await StartAppAsync();
@@ -139,7 +164,11 @@ public class RateLimitPipelineTests
                 return Task.FromResult(AuthenticateResult.NoResult());
 
             Seen.AddOrUpdate(userId, 1, (_, n) => n + 1);
-            var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId)], SchemeName);
+            // "user/key" is an API key of that user.
+            var parts = userId.Split('/');
+            var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, parts[0]) };
+            if (parts.Length > 1) claims.Add(new Claim(ApiKeyAuthenticationHandler.KeyIdClaim, parts[1]));
+            var identity = new ClaimsIdentity(claims, SchemeName);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
         }
     }

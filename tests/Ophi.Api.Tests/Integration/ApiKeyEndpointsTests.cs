@@ -354,4 +354,23 @@ public class ApiKeyEndpointsTests : IsolatedIntegrationTest, IClassFixture<OphiW
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         response.Headers.Contains("Set-Cookie").Should().BeFalse();
     }
+
+    [Fact]
+    public async Task GetWebhooks_WithAKey_HidesTheSecretPartOfTheUrl()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        (await client.PostAsJsonAsync("/api/v1/webhooks",
+            new { Name = "Chat", Url = "https://hooks.example.com/services/SECRET", Events = new[] { "alert_fired" } },
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var created = await (await client.PostAsJsonAsync("/api/v1/api-keys", new { Name = "Reader", Scopes = new[] { "read" } },
+            TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<CreateApiKey.Response>(TestContext.Current.CancellationToken);
+        using var keyClient = Factory.CreateClient();
+        keyClient.DefaultRequestHeaders.Authorization = new("Bearer", created!.Key);
+
+        var asKey = await keyClient.GetStringAsync("/api/v1/webhooks", TestContext.Current.CancellationToken);
+        var asSession = await client.GetStringAsync("/api/v1/webhooks", TestContext.Current.CancellationToken);
+
+        asKey.Should().Contain("https://hooks.example.com/***").And.NotContain("SECRET");
+        asSession.Should().Contain("SECRET");
+    }
 }

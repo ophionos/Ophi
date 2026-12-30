@@ -58,7 +58,8 @@ public class ProductAttentionTests
         { "anomaly", AttentionKind.PriceAnomaly },
         { "paused anomaly", AttentionKind.Paused },
         { "out of stock", AttentionKind.OutOfStock },
-        { "paused by the user", AttentionKind.Paused }
+        { "paused by the user", AttentionKind.Paused },
+        { "auto-paused after not found", AttentionKind.Failing }
     };
 
     private static ProductUrl Build(string name) => name switch
@@ -77,6 +78,7 @@ public class ProductAttentionTests
         "paused anomaly" => Paused(Anomalous()),
         "out of stock" => OutOfStock(),
         "paused by the user" => Paused(Healthy()),
+        "auto-paused after not found" => Paused(Failed(ScrapeErrorCategory.NotFound, 3)),
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 

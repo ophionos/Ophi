@@ -9,7 +9,8 @@
   GET/HEAD/OPTIONS/TRACE. The rule is method-based, so read-only keys are also refused on non-mutating
   POSTs (`/stores/detect`, `/stores/test`, `/webhooks/{id}/test`). That cost is accepted. Keys are
   created and deleted from a signed-in session only (403 for a key), so a leaked key cannot mint a
-  replacement that outlives its expiry or revocation.
+  replacement that outlives its expiry or revocation. A key also sees only the scheme and host of a
+  webhook URL, because the path is often a credential.
 - **Security stamp:** each session cookie carries the user's stamp, which `SecurityStampGuard` checks
   on every request (60 s cache). A password change or reset rotates the stamp and signs out every
   other session; the caller gets a fresh cookie.
@@ -61,7 +62,12 @@ partitions by user, or by client IP when anonymous; the `auth` policy (10/min) p
 IP. Creation endpoints (products, alerts, stores, webhooks) have per-user sliding windows. Endpoints
 that call a caller-chosen URL (store detect/test, webhook and notification-channel tests) share the
 per-user `outbound-fetch` policy (10/min), and the webhook test returns one generic error so its
-failures cannot map internal hosts. Development lifts all limits.
+failures cannot map internal hosts. In the global limiter an API key has its own partition, so a leaked key
+cannot use up its owner's quota and block its own revocation. Development lifts all limits.
+
+Request bodies are limited to 1 MB, 16 KB on the credential endpoints (`RequireAuthLimits`), and more only
+on the two imports. A refused command is logged with its fields, so without the limit one anonymous login
+with a huge "email" filled the log.
 
 The API sees the client IP only through a proxy:
 
@@ -88,7 +94,7 @@ That check is on the literal host only, for a fast 400. The real control is at c
 scraper's and the webhook dispatcher's HTTP clients use `PublicAddressHandler`. It resolves the host,
 drops every address `AddressPolicy` blocks (the ranges above, plus multicast, `240.0.0.0/4` and NAT64
 `64:ff9b::/96`), and connects to an address it checked, so DNS rebinding cannot swap the address. It
-follows redirects itself, and every hop goes through the same check. A refused scrape is
+follows no redirect itself: its callers do, and every hop goes through the same check. A refused scrape is
 `BlockedDestination`; its message never contains the resolved address. The client ignores
 `HTTP(S)_PROXY`, because with a proxy the check would see the proxy, not the target.
 
@@ -139,7 +145,10 @@ user and forwards the user's mouse and keyboard input to it.
 - FluentValidation runs as Wolverine middleware for each command that has a `Validator`; EF Core
   parameterizes queries.
 - The API sets a strict Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` and
-  `Referrer-Policy`. SvelteKit pages get the same headers from the hook, but no CSP yet.
+  `Referrer-Policy`. SvelteKit pages get the same headers from the hook, and a CSP from `csp` in
+  `src/Ophi.Web/vite.config.ts`: scripts from the app only (nonce), inline styles allowed, images from
+  any HTTP(S) host (store images, sent without a referrer). `connect-src 'self'`, so `VITE_API_URL`
+  must be a path on the web app's origin.
 - `/metrics` requires the `MetricsToken` bearer token. In Production without a token the endpoint
   is not mapped, because its gauges expose every user's tracked products and prices. Outside
   Production an unset token leaves it open, with a startup warning.

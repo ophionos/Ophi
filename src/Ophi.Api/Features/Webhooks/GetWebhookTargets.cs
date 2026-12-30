@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common.Auth;
 using Ophi.Api.Common.Extensions;
 using Ophi.Infrastructure.Persistence;
 using Wolverine;
@@ -13,12 +14,16 @@ public static class GetWebhookTargets
         {
             var query = new Query { UserId = context.User.GetUserId() };
             var result = await bus.InvokeAsync<List<Response>>(query);
+            // The path of a webhook URL is often a credential for another system, which a leaked read-only
+            // key must not give away. The UI (a session) needs all of it, to edit the target.
+            if (context.User.HasClaim(c => c.Type == ApiKeyAuthenticationHandler.KeyIdClaim))
+                result = result.ConvertAll(r => r with { Url = new Uri(r.Url).GetLeftPart(UriPartial.Authority) + "/***" });
             return Results.Ok(result);
         })
         .WithName("GetWebhookTargets")
         .WithTags("Webhooks")
         .WithSummary("List webhook targets")
-        .WithDescription("Returns all outbound webhook targets for the current user.")
+        .WithDescription("Returns all outbound webhook targets for the current user. An API key sees only the scheme and host of each URL.")
         .Produces<List<Response>>(200)
         .RequireAuthorization();
     }

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onDestroy } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '#lib/api/client.ts';
 	import { viewMode, type ViewMode } from '#lib/stores/viewMode.svelte.ts';
-	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import ProductCard from '#lib/components/products/ProductCard.svelte';
 	import ProductTable from '#lib/components/products/ProductTable.svelte';
 	import AddProductForm from '#lib/components/products/AddProductForm.svelte';
@@ -47,16 +48,16 @@
 	let totalRows = $derived(pageData.products.total);
 	let pageSize = $derived(pageData.products.pageSize);
 	// Account-wide, whatever the filters: the header, the chips and the store select use them.
-	let atLowestCount = $derived(pageData.products.atLowestCount);
-	let priceDropCount = $derived(pageData.products.priceDropCount);
-	let nearTargetCount = $derived(pageData.products.nearTargetCount);
-	let withAlertsCount = $derived(pageData.products.withAlertsCount);
-	let productCount = $derived(pageData.products.productCount);
-	let urlCount = $derived(pageData.products.urlCount);
+	let atLowestCount = $derived(pageData.products.atLowestCount ?? 0);
+	let priceDropCount = $derived(pageData.products.priceDropCount ?? 0);
+	let nearTargetCount = $derived(pageData.products.nearTargetCount ?? 0);
+	let withAlertsCount = $derived(pageData.products.withAlertsCount ?? 0);
+	let productCount = $derived(pageData.products.productCount ?? 0);
+	let urlCount = $derived(pageData.products.urlCount ?? 0);
 	let stores = $derived(pageData.products.stores);
 	// The action card's own query (see +page.ts): it does not follow the table's filters.
 	let actionProducts = $derived<Product[]>(pageData.actionProducts.items);
-	let needsActionCount = $derived(pageData.products.needsActionCount);
+	let needsActionCount = $derived(pageData.products.needsActionCount ?? 0);
 	let challengeTarget = $state<{ productId: string; urlId: string } | null>(null);
 
 	// Filter state — applied from the URL so refreshes and shared links land on the same view;
@@ -152,13 +153,13 @@
 		rows = p.items;
 		totalRows = p.total;
 		pageSize = p.pageSize;
-		atLowestCount = p.atLowestCount;
-		priceDropCount = p.priceDropCount;
-		nearTargetCount = p.nearTargetCount;
-		withAlertsCount = p.withAlertsCount;
-		needsActionCount = p.needsActionCount;
-		productCount = p.productCount;
-		urlCount = p.urlCount;
+		atLowestCount = p.atLowestCount ?? 0;
+		priceDropCount = p.priceDropCount ?? 0;
+		nearTargetCount = p.nearTargetCount ?? 0;
+		withAlertsCount = p.withAlertsCount ?? 0;
+		needsActionCount = p.needsActionCount ?? 0;
+		productCount = p.productCount ?? 0;
+		urlCount = p.urlCount ?? 0;
 		stores = p.stores;
 	}
 
@@ -187,11 +188,14 @@
 		}
 	});
 
+	const reloadLive = coalesce(() => refreshProducts());
+	onDestroy(reloadLive.cancel);
+
 	// Live updates: refresh on completed scrapes, with a pending-only poll while SSE is down.
 	$effect(() =>
 		liveRefresh({
 			matches: (evt) => evt.type === 'scrape-completed',
-			refresh: () => refreshProducts(),
+			refresh: reloadLive,
 			shouldPoll: () => hasPendingProducts,
 			intervalMs: POLL_INTERVAL_MS
 		})
@@ -211,13 +215,13 @@
 		userRefreshPending ||= userInitiated;
 		try {
 			let [productsResult, actionResult] = await Promise.all([
-				api.getProducts(buildParams()),
-				api.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE })
+				api.getProducts(buildParams(), controller.signal),
+				api.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE, includeCounts: false }, controller.signal)
 			]);
 			if (controller.signal.aborted) return;
 			if (goToLastPage(productsResult)) {
 				pageMoved = true;
-				productsResult = await api.getProducts(buildParams());
+				productsResult = await api.getProducts(buildParams(), controller.signal);
 				if (controller.signal.aborted) return;
 			}
 			if (pageMoved) syncUrl();

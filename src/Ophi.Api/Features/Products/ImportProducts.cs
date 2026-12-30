@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,9 @@ namespace Ophi.Api.Features.Products;
 
 public static class ImportProducts
 {
+    /// <summary>About 30,000 rows; the general body limit would refuse a large watchlist.</summary>
+    public const long MaxFileBytes = 5 * 1024 * 1024;
+
     public static void MapImportProductsEndpoint(this IEndpointRouteBuilder routes)
     {
         routes.MapPost("/api/v1/products/import", async (IMessageBus bus, HttpContext context, CancellationToken ct) =>
@@ -46,10 +50,15 @@ public static class ImportProducts
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+            catch (UnclosedQuoteException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
 
             var result = await bus.InvokeAsync<ImportResponse>(new Command(rows) { UserId = userId }, ct);
             return Results.Ok(result);
         })
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes))
         .WithName("ImportProducts")
         .WithTags("Products")
         .WithSummary("Import products from CSV")
@@ -58,6 +67,8 @@ public static class ImportProducts
         .RequireAuthorization()
         .DisableAntiforgery();
     }
+
+    private const decimal MaxStoredAmount = 9_999_999_999_999_999.99m; // numeric(18,2)
 
     public record ImportResponse(int Added, int Skipped, List<string> Errors);
 
@@ -71,17 +82,28 @@ public static class ImportProducts
 
     internal sealed class MissingUrlColumnException(string message) : Exception(message);
     internal sealed class EmptyCsvException(string message) : Exception(message);
+    internal sealed class UnclosedQuoteException(string message) : Exception(message);
 
     /// <summary>
     /// Reads a CSV stream and returns the rows. Header names are case-insensitive and trimmed.
     /// The <c>url</c> column is required; <c>name</c>, <c>target_price</c>, <c>currency</c>, and <c>tags</c> are optional.
-    /// Throws <see cref="EmptyCsvException"/> when there is no header line and
+    /// Fields are split on ';' when the header line has more of them than ',' (European spreadsheets).
+    /// Throws <see cref="UnclosedQuoteException"/> for a quoted field that never ends,
+    /// <see cref="EmptyCsvException"/> when there is no header line and
     /// <see cref="MissingUrlColumnException"/> when the header has no <c>url</c> column.
     /// </summary>
     internal static async Task<List<ImportRow>> ParseCsvAsync(Stream stream, CancellationToken ct)
     {
+        var text = await ReadTextAsync(stream, ct);
+        var header = text.AsSpan();
+        if (header.IndexOfAny('\r', '\n') is var end and >= 0)
+            header = header[..end];
+        var delimiter = header.Count(';') > header.Count(',') ? ';' : ',';
+        ThrowOnUnclosedQuote(text, delimiter);
+
         var config = new CsvConfiguration(CultureInfo.InvariantCulture)
         {
+            Delimiter = delimiter.ToString(),
             PrepareHeaderForMatch = args => args.Header.Trim().ToLowerInvariant(),
             HeaderValidated = null,
             MissingFieldFound = null,
@@ -89,7 +111,7 @@ public static class ImportProducts
             TrimOptions = TrimOptions.Trim,
         };
 
-        using var reader = new StreamReader(stream);
+        using var reader = new StringReader(text);
         using var csv = new CsvReader(reader, config);
 
         if (!await csv.ReadAsync())
@@ -134,6 +156,59 @@ public static class ImportProducts
         return rows;
     }
 
+    /// <summary>UTF-8 (or what a byte order mark says); other bytes are Windows-1252, as Excel saves.</summary>
+    private static async Task<string> ReadTextAsync(Stream stream, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        try
+        {
+            buffer.Position = 0;
+            using var utf8 = new StreamReader(buffer, new UTF8Encoding(false, throwOnInvalidBytes: true), leaveOpen: true);
+            return await utf8.ReadToEndAsync(ct);
+        }
+        catch (DecoderFallbackException)
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(buffer.ToArray());
+        }
+    }
+
+    // CsvReader reads an unclosed quote to the end of the file, so the rows after it vanish silently.
+    // A quote opens a field only at its start; anywhere else it is text.
+    private static void ThrowOnUnclosedQuote(string text, char delimiter)
+    {
+        var line = 1;
+        var fieldStart = true;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (fieldStart && c == '"')
+            {
+                var openedOn = line;
+                for (i++; i < text.Length; i++)
+                {
+                    if (text[i] == '\n') line++;
+                    if (text[i] != '"') continue;
+                    if (i + 1 < text.Length && text[i + 1] == '"') { i++; continue; }
+                    break;
+                }
+
+                // A quote that "closes" lines later, in the middle of a field, is a stray one too.
+                var next = i + 1;
+                while (next < text.Length && text[next] == ' ') next++;
+                var closed = i < text.Length
+                    && (line == openedOn || next >= text.Length || text[next] == delimiter || text[next] is '\r' or '\n');
+                if (!closed)
+                    throw new UnclosedQuoteException($"The quote opened on line {openedOn} is never closed.");
+                fieldStart = false;
+                continue;
+            }
+
+            if (c == '\n') line++;
+            fieldStart = c == delimiter || c == '\n' || (fieldStart && c is ' ' or '\t');
+        }
+    }
+
     private static string? TryGetTrimmedField(CsvReader csv, string name)
     {
         if (!csv.HeaderRecord!.Any(h => string.Equals(h.Trim(), name, StringComparison.OrdinalIgnoreCase)))
@@ -146,6 +221,7 @@ public static class ImportProducts
     {
         public async Task<ImportResponse> Handle(Command command, CancellationToken cancellationToken)
         {
+            await using var transaction = await TrackedUrlIndex.LockAsync(dbContext, command.UserId, cancellationToken);
             var existingUrls = await TrackedUrlIndex.LoadAsync(dbContext, command.UserId, cancellationToken);
 
             // TryAdd, not ToDictionary: names are unique case-sensitively, so "Sale" and "sale" can both exist.
@@ -183,6 +259,13 @@ public static class ImportProducts
                     continue;
                 }
 
+                // Postgres text cannot hold NUL; one such row would fail the whole file.
+                if (urls.Append(row.Name).Append(row.Tags).Append(row.Currency).Any(v => v?.Contains('\0') == true))
+                {
+                    errors.Add($"Line {row.LineNumber}: contains a NUL character");
+                    continue;
+                }
+
                 if (existingUrls.Contains(urls[0]))
                 {
                     skipped++;
@@ -208,7 +291,14 @@ public static class ImportProducts
                     continue;
                 }
 
-                if (row.TargetPrice <= 0)
+                if (row.TargetPrice > MaxStoredAmount)
+                {
+                    errors.Add($"Line {row.LineNumber}: target_price is too large");
+                    continue;
+                }
+
+                // Compared as stored: the column rounds to 2 decimals, so 0.001 would become 0.
+                if (row.TargetPrice is { } target && Math.Round(target, 2, MidpointRounding.AwayFromZero) <= 0)
                 {
                     errors.Add($"Line {row.LineNumber}: target_price must be greater than 0");
                     continue;
@@ -303,6 +393,9 @@ public static class ImportProducts
             if (added > 0)
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
+                // Before the publishes: the worker must see the rows.
+                if (transaction is not null)
+                    await transaction.CommitAsync(cancellationToken);
 
                 foreach (var productUrlId in scrapeQueue)
                     await messageBus.PublishAsync(new ScrapeProductUrlCommand(productUrlId));

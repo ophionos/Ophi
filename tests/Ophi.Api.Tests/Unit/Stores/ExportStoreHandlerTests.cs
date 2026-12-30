@@ -167,4 +167,35 @@ public class ExportStoreHandlerTests : IDisposable
         _connection.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public async Task Handle_WithUnreadableJson_ExportsTheRest()
+    {
+        // "{}" is what an affiliate-only store holds.
+        var store = new StoreConfiguration
+        {
+            Id = Guid.NewGuid(), StoreId = "amazon", Name = "Amazon", DomainPatternsJson = "not json", SelectorsJson = "{}",
+            UserId = _testUserId
+        };
+        _dbContext.StoreConfigurations.Add(store);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _handler.Handle(new ExportStore.Query(store.Id, _testUserId), TestContext.Current.CancellationToken);
+
+        result.DomainPatterns.Should().BeEmpty();
+        result.Selectors.PriceSelectors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CheckDomainOverlap_WithAnUnreadableStore_StillFindsTheOverlapInAnother()
+    {
+        _dbContext.StoreConfigurations.AddRange(
+            new StoreConfiguration { Id = Guid.NewGuid(), StoreId = "bad", Name = "Bad", DomainPatternsJson = "not json", SelectorsJson = "{}", UserId = _testUserId },
+            new StoreConfiguration { Id = Guid.NewGuid(), StoreId = "good", Name = "Good", DomainPatternsJson = "[\"shop.com\"]", SelectorsJson = "{}", UserId = _testUserId });
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var act = () => StoreValidationHelper.CheckDomainOverlapAsync(_dbContext, _testUserId, ["shop.com"], null, TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<ApiException>()).Which.StatusCode.Should().Be(409);
+    }
 }

@@ -46,8 +46,9 @@ public static class GetNotifications
         {
             logger.LogDebug("Fetching notifications for user {UserId} (unreadOnly={UnreadOnly})", request.UserId, request.UnreadOnly);
 
-            var page = Math.Max(request.Page ?? 1, 1);
             var pageSize = Math.Clamp(request.PageSize ?? PaginationDefaults.DefaultPageSize, 1, PaginationDefaults.MaxPageSize);
+            // The upper bound keeps the offset below from overflowing.
+            var page = Math.Clamp(request.Page ?? 1, 1, int.MaxValue / pageSize);
 
             var query = dbContext.Notifications
                 .AsNoTracking()

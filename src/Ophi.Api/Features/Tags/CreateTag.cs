@@ -48,7 +48,7 @@ public static class CreateTag
                 .MaximumLength(50);
 
             RuleFor(x => x.Color)
-                .Matches(@"^#[0-9A-Fa-f]{6}$")
+                .Matches(@"^#[0-9A-Fa-f]{6}\z")
                 .When(x => x.Color != null)
                 .WithMessage("Color must be a valid hex color (e.g., #3B82F6)");
         }

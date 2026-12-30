@@ -42,7 +42,7 @@ public static class SetStoreAffiliate
 
             RuleFor(x => x.AffiliateParamName)
                 .MaximumLength(50)
-                .Matches(@"^\S+$").WithMessage("Parameter name must not contain whitespace")
+                .Matches(@"^\S+\z").WithMessage("Parameter name must not contain whitespace")
                 .When(x => !string.IsNullOrEmpty(x.AffiliateParamName));
 
             RuleFor(x => x.AffiliateTag)
@@ -81,7 +81,8 @@ public static class SetStoreAffiliate
                 StoreId = builtIn.Id,
                 Name = builtIn.Name,
                 DomainPatternsJson = "[]",
-                SelectorsJson = "{}",
+                SelectorsJson = StoreValidationHelper.SerializeSelectors(
+                    new StoreSelectorConfig { PriceSelectors = [], NameSelectors = [], ImageSelectors = [] }),
                 IsAutoCreated = true,
                 UserId = command.UserId,
                 AffiliateParamName = command.AffiliateParamName,

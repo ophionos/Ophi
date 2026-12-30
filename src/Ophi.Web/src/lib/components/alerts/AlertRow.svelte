@@ -111,7 +111,7 @@
 		{#if product}
 			<div data-testid="alert-thumbnail" class="shrink-0">
 				{#if productImageUrl}
-					<img src={productImageUrl} alt={product.name} loading="lazy" class="h-10 w-10 rounded object-cover" />
+					<img referrerpolicy="no-referrer" src={productImageUrl} alt={product.name} loading="lazy" class="h-10 w-10 rounded object-cover" />
 				{:else}
 					<div
 						class="h-10 w-10 rounded bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-sm font-semibold text-gray-500 dark:text-gray-400"

@@ -8,7 +8,8 @@ namespace Ophi.Worker.Services;
 /// </summary>
 public static class ScrapeHealthAnalyzer
 {
-    public record AnalysisResult(bool IsSuspicious, string? Reason);
+    /// <param name="WrongPage">The page is not the product's (a redirect or a soft 404), so nothing read from it counts.</param>
+    public record AnalysisResult(bool IsSuspicious, string? Reason, bool WrongPage = false);
 
     private static readonly string[] Soft404Patterns =
     [
@@ -42,18 +43,22 @@ public static class ScrapeHealthAnalyzer
         decimal priceAnomalyThreshold = 0.7m,
         string? pageTitle = null)
     {
-        // Check soft-404 first (highest confidence for "page gone")
-        var soft404Result = AnalyzeSoft404(pageTitle);
-        if (soft404Result.IsSuspicious)
-            return soft404Result;
-
-        // Check redirect-based suspicion (high confidence)
-        var redirectResult = AnalyzeRedirect(originalUrl, finalUrl);
-        if (redirectResult.IsSuspicious)
-            return redirectResult;
+        var pageResult = AnalyzePage(originalUrl, finalUrl, pageTitle);
+        if (pageResult.IsSuspicious)
+            return pageResult;
 
         // Check price anomaly (lower confidence)
         return AnalyzePriceAnomaly(previousPrice, newPrice, priceAnomalyThreshold);
+    }
+
+    /// <summary>Whether the page that answered is another page than the tracked one.</summary>
+    public static AnalysisResult AnalyzePage(string originalUrl, string? finalUrl, string? pageTitle)
+    {
+        // Soft-404 first (highest confidence for "page gone"), then redirects
+        var result = AnalyzeSoft404(pageTitle);
+        if (!result.IsSuspicious)
+            result = AnalyzeRedirect(originalUrl, finalUrl);
+        return result with { WrongPage = result.IsSuspicious };
     }
 
     /// <summary>

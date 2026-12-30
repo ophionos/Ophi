@@ -37,7 +37,7 @@ internal static class RateLimitSetup
             // Per user once authenticated — which is why UseRateLimiter runs after UseAuthentication.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey: RateLimitPolicies.GetPartitionKey(context),
+                    partitionKey: RateLimitPolicies.GetGlobalPartitionKey(context),
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = globalRateLimit,

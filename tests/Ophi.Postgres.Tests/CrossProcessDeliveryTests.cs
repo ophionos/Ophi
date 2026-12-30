@@ -173,6 +173,93 @@ public class CrossProcessDeliveryTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task MessagesStoredByAStoppedWorker_WhileTheApiRuns_AreHandledWhenItStartsAgain()
+    {
+        // With one shared message store, the API picked up the worker's stored messages, had no handler for
+        // them and marked them handled: a worker restart lost every queued check, alert and delivery retry.
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        var products = Enumerable.Range(0, 5)
+            .Select(_ => TestEntityFactory.Product(userId).WithStatus(ProductStatus.Pending).Named("Loading...").Build()).ToList();
+        var urls = products.Select(p => TestEntityFactory.ProductUrl(p.Id)
+            .WithUrl($"https://example.com/{Guid.NewGuid():N}").Build()).ToList();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(userId).Build());
+            ctx.Products.AddRange(products);
+            ctx.ProductUrls.AddRange(urls);
+            await ctx.SaveChangesAsync(ct);
+        }
+        static void PollFast(WolverineOptions opts) => opts.Durability.ScheduledJobPollingTime = TimeSpan.FromMilliseconds(500);
+
+        using var api = BuildHost(fixture.ConnectionString, WolverineMode.SplitApi, scrapingOverride: null, PollFast);
+        await api.StartAsync(ct);
+        using (var worker = BuildHost(fixture.ConnectionString, WolverineMode.SplitWorker, new CountingScrapingService(), PollFast))
+        {
+            await worker.StartAsync(ct);
+            foreach (var url in urls)
+                await worker.Services.GetRequiredService<IMessageBus>()
+                    .ScheduleAsync(new ScrapeProductUrlCommand(url.Id), TimeSpan.FromSeconds(3));
+            await worker.StopAsync(ct);
+        }
+        // They come due while only the API is polling.
+        await Task.Delay(TimeSpan.FromSeconds(6), ct);
+
+        using var restarted = BuildHost(fixture.ConnectionString, WolverineMode.SplitWorker, new CountingScrapingService(), PollFast);
+        await restarted.StartAsync(ct);
+        var handled = 0;
+        foreach (var product in products)
+            if (await WaitForStatusAsync(product.Id, ProductStatus.Active, TimeSpan.FromSeconds(10), ct)) handled++;
+        await restarted.StopAsync(ct);
+        await api.StopAsync(ct);
+
+        handled.Should().Be(products.Count);
+    }
+
+    [Fact]
+    public async Task FirstScrape_WhenTheDatabaseGoesAway_LeavesTheProductPendingForTheNextTry()
+    {
+        // Recorded as a scrape failure, it set the product to Error for good: nothing checks that again.
+        var ct = TestContext.Current.CancellationToken;
+        var userId = Guid.NewGuid();
+        var product = TestEntityFactory.Product(userId).WithStatus(ProductStatus.Pending).Named("Loading...").Build();
+        var url = TestEntityFactory.ProductUrl(product.Id).WithUrl($"https://example.com/{Guid.NewGuid():N}").Build();
+        await using (var ctx = fixture.CreateContext())
+        {
+            ctx.Users.Add(TestEntityFactory.User(userId).Build());
+            ctx.Products.Add(product);
+            ctx.ProductUrls.Add(url);
+            await ctx.SaveChangesAsync(ct);
+        }
+
+        await using (var db = fixture.CreateContext())
+        {
+            await db.Database.OpenConnectionAsync(ct);
+            var pid = await db.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"").SingleAsync(ct);
+            var scraper = new Moq.Mock<IScrapingService>();
+            scraper.Setup(x => x.ScrapeProductAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<string?>(), Moq.It.IsAny<Guid?>(), Moq.It.IsAny<bool>(), Moq.It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await using var other = fixture.CreateContext();
+                    await other.Database.ExecuteSqlAsync($"SELECT pg_terminate_backend({pid})", ct);
+                    return new ScrapingResult { Success = true, Name = "Tent", Price = 1m, Currency = "EUR", StoreId = "amazon" };
+                });
+
+            var act = () => Ophi.Worker.Handlers.ScrapeNewProductHandler.HandleAsync(
+                new ScrapeProductUrlCommand(url.Id), db, scraper.Object, Moq.Mock.Of<IAutoCreateStoreService>(),
+                Moq.Mock.Of<IStoreConfigProvider>(), Microsoft.Extensions.Options.Options.Create(new Ophi.Worker.Settings.WorkerSettings()),
+                TimeProvider.System, Moq.Mock.Of<IMessageBus>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ct);
+            await act.Should().ThrowAsync<Exception>();
+        }
+
+        await using var check = fixture.CreateContext();
+        (await check.Products.Where(p => p.Id == product.Id).Select(p => p.Status).SingleAsync(ct)).Should().Be(ProductStatus.Pending);
+        var saved = await check.ProductUrls.SingleAsync(u => u.Id == url.Id, ct);
+        saved.FailureCount.Should().Be(0);
+        saved.InitialScrapeClaimedAt.Should().BeNull("a held claim makes the retries skip it");
+    }
+
+    [Fact]
     public async Task PriceUpdatedEvent_WhenRecordingHistoryFails_StillDeliversTheAlert()
     {
         // The alert claim commits before its message goes out. While one chain ran every consumer of the

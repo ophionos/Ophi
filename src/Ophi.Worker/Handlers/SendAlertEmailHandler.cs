@@ -10,7 +10,6 @@ namespace Ophi.Worker.Handlers;
 /// transient SMTP outage no longer takes down the rest of the alert pipeline.
 /// </summary>
 [WolverineHandler]
-[LocalQueue("notifications")]
 public static class SendAlertEmailHandler
 {
     public static async Task HandleAsync(
@@ -19,6 +18,13 @@ public static class SendAlertEmailHandler
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        // Email alerts are on by default, also on a server without SMTP, where every retry fails the same way.
+        if (!emailService.IsConfigured)
+        {
+            logger.LogDebug("SMTP is not configured; no email for alert {AlertId}", @event.AlertId);
+            return;
+        }
+
         await emailService.SendPriceAlertAsync(new PriceAlertEmail(
             @event.RecipientEmail,
             @event.RecipientName,

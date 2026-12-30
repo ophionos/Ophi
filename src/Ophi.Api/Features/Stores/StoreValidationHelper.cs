@@ -33,12 +33,25 @@ internal static class StoreValidationHelper
         var requestDomains = requestedPatterns.Select(d => d.ToLowerInvariant()).ToHashSet();
         foreach (var store in userStores)
         {
-            var storeDomains = JsonSerializer.Deserialize<string[]>(store.DomainPatternsJson) ?? [];
+            var storeDomains = ReadJson<string[]>(store.DomainPatternsJson) ?? [];
             var overlap = storeDomains.Where(d => requestDomains.Contains(d.ToLowerInvariant())).ToArray();
             if (overlap.Length > 0)
                 throw new ApiException(
                     $"Domain pattern(s) '{string.Join("', '", overlap)}' already configured in store '{store.StoreId}'",
                     409, "Conflict");
+        }
+    }
+
+    /// <summary>Null for JSON that cannot be read: one bad row must not block the user's other stores.</summary>
+    public static T? ReadJson<T>(string json) where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

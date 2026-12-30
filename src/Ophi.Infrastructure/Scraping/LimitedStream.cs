@@ -1,5 +1,8 @@
 namespace Ophi.Infrastructure.Scraping;
 
+internal sealed class ResponseTooLargeException(long maxBytes)
+    : IOException($"Response body exceeded the {maxBytes / (1024 * 1024)} MB size limit.");
+
 /// <summary>
 /// Wraps a stream and throws if more than <paramref name="maxBytes"/> are read.
 /// </summary>
@@ -22,7 +25,7 @@ internal sealed class LimitedStream(Stream inner, long maxBytes) : Stream
         var bytesRead = inner.Read(buffer, offset, count);
         _totalRead += bytesRead;
         if (_totalRead > maxBytes)
-            throw new IOException($"Response body exceeded the {maxBytes / (1024 * 1024)} MB size limit.");
+            throw new ResponseTooLargeException(maxBytes);
         return bytesRead;
     }
 
@@ -31,7 +34,7 @@ internal sealed class LimitedStream(Stream inner, long maxBytes) : Stream
         var bytesRead = await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken);
         _totalRead += bytesRead;
         if (_totalRead > maxBytes)
-            throw new IOException($"Response body exceeded the {maxBytes / (1024 * 1024)} MB size limit.");
+            throw new ResponseTooLargeException(maxBytes);
         return bytesRead;
     }
 
@@ -40,7 +43,7 @@ internal sealed class LimitedStream(Stream inner, long maxBytes) : Stream
         var bytesRead = await inner.ReadAsync(buffer, cancellationToken);
         _totalRead += bytesRead;
         if (_totalRead > maxBytes)
-            throw new IOException($"Response body exceeded the {maxBytes / (1024 * 1024)} MB size limit.");
+            throw new ResponseTooLargeException(maxBytes);
         return bytesRead;
     }
 

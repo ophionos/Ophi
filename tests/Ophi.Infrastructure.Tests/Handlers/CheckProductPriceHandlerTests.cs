@@ -412,9 +412,10 @@ public class CheckProductPriceHandlerTests : IDisposable
         updatedUrl.Status.Should().Be(ProductUrlStatus.Suspicious);
         updatedUrl.SuspiciousReason.Should().Contain("different domain");
 
-        // First warning still updates price
-        result.Should().NotBeNull();
-        updatedUrl.CurrentPrice.Should().Be(99m);
+        // The price of another page is not this product's price
+        result.Should().BeNull();
+        updatedUrl.CurrentPrice.Should().Be(100m);
+        updatedUrl.LastCheckedAt.Should().NotBeNull();
 
         // First warning creates notification
         var notification = await _dbContext.Notifications.FirstOrDefaultAsync(TestContext.Current.CancellationToken);
@@ -1288,15 +1289,16 @@ public class CheckProductPriceHandlerTests : IDisposable
         return url;
     }
 
-    private async Task CheckAsync(ProductUrl url, ScrapingResult result)
+    private async Task<Ophi.Domain.Messages.Events.PriceUpdatedEvent?> CheckAsync(ProductUrl url, ScrapingResult result)
     {
         _scrapingServiceMock
             .Setup(x => x.ScrapeProductAsync(url.Url, url.Selector, It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
-        await CheckProductPriceHandler.HandleAsync(
+        var priceEvent = await CheckProductPriceHandler.HandleAsync(
             new CheckProductUrlPriceCommand(url.Id), _dbContext, _scrapingServiceMock.Object, _workerSettingsMock.Object,
             _webhookDispatchServiceMock.Object, TimeProvider.System, Mock.Of<IMessageBus>(), _loggerMock.Object, TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
+        return priceEvent;
     }
 
     [Fact]
@@ -1809,4 +1811,48 @@ public class CheckProductPriceHandlerTests : IDisposable
 
     private Task<BasketAlert> BasketAlertAsync(Guid id) =>
         _dbContext.BasketAlerts.AsNoTracking().SingleAsync(a => a.Id == id, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task HandleAsync_SoftNotFoundPage_KeepsThePriceAndTheName()
+    {
+        var (product, url) = CreateProduct("https://a.example/p/1", "https://a.example/p/1");
+        product.CurrentPrice = 500m;
+        url.CurrentPrice = 500m;
+        var name = product.Name;
+        _dbContext.AddRange(product, url);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CheckAsync(url, new ScrapingResult
+        {
+            Success = true, Price = 4.99m, Currency = "USD", Name = "Page not found", PageTitle = "404 - Page not found"
+        });
+
+        result.Should().BeNull();
+        url.CurrentPrice.Should().Be(500m);
+        url.HasPriceAnomaly.Should().BeFalse();
+        product.CurrentPrice.Should().Be(500m);
+        product.Name.Should().Be(name);
+    }
+
+    [Fact]
+    public async Task HandleAsync_NotFoundAtTheThreshold_PausesTheUrlAndDropsItsPrice()
+    {
+        // The dead listing was the cheapest, so its last price hid what the live store asks.
+        var (product, url) = CreateProduct("Two stores", "https://a.example/p",
+            failureCount: new WorkerSettings().MaxFailuresBeforeError - 1);
+        product.CurrentPrice = 50m;
+        url.CurrentPrice = 50m;
+        var sibling = new ProductUrl { Id = Guid.NewGuid(), ProductId = product.Id, Url = "https://b.example/p", Currency = "USD", CurrentPrice = 100m };
+        _dbContext.AddRange(product, url, sibling);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await CheckAsync(url, ScrapingResult.Failure("HTTP 404", ScrapeErrorCategory.NotFound, 404));
+
+        url.Status.Should().Be(ProductUrlStatus.Paused);
+        product.CurrentPrice.Should().Be(100m);
+        product.Status.Should().Be(ProductStatus.Active);
+        var notification = await _dbContext.Notifications.SingleAsync(TestContext.Current.CancellationToken);
+        notification.Title.Should().StartWith("URL paused");
+        notification.Message.Should().Contain("removed this page");
+    }
 }

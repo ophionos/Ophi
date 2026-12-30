@@ -25,10 +25,11 @@ internal static class PriceSeriesLoader
         var productIds = products.Select(p => p.Id).ToList();
         // The point each URL held when the window opened: one index lookup for each URL. Asking every old point
         // whether a later one exists gives the same rows, but its cost grows with the square of the history.
+        // Filter by URL alone: adding ProductId makes Postgres combine two indexes and sort, at 25x the reads.
         var heldIds = await dbContext.ProductUrls
             .Where(u => productIds.Contains(u.ProductId))
             .Select(u => dbContext.PricePoints
-                .Where(pp => pp.ProductUrlId == u.Id && pp.ProductId == u.ProductId && pp.RecordedAt < from)
+                .Where(pp => pp.ProductUrlId == u.Id && pp.RecordedAt < from)
                 .OrderByDescending(pp => pp.RecordedAt).Select(pp => (Guid?)pp.Id).FirstOrDefault())
             .ToListAsync(cancellationToken);
         // The points of deleted URLs have no URL and count as one for each product.

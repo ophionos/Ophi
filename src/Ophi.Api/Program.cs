@@ -2,8 +2,10 @@ using FluentValidation;
 using JasperFx;
 using JasperFx.CodeGeneration;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
 using Ophi.Api.Common.HealthChecks;
 using Ophi.Api.Common.Middleware;
@@ -22,6 +24,8 @@ using Wolverine;
 using Wolverine.FluentValidation;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = RequestLimits.DefaultBodyBytes);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -55,6 +59,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddOpenApi(options =>
 {
+    // Every slice nests a Request and a Response, which would otherwise share one schema each.
+    options.CreateSchemaReferenceId = type =>
+    {
+        var id = OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+        return id is null || type.Type.DeclaringType is not { } slice ? id : slice.Name + id;
+    };
     options.AddDocumentTransformer((document, _, _) =>
     {
         document.Info.Title = "Ophi API";
@@ -66,8 +76,10 @@ builder.Services.AddOpenApi(options =>
 
 builder.Services.Configure<AlertSettings>(
     builder.Configuration.GetSection(AlertSettings.SectionName));
-builder.Services.Configure<RegistrationSettings>(
-    builder.Configuration.GetSection(RegistrationSettings.SectionName));
+// At start: a value such as "no" would otherwise fail each registration with a 500.
+builder.Services.AddOptions<RegistrationSettings>()
+    .Bind(builder.Configuration.GetSection(RegistrationSettings.SectionName))
+    .ValidateOnStart();
 
 // Conditionally enable embedded Worker (single-container deployments)
 if (enableWorker)
@@ -88,7 +100,9 @@ builder.Services.AddCors(options =>
     {
         var appUrl = builder.Configuration["APP_URL"];
         var origins = !string.IsNullOrEmpty(appUrl)
+            // An Origin header has no trailing slash.
             ? appUrl.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(o => o.TrimEnd('/')).ToArray()
             : ["http://localhost:5173", "http://localhost:3000"];
 
         policy.WithOrigins(origins)
@@ -118,6 +132,8 @@ if (!app.Environment.EnvironmentName.Equals("Testing", StringComparison.OrdinalI
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
+    // An index build on a large table outlasts the 30 s query timeout, and would then fail at every start.
+    dbContext.Database.SetCommandTimeout(TimeSpan.FromHours(1));
     dbContext.Database.Migrate();
 }
 

@@ -8,7 +8,6 @@ using Wolverine.Attributes;
 namespace Ophi.Worker.Handlers;
 
 [WolverineHandler]
-[LocalQueue("events")]
 public static class CheckAlertsHandler
 {
     public static async Task<IEnumerable<AlertTriggeredEvent>> HandleAsync(

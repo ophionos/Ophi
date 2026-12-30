@@ -154,6 +154,7 @@
 									Image
 								</p>
 								<img
+									referrerpolicy="no-referrer"
 									src={result.extractedImageUrl}
 									alt="Product"
 									class="w-20 h-20 object-contain rounded border border-gray-200 dark:border-gray-700"

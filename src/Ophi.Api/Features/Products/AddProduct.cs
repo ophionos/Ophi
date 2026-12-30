@@ -71,6 +71,7 @@ public static class AddProduct
         public async Task<Response> Handle(Command request, CancellationToken cancellationToken)
         {
             // Duplicate check by ProductUrlKey, across all the user's products
+            await using var transaction = await TrackedUrlIndex.LockAsync(dbContext, request.UserId, cancellationToken);
             var tracked = await TrackedUrlIndex.LoadAsync(dbContext, request.UserId, cancellationToken);
             if (tracked.Find(request.Url) is { } existing)
             {
@@ -108,6 +109,9 @@ public static class AddProduct
             {
                 throw new ConflictException("You are already tracking this product");
             }
+            // Before the publish: the worker must see the row.
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
 
             // Instant trigger: publish the scrape request. In split mode this routes durably over the
             // Postgres transport to the worker; in embedded mode it's handled in-process. Reliability

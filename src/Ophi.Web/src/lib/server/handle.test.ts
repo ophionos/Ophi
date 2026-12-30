@@ -124,9 +124,148 @@ describe('createHandle', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it('should not add a content security policy when serving a page', async () => {
-		const response = await runHandle(makeEvent('/dashboard'));
+	it('should leave the content security policy SvelteKit set when serving a page', async () => {
+		const resolve = vi.fn(
+			async () => new Response('<html></html>', { headers: { 'Content-Security-Policy': "default-src 'self'" } })
+		);
 
-		expect(response.headers.get('content-security-policy')).toBeNull();
+		const response = await runHandle(makeEvent('/dashboard'), resolve);
+
+		expect(response.headers.get('content-security-policy')).toBe("default-src 'self'");
+	});
+
+	it('should ask the API for an uncompressed answer when proxying', async () => {
+		await runHandle(makeEvent('/api/v1/products', { headers: { 'Accept-Encoding': 'gzip, br' } }));
+
+		expect(forwardedHeaders().get('accept-encoding')).toBe('identity');
+	});
+
+	describe('request body', () => {
+		function streamingEvent(source: ReadableStream<Uint8Array>) {
+			return makeEvent('/api/v1/account/backup', {
+				method: 'POST',
+				body: source,
+				duplex: 'half'
+			} as RequestInit);
+		}
+
+		function sentBody(): ReadableStream<Uint8Array> {
+			return (fetchMock.mock.calls[0][1] as RequestInit).body as ReadableStream<Uint8Array>;
+		}
+
+		it('should call the API before the body has ended', async () => {
+			let controller!: ReadableStreamDefaultController<Uint8Array>;
+			const source = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+
+			await runHandle(streamingEvent(source));
+
+			expect(fetchMock).toHaveBeenCalledOnce();
+			expect((fetchMock.mock.calls[0][1] as { duplex?: string }).duplex).toBe('half');
+			controller.enqueue(new Uint8Array([1, 2]));
+			controller.close();
+			expect([...new Uint8Array(await new Response(sentBody()).arrayBuffer())]).toEqual([1, 2]);
+		});
+
+		it('should send no body for a GET', async () => {
+			await runHandle(makeEvent('/api/v1/products'));
+
+			expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBeUndefined();
+		});
+
+		it('should drain the upload instead of cancelling it when the API stops reading', async () => {
+			// adapter-node destroys the client's socket on cancel, and the answer goes with it.
+			const cancel = vi.fn();
+			let pulls = 0;
+			const source = new ReadableStream<Uint8Array>({
+				pull: (c) => (++pulls > 3 ? c.close() : c.enqueue(new Uint8Array(1))),
+				cancel
+			});
+			fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+				await (init.body as ReadableStream).cancel();
+				return new Response('{"error":"TooLarge"}', { status: 413 });
+			});
+
+			const response = await runHandle(streamingEvent(source));
+
+			expect(response.status).toBe(413);
+			await vi.waitFor(() => expect(pulls).toBeGreaterThan(3));
+			expect(cancel).not.toHaveBeenCalled();
+		});
+
+		it('should answer 413 when the body is over the adapter limit', async () => {
+			const source = new ReadableStream<Uint8Array>({
+				pull: (c) => c.error(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+			});
+			fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+				await new Response(init.body).arrayBuffer();
+				return new Response('{}');
+			});
+
+			const response = await runHandle(streamingEvent(source));
+
+			expect(response.status).toBe(413);
+			expect(await response.json()).toMatchObject({ error: 'PayloadTooLarge' });
+		});
+	});
+
+	describe('upstream failures', () => {
+		beforeEach(() => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+			vi.restoreAllMocks();
+		});
+
+		/** A fetch that never answers; it only ends when aborted. */
+		function hangingFetch() {
+			fetchMock.mockImplementation(
+				(_url: string, init: RequestInit) =>
+					new Promise((_resolve, reject) =>
+						init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+					)
+			);
+		}
+
+		it('should answer 502 with an error body when the API refuses the connection', async () => {
+			fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+			const response = await runHandle(makeEvent('/api/v1/products'));
+
+			expect(response.status).toBe(502);
+			expect(await response.json()).toEqual({ error: 'BadGateway', message: expect.any(String) });
+		});
+
+		it.each([
+			['/api/v1/products', 30_000],
+			['/api/v1/account/backup', 300_000],
+			['/api/v1/products/import', 300_000],
+			['/api/v1/stores/import', 300_000],
+			['/api/v1/stores/detect', 300_000],
+			['/api/v1/stores/test', 300_000],
+			['/api/v1/products/p1/urls/u1/challenge', 300_000]
+		])('should answer 504 for %s after %i ms without response headers', async (path, limit) => {
+			vi.useFakeTimers();
+			hangingFetch();
+			let status: number | undefined;
+			const done = runHandle(makeEvent(path, { method: 'POST' })).then((r) => (status = r.status));
+
+			await vi.advanceTimersByTimeAsync(limit - 1);
+			expect(status).toBeUndefined();
+			await vi.advanceTimersByTimeAsync(1);
+			await done;
+
+			expect(status).toBe(504);
+		});
+
+		it('should not abort a response whose headers arrived in time', async () => {
+			vi.useFakeTimers();
+			await runHandle(makeEvent('/api/v1/events'));
+
+			await vi.advanceTimersByTimeAsync(600_000);
+
+			expect((fetchMock.mock.calls[0][1] as RequestInit).signal!.aborted).toBe(false);
+		});
 	});
 });

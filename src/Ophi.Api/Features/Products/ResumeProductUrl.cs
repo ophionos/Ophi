@@ -43,8 +43,8 @@ public static class ResumeProductUrl
             productUrl.Resume();
             product.RecomputePriceAnomaly();
             // The dispatcher scans only Active products: without this a URL resumed on an errored
-            // product is never scraped again. A product the user paused stays paused. The URL's
-            // price rejoins the product MIN on its next scrape, not from its stale pre-pause value.
+            // product is never scraped again. A product the user paused stays paused. The URL
+            // rejoins the product MIN on its next scrape: Resume() drops its price from before the pause.
             if (product.Status == ProductStatus.Error)
                 product.MarkActive();
 

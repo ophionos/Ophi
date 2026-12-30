@@ -352,6 +352,38 @@ public class JsonPathExtractorTests
     {
         const string jsonLd = """{"@type":"Product","offers":[{"price":"10","availability":"OutOfStock"},{"price":"12","availability":"InStock"}]}""";
 
-        JsonPathExtractor.ExtractProductOfferPrices([jsonLd]).Should().Equal("12", "10");
+        JsonPathExtractor.ExtractProductOfferPrices([jsonLd]).Select(o => o.Price).Should().Equal("12", "10");
     }
+
+    [Theory]
+    // The offer the tracked address selects, not the first one.
+    [InlineData("""{"@type":"Product","offers":[{"price":"100","url":"https://s.example/p?variant=111"},{"price":"200","url":"https://s.example/p?variant=222"}]}""", "200")]
+    [InlineData("""{"@type":"Product","offers":[{"price":"100","url":"/p?variant=111"},{"price":"200","url":"/p?variant=222"}]}""", "200")]
+    // Offers that all name the page itself say nothing about the variant.
+    [InlineData("""{"@type":"Product","offers":[{"price":"100","url":"https://s.example/p"},{"price":"200","url":"https://s.example/p"}]}""", "100")]
+    // A related product in a list comes after the page's own product.
+    [InlineData("""[{"@type":"ItemList","itemListElement":[{"item":{"@type":"Product","offers":{"price":"3.99"}}}]},{"@type":"Product","offers":{"price":"25.99"}}]""", "25.99")]
+    [InlineData("""{"@type":"ItemList","itemListElement":[{"item":{"@type":"Product","offers":{"price":"3.99"}}}]}""", "3.99")]
+    // The struck-through price is what it used to cost.
+    [InlineData("""{"@type":"Product","offers":{"priceSpecification":[{"priceType":"https://schema.org/StrikethroughPrice","price":"45"},{"price":"35"}]}}""", "35")]
+    [InlineData("""{"@type":"Product","offers":{"priceSpecification":{"priceType":"https://schema.org/ListPrice","price":"45"}}}""", null)]
+    // A JSON number has a decimal point by definition; it must not reach the locale rules.
+    [InlineData("""{"@type":"Product","offers":{"price":1.299}}""", "1.30")]
+    [InlineData("""{"@type":"Product","offers":{"price":499.000}}""", "499.00")]
+    [InlineData("""{"@type":"Product","offers":{"price":499}}""", "499")]
+    public void ExtractProductOfferPrices_YieldsTheTrackedOfferFirst(string jsonLd, string? expected) =>
+        JsonPathExtractor.ExtractProductOfferPrices([jsonLd], "https://s.example/p?variant=222")
+            .Select(o => o.Price).FirstOrDefault().Should().Be(expected);
+
+    [Fact]
+    public void ExtractProductOfferPrices_OffersInTwoCurrencies_KeepsEachWithItsPrice()
+    {
+        const string jsonLd = """{"@type":"Product","offers":[{"price":"99","priceCurrency":"USD","availability":"SoldOut"},{"price":"90","priceCurrency":"EUR","availability":"InStock"}]}""";
+
+        JsonPathExtractor.ExtractProductOfferPrices([jsonLd]).First().Should().Be(new JsonPathExtractor.OfferPrice("90", "EUR"));
+    }
+
+    [Fact]
+    public void ExtractCurrencyCode_SymbolOfThreeCharacters_IsNotACode() =>
+        JsonPathExtractor.ExtractCurrencyCode(["""[{"priceCurrency":"Rs."},{"priceCurrency":"inr"}]"""]).Should().Be("INR");
 }

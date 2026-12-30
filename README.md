@@ -44,7 +44,11 @@ AngleSharp and Playwright for scraping. Exact versions are in `Directory.Package
 Requirements: Docker with Compose v2. The images are built from source; the first build takes
 several minutes because the worker image installs Chromium.
 
-1. Start the stack:
+1. Set a database password before the first start, for example
+   `echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> docker/.env`. The database keeps the password of
+   its first start: to change it later, run `ALTER ROLE ophi PASSWORD '…'` in it too.
+
+2. Start the stack:
 
    ```bash
    docker compose -f docker/docker-compose.yml up -d --build
@@ -53,7 +57,8 @@ several minutes because the worker image installs Chromium.
    This runs PostgreSQL, the API (published on `:5000` for API-key clients), the worker, and the
    web app.
 
-2. Open <http://localhost:3000> and register your account.
+3. Open <http://localhost:3000> and register your account. From any other address you need HTTPS (a
+   reverse proxy with a certificate): browsers refuse the session cookie over plain HTTP.
 
 Optional: if other people can reach the instance, close sign-up after you register. Set
 `REGISTRATION_ENABLED=false` in `docker/.env` and run the `up` command again.
@@ -62,15 +67,16 @@ Compose reads these variables from the environment or from `docker/.env`:
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `POSTGRES_PASSWORD` | recommended | Database password (default `ophi`). |
-| `APP_URL`, `ORIGIN` | when not on `localhost:3000` | Public URL of the web app (CORS, links in emails, SvelteKit origin check). |
+| `POSTGRES_PASSWORD` | recommended | Database password (default `ophi`). Use letters and digits; `;` breaks the connection string. |
+| `APP_URL`, `ORIGIN` | when not on `localhost:3000` | Public URL of the web app (CORS, links in emails, SvelteKit origin check). `ORIGIN` defaults to `APP_URL`; set it too if `APP_URL` lists several addresses. |
 | `REGISTRATION_ENABLED` | when others can reach it | `false` closes sign-up ([docs/security.md](docs/security.md)). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Email alerts and password-reset mail. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Email alerts and password-reset mail. Port 465 uses TLS from the start, any other port STARTTLS. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `PUSHOVER_APP_TOKEN` | no | One operator bot/app; each user saves only their own chat id / user key. |
 | `MetricsToken` | no | Enables Prometheus `/metrics` behind this bearer token (e.g. `openssl rand -hex 32`). Unset, the endpoint is off. |
 | `WEBHOOK_ALLOWED_NETWORKS` | no | Private networks outbound webhooks may reach, e.g. `192.168.1.0/24,100.64.0.0/10` for a LAN or tailnet ntfy/Gotify ([docs/security.md](docs/security.md)). |
 | `SCRAPE_PROXY_URL` | no | `http://` or `socks5://` proxy (optional `user:password@`) for scrapes of the domains in `SCRAPE_PROXY_DOMAINS`, for stores that refuse your network ([docs/security.md](docs/security.md)). |
 | `SCRAPE_PROXY_DOMAINS` | with `SCRAPE_PROXY_URL` | Comma-separated store domains, e.g. `shop.example,cdn.shop.example`. Each covers its subdomains. |
+| `API_MEMORY_LIMIT`, `WORKER_MEMORY_LIMIT` | no | Container memory limits (default `768m` and `1536m`). |
 | `CHALLENGE_SOLVING` | no | `true` lets users solve a store's anti-bot challenge in a remote browser ([docs/security.md](docs/security.md)). Adds Chromium to the `api` image: run `docker compose build api` after you change it. |
 | `FORWARDED_HEADERS_KNOWN_NETWORKS` | behind your own reverse proxy | Which proxies to trust for client IPs (per-IP rate limits; [docs/security.md](docs/security.md)). |
 

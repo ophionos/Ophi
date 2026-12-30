@@ -35,8 +35,7 @@ public static class DeleteApiKey
                 .FirstOrDefaultAsync(k => k.Id == request.Id && k.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("API key not found");
 
-            dbContext.ApiKeys.Remove(apiKey);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.DeleteAsync(apiKey, dbContext.ApiKeys.Where(x => x.Id == apiKey.Id), cancellationToken);
 
             logger.LogInformation("API key {ApiKeyId} revoked for user {UserId}", request.Id, request.UserId);
         }

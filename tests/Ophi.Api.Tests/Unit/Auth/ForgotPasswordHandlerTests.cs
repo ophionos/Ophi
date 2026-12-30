@@ -51,6 +51,21 @@ public class ForgotPasswordHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_AskedAgainAtOnce_KeepsTheLinkThatWasJustSent()
+    {
+        var user = SeedUser("user@example.com");
+        var message = new ForgotPassword.SendResetEmail("user@example.com");
+        await _handler.Handle(message, TestContext.Current.CancellationToken);
+        var hash = _dbContext.Users.First(u => u.Id == user.Id).PasswordResetTokenHash;
+
+        await _handler.Handle(message, TestContext.Current.CancellationToken);
+
+        _dbContext.Users.First(u => u.Id == user.Id).PasswordResetTokenHash.Should().Be(hash);
+        _emailServiceMock.Verify(
+            x => x.SendPasswordResetAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_WithNonExistentEmail_DoesNotThrow()
     {
         var command = new ForgotPassword.SendResetEmail("nobody@example.com");

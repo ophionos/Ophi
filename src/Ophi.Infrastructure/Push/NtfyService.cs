@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Ophi.Infrastructure.Net;
 
 namespace Ophi.Infrastructure.Push;
 
@@ -36,14 +37,13 @@ public partial class NtfyService(HttpClient httpClient, ILogger<NtfyService> log
 
         // JSON publishing rather than the Title/Click headers: header values cannot carry most of the
         // characters a product name may hold. No "markdown": true, so the text renders as plain text.
-        var response = await httpClient.PostAsJsonAsync(serverRoot, new
+        await httpClient.PostToUserEndpointAsync(serverRoot, () => JsonContent.Create(new
         {
             topic,
             title = PushMessage.Title(alert),
             message = PushMessage.Body(alert),
             click = string.IsNullOrWhiteSpace(alert.ProductUrl) ? null : alert.ProductUrl
-        }, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        }), cancellationToken);
 
         logger.LogInformation("ntfy notification sent for product {ProductName}", alert.ProductName);
     }

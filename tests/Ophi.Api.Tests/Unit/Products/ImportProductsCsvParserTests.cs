@@ -165,4 +165,44 @@ public class ImportProductsCsvParserTests
         rows[0].Name.Should().Be(expected);
         rows[0].Tags.Should().Be(expected);
     }
+
+    [Theory]
+    [InlineData("url,name\nhttps://a.test/1,\"oops\nhttps://a.test/2,b\n", 2)]
+    [InlineData("url,name\nhttps://a.test/1,a\nhttps://a.test/2,\"oops\nhttps://a.test/3,\"c\"\n", 3)]
+    public async Task ParseCsvAsync_UnclosedQuote_ThrowsNamingTheLine(string csv, int line)
+    {
+        var act = () => ImportProducts.ParseCsvAsync(ToStream(csv), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<Exception>()).WithMessage($"*line {line}*");
+    }
+
+    [Theory]
+    [InlineData("url,name\nhttps://a.test/1,12\" screen\n")]
+    [InlineData("url,name\nhttps://a.test/1, \"two\nlines\" \n")]
+    public async Task ParseCsvAsync_QuotesThatAreFine_AreAccepted(string csv)
+    {
+        var rows = await ImportProducts.ParseCsvAsync(ToStream(csv), CancellationToken.None);
+
+        rows.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task ParseCsvAsync_SemicolonHeader_SplitsOnSemicolons()
+    {
+        var rows = await ImportProducts.ParseCsvAsync(
+            ToStream("url;name;tags\nhttps://a.test/1;Widget, big;x,y\n"), CancellationToken.None);
+
+        rows[0].Name.Should().Be("Widget, big");
+        rows[0].Tags.Should().Be("x,y");
+    }
+
+    [Fact]
+    public async Task ParseCsvAsync_NotUtf8_ReadsWindows1252()
+    {
+        byte[] bytes = [.. "url,name\nhttps://a.test/1,Caf"u8, 0xE9, 0x20, 0x80];
+
+        var rows = await ImportProducts.ParseCsvAsync(new MemoryStream(bytes), CancellationToken.None);
+
+        rows[0].Name.Should().Be("Caf\u00e9 \u20ac");
+    }
 }

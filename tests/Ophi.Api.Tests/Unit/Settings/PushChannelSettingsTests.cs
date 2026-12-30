@@ -189,6 +189,20 @@ public class PushChannelSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Test_Ntfy_OnFailure_DoesNotRevealWhatAnswered()
+    {
+        User().NtfyTopicUrl = "https://ntfy.sh/ophi-alerts";
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _ntfy.Setup(n => n.SendPriceAlertAsync(It.IsAny<PushPriceAlert>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Connection refused (10.0.0.5:22)"));
+
+        var result = await TestHandler().Handle(
+            new TestPushChannel.Command(PushChannel.Ntfy) { UserId = _userId }, TestContext.Current.CancellationToken);
+
+        result.Error.Should().Be(TestPushChannel.Handler.NtfyFailedMessage);
+    }
+
+    [Fact]
     public async Task Test_Ntfy_WithoutTopicUrl_ExplainsWhatIsMissing()
     {
         var result = await TestHandler().Handle(

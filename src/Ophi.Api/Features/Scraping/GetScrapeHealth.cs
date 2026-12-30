@@ -12,7 +12,7 @@ public static class GetScrapeHealth
         routes.MapGet("/api/v1/scrape-health", async (IMessageBus bus, HttpContext context) =>
         {
             var query = new Query { UserId = context.User.GetUserId() };
-            var result = await bus.InvokeAsync<Response>(query);
+            var result = await bus.InvokeAsync<Response>(query, context.RequestAborted);
             return Results.Ok(result);
         })
         .WithName("GetScrapeHealth")
@@ -65,61 +65,56 @@ public static class GetScrapeHealth
             var cutoff = now.AddDays(-7);
             var todayCutoff = now.Date;
 
-            // Get all product IDs for this user
-            var userProductIds = await dbContext.Products
+            var userLogs = dbContext.ScrapeLogs
                 .AsNoTracking()
-                .Where(p => p.UserId == query.UserId)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken);
+                .Where(s => s.CreatedAt >= cutoff &&
+                    dbContext.Products.Any(p => p.Id == s.ProductId && p.UserId == query.UserId));
 
-            if (userProductIds.Count == 0)
-            {
-                return new Response([], new ScrapeHealthSummary(0, 0, null, 0, 0, 0));
-            }
-
-            // Fetch scrape logs for user's products in the last 7 days
-            var logs = await dbContext.ScrapeLogs
-                .AsNoTracking()
-                .Where(s => userProductIds.Contains(s.ProductId) && s.CreatedAt >= cutoff)
-                .Select(s => new
+            // Grouped in SQL: a week of one busy account is hundreds of thousands of rows.
+            var buckets = await userLogs
+                .GroupBy(s => new { s.StoreDomain, s.Success, Bucket = s.DurationMs / DurationBucketMs })
+                .Select(g => new
                 {
-                    s.StoreDomain,
-                    s.Success,
-                    s.DurationMs,
-                    s.Error,
-                    s.CreatedAt
+                    g.Key.StoreDomain,
+                    g.Key.Success,
+                    Count = g.Count(),
+                    Today = g.Count(s => s.CreatedAt >= todayCutoff),
+                    AverageMs = g.Average(s => (double)s.DurationMs),
+                    LastAt = g.Max(s => s.CreatedAt)
                 })
                 .ToListAsync(cancellationToken);
 
-            var domains = logs
-                .GroupBy(l => string.IsNullOrEmpty(l.StoreDomain) ? "unknown" : l.StoreDomain)
+            var lastFailures = await userLogs
+                .Where(s => !s.Success)
+                .GroupBy(s => s.StoreDomain)
+                .Select(g => g.OrderByDescending(s => s.CreatedAt)
+                    .Select(s => new { s.StoreDomain, s.Error, s.CreatedAt })
+                    .First())
+                .ToListAsync(cancellationToken);
+
+            var domains = buckets
+                .GroupBy(b => DomainName(b.StoreDomain))
                 .Select(g =>
                 {
-                    var all = g.ToList();
-                    var successCount = all.Count(l => l.Success);
-                    var failureCount = all.Count - successCount;
-                    var successRate = all.Count > 0 ? (double)successCount / all.Count : 1.0;
-                    var scrapesToday = all.Count(l => l.CreatedAt >= todayCutoff);
-
-                    var durations = all.Where(l => l.Success).Select(l => (double)l.DurationMs).OrderBy(d => d).ToList();
-                    var p50 = Percentile(durations, 0.50);
-                    var p95 = Percentile(durations, 0.95);
-
-                    var lastFailure = all.Where(l => !l.Success).OrderByDescending(l => l.CreatedAt).FirstOrDefault();
-                    var lastScrape = all.OrderByDescending(l => l.CreatedAt).FirstOrDefault();
+                    var total = g.Sum(b => b.Count);
+                    var successCount = g.Where(b => b.Success).Sum(b => b.Count);
+                    var durations = g.Where(b => b.Success).Select(b => (b.AverageMs, b.Count))
+                        .OrderBy(b => b.AverageMs).ToList();
+                    var lastFailure = lastFailures.Where(f => DomainName(f.StoreDomain) == g.Key)
+                        .MaxBy(f => f.CreatedAt);
 
                     return new DomainHealth(
                         Domain: g.Key,
-                        TotalScrapes: all.Count,
+                        TotalScrapes: total,
                         SuccessCount: successCount,
-                        FailureCount: failureCount,
-                        SuccessRate: Math.Round(successRate, 4),
-                        ScrapesToday: scrapesToday,
-                        P50DurationMs: Math.Round(p50, 1),
-                        P95DurationMs: Math.Round(p95, 1),
+                        FailureCount: total - successCount,
+                        SuccessRate: Math.Round((double)successCount / total, 4),
+                        ScrapesToday: g.Sum(b => b.Today),
+                        P50DurationMs: Math.Round(Percentile(durations, 0.50), 1),
+                        P95DurationMs: Math.Round(Percentile(durations, 0.95), 1),
                         LastFailureMessage: lastFailure?.Error,
                         LastFailureAt: lastFailure?.CreatedAt,
-                        LastScrapeAt: lastScrape?.CreatedAt
+                        LastScrapeAt: g.Max(b => b.LastAt)
                     );
                 })
                 .OrderByDescending(d => d.TotalScrapes)
@@ -144,17 +139,32 @@ public static class GetScrapeHealth
             return new Response(domains, summary);
         }
 
-        private static double Percentile(List<double> sorted, double percentile)
+        /// <summary>Percentiles are read from buckets of this width, so they are off by less than it.</summary>
+        private const int DurationBucketMs = 10;
+
+        private static string DomainName(string? stored) => string.IsNullOrEmpty(stored) ? "unknown" : stored;
+
+        /// <summary>Interpolated percentile; each bucket stands for <c>Count</c> scrapes of its average duration.</summary>
+        private static double Percentile(List<(double AverageMs, int Count)> sorted, double percentile)
         {
-            if (sorted.Count == 0) return 0;
-            if (sorted.Count == 1) return sorted[0];
+            var count = sorted.Sum(b => b.Count);
+            if (count == 0) return 0;
 
-            var index = percentile * (sorted.Count - 1);
-            var lower = (int)Math.Floor(index);
-            var upper = (int)Math.Ceiling(index);
-            var weight = index - lower;
+            double ValueAt(int index)
+            {
+                foreach (var bucket in sorted)
+                {
+                    if (index < bucket.Count) return bucket.AverageMs;
+                    index -= bucket.Count;
+                }
+                return sorted[^1].AverageMs;
+            }
 
-            return sorted[lower] * (1 - weight) + sorted[upper] * weight;
+            var position = percentile * (count - 1);
+            var lower = (int)Math.Floor(position);
+            var weight = position - lower;
+
+            return ValueAt(lower) * (1 - weight) + ValueAt((int)Math.Ceiling(position)) * weight;
         }
     }
 }

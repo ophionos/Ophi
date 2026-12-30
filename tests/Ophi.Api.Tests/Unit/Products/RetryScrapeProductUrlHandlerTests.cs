@@ -65,6 +65,20 @@ public class RetryScrapeProductUrlHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_CheckAlreadyRequested_DoesNotQueueASecondScrape()
+    {
+        var (product, productUrl) = CreateProductWithUrl("Test Product", "https://amazon.com/product",
+            lastCheckedAt: DateTime.UtcNow.AddMinutes(-5));
+        var command = new RetryScrapeProductUrl.Command(product.Id, productUrl.Id, _testUserId);
+
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        _messageBusMock.Verify(
+            x => x.PublishAsync(It.IsAny<ScrapeProductUrlCommand>(), It.IsAny<DeliveryOptions?>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_WithErroredProductAndPausedUrl_ReactivatesBothSoDispatcherPicksItUp()
     {
         // Arrange — an errored product whose URL was auto-paused after repeated failures

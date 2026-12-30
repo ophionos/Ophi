@@ -12,6 +12,8 @@ public class EmailService(IOptions<EmailSettings> settings, ILogger<EmailService
 {
     private readonly EmailSettings _settings = settings.Value;
 
+    public bool IsConfigured => _settings.IsConfigured;
+
     public async Task SendPriceAlertAsync(PriceAlertEmail alert, CancellationToken cancellationToken = default)
     {
         // A basket alert sets Store: ProductName is the basket's name, CurrentPrice its total there.
@@ -149,7 +151,9 @@ public class EmailService(IOptions<EmailSettings> settings, ILogger<EmailService
             message.Body = bodyBuilder.ToMessageBody();
 
             using var client = smtpClientFactory.Create();
-            await client.ConnectAsync(_settings.SmtpHost, _settings.SmtpPort, SecureSocketOptions.StartTls, cancellationToken);
+            await client.ConnectAsync(_settings.SmtpHost, _settings.SmtpPort,
+                // 465 speaks TLS from the first byte; a server there never offers STARTTLS.
+                _settings.SmtpPort == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls, cancellationToken);
             await client.AuthenticateAsync(_settings.SmtpUser, _settings.SmtpPass, cancellationToken);
             await client.SendAsync(message, cancellationToken);
             await client.DisconnectAsync(true, cancellationToken);
@@ -172,7 +176,19 @@ public class EmailSettings
     public string SmtpPass { get; set; } = string.Empty;
     public string FromEmail { get; set; } = string.Empty;
     public string FromName { get; set; } = "Ophi";
+
+    /// <summary>The web app's address for links, without a trailing slash (<see cref="ParseAppUrl"/>).</summary>
     public string AppUrl { get; set; } = string.Empty;
+
+    /// <summary>The first address of <c>APP_URL</c>, which may list several for CORS.</summary>
+    public static string ParseAppUrl(string? value)
+    {
+        var first = value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        if (first is null) return "http://localhost:5173";
+        if (!Uri.TryCreate(first, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException($"APP_URL must start with http:// or https://: '{first}'.");
+        return first.TrimEnd('/');
+    }
 
     /// <summary>
     /// Whether this server can send email at all. The single owner of that question — read it

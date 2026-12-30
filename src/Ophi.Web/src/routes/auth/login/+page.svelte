@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api/client.ts';
 	import { auth } from '#lib/stores/auth.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { session } from '#lib/stores/session.svelte.ts';
+	import { safeReturnTo } from '#lib/utils/returnTo.ts';
 	import { LoaderCircle, Eye, EyeOff } from 'lucide-svelte';
 	import OphiLogo from '#lib/components/shared/OphiLogo.svelte';
 	import ThemeToggle from '#lib/components/shared/ThemeToggle.svelte';
@@ -25,6 +28,16 @@
 		return fieldErrors[field] ?? [];
 	}
 
+	/** In Production the session cookie is `Secure`: over plain HTTP the browser drops it silently. */
+	async function sessionKept(): Promise<boolean> {
+		try {
+			await api.me();
+			return true;
+		} catch (err) {
+			return !(err instanceof ApiError && err.status === 401);
+		}
+	}
+
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
 		loading = true;
@@ -33,9 +46,15 @@
 
 		try {
 			const user = await api.login(email, password);
+			if (window.isSecureContext === false && !(await sessionKept())) {
+				error =
+					'Your browser refused the session cookie, because this page is not on HTTPS. Open Ophi over HTTPS (or on localhost).';
+				return;
+			}
 			auth.login(user);
+			session.reset();
 			toast.success('Welcome back!');
-			goto(resolve('dashboard'));
+			goto(safeReturnTo(page.url.searchParams.get('returnTo')) ?? resolve('dashboard'));
 		} catch (err) {
 			if (err instanceof ApiError && err.hasFieldErrors()) {
 				fieldErrors = err.details;

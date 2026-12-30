@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Services;
+using Ophi.Infrastructure.Formatting;
 using Ophi.Infrastructure.Persistence;
+using Ophi.Infrastructure.Persistence.Configurations;
 
 namespace Ophi.Worker.Handlers;
 
@@ -23,6 +26,33 @@ internal static class ScrapeOutcomeWriter
         await dbContext.Entry(product).ReloadAsync(cancellationToken);
         return dbContext.Entry(productUrl).State != EntityState.Detached
             && dbContext.Entry(product).State != EntityState.Detached;
+    }
+
+    /// <summary>
+    /// Locks the product row until <see cref="SaveAsync"/>, so that two URLs of one product, scraped in
+    /// parallel, apply their results one after the other. Each aggregates over the prices it reads for the
+    /// others; without the lock both read before the other saved, and the later save kept the wrong MIN and
+    /// missed the drop. Call it after the scrape (which takes up to minutes) and before
+    /// <see cref="ReloadAsync"/>. SQLite has no row locks, and one writer at a time anyway.
+    /// </summary>
+    public static async Task<IDbContextTransaction?> LockProductAsync(
+        OphiDbContext dbContext, Guid productId, CancellationToken cancellationToken)
+    {
+        if (!dbContext.Database.IsNpgsql()) return null;
+
+        var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "Products" WHERE "Id" = {productId} FOR UPDATE""", cancellationToken);
+        return transaction;
+    }
+
+    /// <summary>Saves the outcome and releases the lock of <see cref="LockProductAsync"/>.</summary>
+    public static async Task SaveAsync(
+        OphiDbContext dbContext, IDbContextTransaction? transaction, CancellationToken cancellationToken)
+    {
+        await dbContext.SaveChangesAsync(cancellationToken);
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -111,7 +141,7 @@ internal static class ScrapeOutcomeWriter
         string storeDomain,
         bool isOutOfStock = false) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = Guid.CreateVersion7(),
         ProductId = productId,
         ProductUrlId = productUrlId,
         Success = true,
@@ -128,11 +158,12 @@ internal static class ScrapeOutcomeWriter
         long durationMs,
         string storeDomain) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = Guid.CreateVersion7(),
         ProductId = productId,
         ProductUrlId = productUrlId,
         Success = false,
-        Error = error,
+        // The text can quote the page or a server's reply; a row that does not fit would lose the outcome.
+        Error = error is null ? null : TextTruncator.Truncate(error, ScrapeLogConfiguration.ErrorMaxLength),
         DurationMs = (int)durationMs,
         StoreDomain = storeDomain
     };

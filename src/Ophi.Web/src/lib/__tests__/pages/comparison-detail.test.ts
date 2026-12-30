@@ -610,4 +610,25 @@ describe('Comparison Detail Page', () => {
 			expect(row('Foreign')).not.toHaveTextContent('incl. shipping');
 		});
 	});
+
+	describe('range changes', () => {
+		it('should keep the newer range when an older answer arrives late', async () => {
+			page.params = { id: 'g1' };
+			let answerOld!: (group: ComparisonGroupDetail) => void;
+			vi.mocked(api.getComparisonGroup)
+				.mockImplementationOnce(() => new Promise((resolve) => (answerOld = resolve)))
+				.mockResolvedValueOnce({ ...mockGroupDetail, name: 'Ninety days' });
+			render(ComparisonDetailPage, {
+				props: { data: { user: mockUser, group: mockGroupDetail } as unknown as PageData }
+			});
+
+			await fireEvent.click(screen.getByRole('button', { name: '30d' }));
+			await fireEvent.click(screen.getByRole('button', { name: '90d' }));
+			await waitFor(() => expect(screen.getByRole('heading', { name: 'Ninety days' })).toBeInTheDocument());
+			answerOld({ ...mockGroupDetail, name: 'Thirty days' });
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			expect(screen.getByRole('heading', { name: 'Ninety days' })).toBeInTheDocument();
+		});
+	});
 });

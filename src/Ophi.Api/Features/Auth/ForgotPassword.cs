@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Ophi.Api.Common;
 using Ophi.Domain.Entities;
 using Ophi.Infrastructure.Email;
 using Ophi.Infrastructure.Persistence;
@@ -21,6 +22,7 @@ public static class ForgotPassword
         {
             RuleFor(x => x.Email)
                 .NotEmpty()
+                .MaximumLength(256)
                 .EmailAddress();
         }
     }
@@ -45,6 +47,9 @@ public static class ForgotPassword
 
     public class SendResetEmailHandler(OphiDbContext dbContext, IEmailService emailService, TimeProvider timeProvider, ILogger<SendResetEmailHandler> logger)
     {
+        private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(1);
+        private static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(2);
+
         public async Task Handle(SendResetEmail message, CancellationToken cancellationToken)
         {
             var email = message.Email.ToLowerInvariant();
@@ -57,11 +62,20 @@ public static class ForgotPassword
                 return;
             }
 
+            // Each request replaces the token, so repeating it would flood the mailbox and keep breaking the
+            // link the owner is about to open.
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            if (user.PasswordResetTokenExpiresAt > now + TokenLifetime - ResendCooldown)
+            {
+                logger.LogInformation("Password reset for user {UserId} skipped: a link was just sent", user.Id);
+                return;
+            }
+
             var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var hashedToken = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
 
             user.PasswordResetTokenHash = hashedToken;
-            user.PasswordResetTokenExpiresAt = timeProvider.GetUtcNow().UtcDateTime.AddHours(1);
+            user.PasswordResetTokenExpiresAt = now + TokenLifetime;
             await dbContext.SaveChangesAsync(cancellationToken);
 
             await emailService.SendPasswordResetAsync(user.Email, rawToken, cancellationToken);
@@ -82,5 +96,5 @@ public static class ForgotPassword
         .WithDescription("Sends a password reset link to the provided email address. Always returns 200 regardless of whether the email exists to prevent email enumeration. Reset tokens expire after 1 hour.")
         .Produces(200)
         .AllowAnonymous()
-        .RequireRateLimiting("auth");
+        .RequireAuthLimits();
 }
