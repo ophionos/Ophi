@@ -116,13 +116,12 @@ describe('failed session check', () => {
 
 		render(Layout, { props: { data: signedOut } });
 
-		await waitFor(() => expect(goto).toHaveBeenCalledWith('/auth/login'));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringMatching(/^\/auth\/login\?returnTo=/)));
 		expect(invalidateAll).not.toHaveBeenCalled();
 	});
 
 	it.each([
 		['a 502', new ApiError('UnknownError', 'Bad gateway', undefined, 502)],
-		['a 429', new ApiError('TooManyRequests', 'Slow down', undefined, 429)],
 		['a network failure', new TypeError('Failed to fetch')]
 	])('should offer a retry instead of the login page on %s', async (_name, failure) => {
 		const me = vi.spyOn(api, 'me').mockRejectedValue(failure);

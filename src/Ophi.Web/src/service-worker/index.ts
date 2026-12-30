@@ -14,7 +14,7 @@ import {
 	precacheList,
 	type DataSourceMessage
 } from '#lib/offline/cache-policy.ts';
-import { fetchAndSave } from '#lib/offline/network-first.ts';
+import { fetchAndSave, UpstreamDown } from '#lib/offline/network-first.ts';
 
 const CACHE = `cache-${version}`;
 const OFFLINE_PAGE = '/offline.html';
@@ -91,6 +91,8 @@ async function networkFirst(event: FetchEvent, cacheName: string): Promise<Respo
 			});
 		}
 		if (saved) return saved;
+		// No copy: the gateway's own answer says more than a failed fetch.
+		if (error instanceof UpstreamDown) return error.response;
 		if (event.request.mode === 'navigate') {
 			const offline = await caches.match(OFFLINE_PAGE);
 			if (offline) return offline;

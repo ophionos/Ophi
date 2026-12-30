@@ -549,6 +549,9 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   product the user has left.
 - **`$derived.by()`** for function-based derived values; no colons or slashes in `class:` directives.
 - **`liveRefresh()`** (`#lib/utils/liveRefresh.ts`) is THE pattern for SSE + poll-fallback surfaces.
+  Make its `refresh` once per component with `coalesce()` (not inside the effect, which re-runs).
+  A tab hidden for 5 s also closes its stream (6 connections per server over HTTP/1.1), so a surface
+  must refresh on reconnect, as `liveRefresh` does.
   The SSE URL is `${API_BASE}/events` — `API_BASE` already contains `/api/v1` (`liveUpdates.test.ts`
   guards the doubled prefix). `liveUpdates` closes the `EventSource` on every error and reconnects
   on its own backoff (2 s doubling to 60 s, jittered, none while the tab is hidden), then refreshes once for the missed pushes; the browser's
@@ -682,6 +685,8 @@ Coverage targets are advisory, not CI-enforced.
 - **The web image runs adapter-node on Node, not bun** — bun's `node:http` resets proxied POST bodies.
   The `/api/*` proxy in `#lib/server/handle.ts` strips `Content-Encoding`/`Content-Length`/
   `Transfer-Encoding` and hop-by-hop headers, or the browser gunzips an already-decompressed body.
+  It streams request bodies and must not let the body be cancelled: adapter-node's cancel destroys
+  the client socket, and the API's early answer (413, 401) is lost with it.
 - **Data Protection keys persist to the `ophi-data` volume** (`AuthSetup.cs`, skipped in Testing);
   without it every `api` recreate logs everyone out. The data dir must be writable by the non-root user.
 - **Runtime stages must not hardcode an arch.** The worker's Playwright node path follows `TARGETARCH`

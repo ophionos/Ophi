@@ -26,7 +26,7 @@ function emit(evt: LiveUpdateEvent) {
 	for (const l of listeners) l(evt);
 }
 
-import { liveRefresh } from './liveRefresh';
+import { liveRefresh, coalesce } from './liveRefresh';
 
 describe('liveRefresh', () => {
 	beforeEach(() => {
@@ -44,7 +44,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: (evt) => evt.type === 'scrape-completed',
-			refresh
+			refresh: coalesce(refresh)
 		});
 
 		emit({ type: 'scrape-completed' });
@@ -56,7 +56,7 @@ describe('liveRefresh', () => {
 
 	it('should refresh once when the stream reopens after a drop', () => {
 		const refresh = vi.fn();
-		const cleanup = liveRefresh({ matches: () => false, refresh, shouldPoll: () => false });
+		const cleanup = liveRefresh({ matches: () => false, refresh: coalesce(refresh), shouldPoll: () => false });
 
 		for (const l of reconnectListeners) l();
 
@@ -69,7 +69,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: () => false,
-			refresh,
+			refresh: coalesce(refresh),
 			intervalMs: 1000
 		});
 
@@ -84,7 +84,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: () => false,
-			refresh,
+			refresh: coalesce(refresh),
 			intervalMs: 1000
 		});
 
@@ -98,7 +98,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: () => false,
-			refresh,
+			refresh: coalesce(refresh),
 			shouldPoll: () => false,
 			intervalMs: 1000
 		});
@@ -113,7 +113,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: () => false,
-			refresh,
+			refresh: coalesce(refresh),
 			intervalMs: 1000,
 			maxPolls: 2
 		});
@@ -128,7 +128,7 @@ describe('liveRefresh', () => {
 		const refresh = vi.fn();
 		const cleanup = liveRefresh({
 			matches: () => true,
-			refresh,
+			refresh: coalesce(refresh),
 			intervalMs: 1000
 		});
 
@@ -139,62 +139,110 @@ describe('liveRefresh', () => {
 		expect(refresh).not.toHaveBeenCalled();
 	});
 
-	it('should coalesce a burst of scrape pushes into a leading and one trailing refresh', () => {
-		connected = true;
-		const refresh = vi.fn();
-		const cleanup = liveRefresh({ matches: () => true, refresh });
+	describe('coalescing', () => {
+		let hidden = false;
 
-		for (let i = 0; i < 20; i++) emit({ type: 'scrape-completed' });
-		expect(refresh).toHaveBeenCalledTimes(1);
+		beforeEach(() => {
+			hidden = false;
+			vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+			connected = true;
+		});
 
-		vi.advanceTimersByTime(4999);
-		expect(refresh).toHaveBeenCalledTimes(1);
-		vi.advanceTimersByTime(1);
-		expect(refresh).toHaveBeenCalledTimes(2);
+		afterEach(() => vi.restoreAllMocks());
 
-		vi.advanceTimersByTime(20000);
-		expect(refresh).toHaveBeenCalledTimes(2);
-		cleanup();
-	});
-
-	it('should allow at most one refresh per 5 s while scrape pushes keep coming', () => {
-		connected = true;
-		const refresh = vi.fn();
-		const cleanup = liveRefresh({ matches: () => true, refresh });
-
-		for (let second = 0; second < 15; second++) {
-			emit({ type: 'scrape-completed' });
-			vi.advanceTimersByTime(1000);
+		function setHidden(value: boolean) {
+			hidden = value;
+			document.dispatchEvent(new Event('visibilitychange'));
 		}
 
-		// At 0 s, then at 5, 10 and 15 s.
-		expect(refresh).toHaveBeenCalledTimes(4);
-		cleanup();
-	});
+		it('should refresh at most twice when 50 events arrive in 5 s', () => {
+			const refresh = vi.fn();
+			const cleanup = liveRefresh({ matches: () => true, refresh: coalesce(refresh) });
 
-	it('should refresh on every notification push, even during a scrape burst', () => {
-		connected = true;
-		const refresh = vi.fn();
-		const cleanup = liveRefresh({ matches: () => true, refresh });
+			for (let i = 0; i < 50; i++) {
+				emit({ type: 'scrape-completed' });
+				vi.advanceTimersByTime(100);
+			}
 
-		emit({ type: 'scrape-completed' });
-		emit({ type: 'notification' });
-		emit({ type: 'notification' });
+			expect(refresh.mock.calls.length).toBeLessThanOrEqual(2);
+			vi.advanceTimersByTime(60_000);
+			expect(refresh).toHaveBeenCalledTimes(2);
+			cleanup();
+		});
 
-		expect(refresh).toHaveBeenCalledTimes(3);
-		cleanup();
-	});
+		it('should refresh at once again when 5 s have passed', () => {
+			const refresh = vi.fn();
+			const reload = coalesce(refresh);
 
-	it('should drop the pending trailing refresh on cleanup', () => {
-		connected = true;
-		const refresh = vi.fn();
-		const cleanup = liveRefresh({ matches: () => true, refresh });
+			reload();
+			vi.advanceTimersByTime(5000);
+			reload();
 
-		emit({ type: 'scrape-completed' });
-		emit({ type: 'scrape-completed' });
-		cleanup();
-		vi.advanceTimersByTime(10000);
+			expect(refresh).toHaveBeenCalledTimes(2);
+		});
 
-		expect(refresh).toHaveBeenCalledTimes(1);
+		it('should keep the trailing refresh when the wiring is redone', () => {
+			const refresh = vi.fn();
+			const reload = coalesce(refresh);
+			const first = liveRefresh({ matches: () => true, refresh: reload });
+			emit({ type: 'scrape-completed' });
+			emit({ type: 'scrape-completed' });
+			first();
+			const second = liveRefresh({ matches: () => true, refresh: reload });
+
+			vi.advanceTimersByTime(5000);
+
+			expect(refresh).toHaveBeenCalledTimes(2);
+			second();
+		});
+
+		it('should skip while the tab is hidden and catch up once when it is visible', () => {
+			const refresh = vi.fn();
+			const cleanup = liveRefresh({ matches: () => true, refresh: coalesce(refresh) });
+
+			setHidden(true);
+			emit({ type: 'scrape-completed' });
+			emit({ type: 'scrape-completed' });
+			vi.advanceTimersByTime(60_000);
+			expect(refresh).not.toHaveBeenCalled();
+
+			setHidden(false);
+			vi.advanceTimersByTime(60_000);
+
+			expect(refresh).toHaveBeenCalledTimes(1);
+			cleanup();
+		});
+
+		it('should not poll while the tab is hidden', () => {
+			connected = false;
+			hidden = true;
+			const refresh = vi.fn();
+			const cleanup = liveRefresh({
+				matches: () => false,
+				refresh: coalesce(refresh),
+				intervalMs: 1000,
+				maxPolls: 2
+			});
+
+			vi.advanceTimersByTime(10_000);
+			expect(refresh).not.toHaveBeenCalled();
+			setHidden(false);
+			vi.advanceTimersByTime(10_000);
+
+			expect(refresh).toHaveBeenCalledTimes(2);
+			cleanup();
+		});
+
+		it('should drop a pending refresh when cancelled', () => {
+			const refresh = vi.fn();
+			const reload = coalesce(refresh);
+			reload();
+			reload();
+
+			reload.cancel();
+			vi.advanceTimersByTime(60_000);
+
+			expect(refresh).toHaveBeenCalledTimes(1);
+		});
 	});
 });

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Bell } from 'lucide-svelte';
 	import { api, type Notification } from '#lib/api/client.ts';
 	import { notifications } from '#lib/stores/notifications.svelte.ts';
-	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { formatTimeAgo } from '#lib/format.ts';
@@ -91,20 +91,20 @@
 		}
 	}
 
-	let tabHidden = $state(false);
-
 	function refreshCount() {
 		api.getNotificationCount().then((r) => notifications.setUnreadCount(r.unread)).catch(() => {});
 	}
 
+	const reloadCount = coalesce(refreshCount);
+	onDestroy(reloadCount.cancel);
+
 	// Live updates: refetch the unread count when a notification is created (or any scrape completes,
 	// which is when OOS / back-in-stock notifications are written). The fallback poll is reactive on
-	// connection + visibility, so it stops the moment SSE connects and resumes if it drops.
+	// the connection, so it stops the moment SSE connects and resumes if it drops.
 	$effect(() =>
 		liveRefresh({
 			matches: (evt) => evt.type === 'notification' || evt.type === 'scrape-completed',
-			refresh: refreshCount,
-			shouldPoll: () => !tabHidden,
+			refresh: reloadCount,
 			intervalMs: 30000
 		})
 	);
@@ -113,17 +113,9 @@
 		// Initial count fetch
 		refreshCount();
 
-		function handleVisibility() {
-			tabHidden = document.hidden;
-			// Refresh immediately when the tab becomes visible again.
-			if (!document.hidden) refreshCount();
-		}
-
-		document.addEventListener('visibilitychange', handleVisibility);
 		document.addEventListener('click', handleClickOutside);
 
 		return () => {
-			document.removeEventListener('visibilitychange', handleVisibility);
 			document.removeEventListener('click', handleClickOutside);
 		};
 	});

@@ -208,7 +208,7 @@
 								: 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700'}"
 					>
 						{#if product.imageUrl}
-							<img src={product.imageUrl} alt="" loading="lazy" class="w-12 h-12 object-cover rounded" />
+							<img referrerpolicy="no-referrer" src={product.imageUrl} alt="" loading="lazy" class="w-12 h-12 object-cover rounded" />
 						{:else}
 							<div class="w-12 h-12 bg-gray-100 dark:bg-gray-700 rounded flex items-center justify-center">
 								<Package size={20} class="text-gray-400" />

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -48,22 +49,21 @@
 	import { isAwaitingScrape } from '#lib/utils/awaitingScrape.ts';
 	import { bestPriceUrlId as findBestPriceUrlId } from '#lib/utils/bestPrice.ts';
 	import { findShippingRate, shippingHost } from '#lib/utils/shipping.ts';
-	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import SectionCard from '#lib/components/shared/SectionCard.svelte';
 	import { formatStatus } from '#lib/format.ts';
 
 	let { data: pageData }: { data: PageData } = $props();
 
 	let productId = $derived(page.params.id ?? '');
-	let product = $state<ProductDetail | null>(null);
-	let priceHistory = $state<PriceHistory | null>(null);
-	let comparisonGroups = $state<ComparisonGroup[]>([]);
+	// Writable deriveds, so the server render has the product. Not deep state: replace, never mutate.
+	let product = $derived<ProductDetail | null>(pageData.product);
+	let priceHistory = $derived<PriceHistory | null>(pageData.priceHistory);
+	let comparisonGroups = $derived<ComparisonGroup[]>(pageData.comparisonGroups);
 	let addToBasketOpen = $state(false);
 
+	// An effect on purpose: the tag store is module state, which server requests would share.
 	$effect(() => {
-		product = pageData.product;
-		priceHistory = pageData.priceHistory;
-		comparisonGroups = pageData.comparisonGroups;
 		tags.set(pageData.tags);
 	});
 
@@ -131,12 +131,15 @@
 		}
 	}
 
+	const reloadLive = coalesce(refreshProduct);
+	onDestroy(reloadLive.cancel);
+
 	// Live updates: refetch when this product's scrape completes (ignore pings for other
 	// products), with a capped fallback poll while SSE is down and a scrape is still awaited.
 	$effect(() =>
 		liveRefresh({
 			matches: (evt) => evt.type === 'scrape-completed' && evt.productId === productId,
-			refresh: refreshProduct,
+			refresh: reloadLive,
 			shouldPoll: () => awaitingScrape,
 			intervalMs: POLL_INTERVAL_MS,
 			maxPolls: MAX_POLLS
@@ -168,18 +171,21 @@
 		if (id === productId) showAlertModal = false;
 		// The response carries the created alert — append it instead of refetching the product.
 		if (product?.id === id) {
-			product.alerts = [
-				...product.alerts,
-				{
-					id: created.id,
-					targetPrice: created.targetPrice,
-					condition: created.condition,
-					active: created.active,
-					lastTriggered: created.lastTriggered,
-					currency: created.currency,
-					hasCurrencyMismatch: created.hasCurrencyMismatch
-				}
-			];
+			product = {
+				...product,
+				alerts: [
+					...product.alerts,
+					{
+						id: created.id,
+						targetPrice: created.targetPrice,
+						condition: created.condition,
+						active: created.active,
+						lastTriggered: created.lastTriggered,
+						currency: created.currency,
+						hasCurrencyMismatch: created.hasCurrencyMismatch
+					}
+				]
+			};
 		}
 		toast.success('Alert created');
 	}
@@ -189,16 +195,19 @@
 		// The server re-reads the product's currency and refuses if it no longer matches what we
 		// were showing, so send the currency the user actually saw rather than assuming it held.
 		const updated = await api.redenominateAlert(alertId, targetPrice, product.currency);
-		product.alerts = product.alerts.map((a) =>
-			a.id === alertId
-				? {
-						...a,
-						targetPrice: updated.targetPrice,
-						currency: updated.currency,
-						hasCurrencyMismatch: updated.hasCurrencyMismatch
-					}
-				: a
-		);
+		product = {
+			...product,
+			alerts: product.alerts.map((a) =>
+				a.id === alertId
+					? {
+							...a,
+							targetPrice: updated.targetPrice,
+							currency: updated.currency,
+							hasCurrencyMismatch: updated.hasCurrencyMismatch
+						}
+					: a
+			)
+		};
 		toast.success(`Alert target set in ${updated.currency}`);
 	}
 
@@ -207,9 +216,10 @@
 		if (!product || !alert) return;
 		try {
 			const updated = await api.setAlertActive(alertId, !alert.active);
-			product.alerts = product.alerts.map((a) =>
-				a.id === alertId ? { ...a, active: updated.active } : a
-			);
+			product = {
+				...product,
+				alerts: product.alerts.map((a) => (a.id === alertId ? { ...a, active: updated.active } : a))
+			};
 			toast.success(updated.active ? 'Alert resumed' : 'Alert paused');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to update alert');
@@ -220,7 +230,7 @@
 		try {
 			await api.deleteAlert(alertId);
 			if (product) {
-				product.alerts = product.alerts.filter((a) => a.id !== alertId);
+				product = { ...product, alerts: product.alerts.filter((a) => a.id !== alertId) };
 			}
 			toast.success('Alert deleted');
 		} catch {
@@ -345,7 +355,7 @@
 			// The full tag object is already in the loaded tag list — attach it locally.
 			const tag = tags.items.find((t) => t.id === tagId);
 			if (product?.id === id && tag) {
-				product.tags = [...product.tags, { id: tag.id, name: tag.name, color: tag.color }];
+				product = { ...product, tags: [...product.tags, { id: tag.id, name: tag.name, color: tag.color }] };
 			} else {
 				await reload(id);
 			}
@@ -359,7 +369,7 @@
 		try {
 			await api.removeTagFromProduct(id, tagId);
 			if (product?.id === id) {
-				product.tags = product.tags.filter((t) => t.id !== tagId);
+				product = { ...product, tags: product.tags.filter((t) => t.id !== tagId) };
 			}
 		} catch {
 			toast.error('Failed to remove tag');

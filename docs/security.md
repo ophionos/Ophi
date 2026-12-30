@@ -145,7 +145,10 @@ user and forwards the user's mouse and keyboard input to it.
 - FluentValidation runs as Wolverine middleware for each command that has a `Validator`; EF Core
   parameterizes queries.
 - The API sets a strict Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` and
-  `Referrer-Policy`. SvelteKit pages get the same headers from the hook, but no CSP yet.
+  `Referrer-Policy`. SvelteKit pages get the same headers from the hook, and a CSP from `csp` in
+  `src/Ophi.Web/vite.config.ts`: scripts from the app only (nonce), inline styles allowed, images from
+  any HTTP(S) host (store images, sent without a referrer). `connect-src 'self'`, so `VITE_API_URL`
+  must be a path on the web app's origin.
 - `/metrics` requires the `MetricsToken` bearer token. In Production without a token the endpoint
   is not mapped, because its gauges expose every user's tracked products and prices. Outside
   Production an unset token leaves it open, with a startup warning.

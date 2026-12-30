@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onDestroy } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type Product, type GetProductsParams, type ProductListResponse, type ProductStatus } from '#lib/api/client.ts';
 	import { viewMode, type ViewMode } from '#lib/stores/viewMode.svelte.ts';
-	import { liveRefresh } from '#lib/utils/liveRefresh.ts';
+	import { coalesce, liveRefresh } from '#lib/utils/liveRefresh.ts';
 	import ProductCard from '#lib/components/products/ProductCard.svelte';
 	import ProductTable from '#lib/components/products/ProductTable.svelte';
 	import AddProductForm from '#lib/components/products/AddProductForm.svelte';
@@ -187,11 +188,14 @@
 		}
 	});
 
+	const reloadLive = coalesce(() => refreshProducts());
+	onDestroy(reloadLive.cancel);
+
 	// Live updates: refresh on completed scrapes, with a pending-only poll while SSE is down.
 	$effect(() =>
 		liveRefresh({
 			matches: (evt) => evt.type === 'scrape-completed',
-			refresh: () => refreshProducts(),
+			refresh: reloadLive,
 			shouldPoll: () => hasPendingProducts,
 			intervalMs: POLL_INTERVAL_MS
 		})
@@ -211,13 +215,13 @@
 		userRefreshPending ||= userInitiated;
 		try {
 			let [productsResult, actionResult] = await Promise.all([
-				api.getProducts(buildParams()),
-				api.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE, includeCounts: false })
+				api.getProducts(buildParams(), controller.signal),
+				api.getProducts({ needsAction: true, pageSize: ACTION_CARD_SIZE, includeCounts: false }, controller.signal)
 			]);
 			if (controller.signal.aborted) return;
 			if (goToLastPage(productsResult)) {
 				pageMoved = true;
-				productsResult = await api.getProducts(buildParams());
+				productsResult = await api.getProducts(buildParams(), controller.signal);
 				if (controller.signal.aborted) return;
 			}
 			if (pageMoved) syncUrl();

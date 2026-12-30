@@ -6,10 +6,14 @@ type ChartClass = typeof ChartType;
 let chartModulePromise: Promise<ChartModule> | null = null;
 let registered = false;
 
-export async function loadChart(): Promise<ChartClass> {
-	if (!chartModulePromise) {
-		chartModulePromise = import('chart.js');
-	}
+export async function loadChart(
+	importChart: () => Promise<ChartModule> = () => import('chart.js')
+): Promise<ChartClass> {
+	// A failed load (offline, or a deploy replaced the file) is not kept: the next call asks again.
+	chartModulePromise ??= importChart().catch((error: unknown) => {
+		chartModulePromise = null;
+		throw error;
+	});
 	const mod = await chartModulePromise;
 	if (!registered) {
 		mod.Chart.register(

@@ -233,7 +233,7 @@
 									<span class="text-gray-500 dark:text-gray-400">{PENDING_TEXT}</span>
 								{:else}
 									{#if product.imageUrl}
-										<img src={product.imageUrl} alt="" loading="lazy" class="{avatarSize} shrink-0 rounded object-cover" />
+										<img referrerpolicy="no-referrer" src={product.imageUrl} alt="" loading="lazy" class="{avatarSize} shrink-0 rounded object-cover" />
 									{:else}
 										<div class="{avatarSize} shrink-0 bg-surface-2 rounded flex items-center justify-center font-semibold text-gray-500 dark:text-gray-400" aria-hidden="true" data-testid="product-initial">
 											{productInitial(product.name)}
