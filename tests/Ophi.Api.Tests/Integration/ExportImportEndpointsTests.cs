@@ -81,6 +81,19 @@ public class ExportImportEndpointsTests : IsolatedIntegrationTest, IClassFixture
     }
 
     [Fact]
+    public async Task ExportCsv_IncludesProductsOfEveryStatus()
+    {
+        var (client, userId) = await CreateAuthenticatedClientAsync();
+        foreach (var status in Enum.GetValues<ProductStatus>())
+            await SeedAsync(new Product { Id = Guid.NewGuid(), UserId = userId, Name = $"Status {status}", Status = status });
+
+        var content = await client.GetStringAsync("/api/v1/products/export", TestContext.Current.CancellationToken);
+
+        foreach (var status in Enum.GetValues<ProductStatus>())
+            content.Should().Contain($"Status {status}");
+    }
+
+    [Fact]
     public async Task ExportJson_ReturnsJsonArray()
     {
         var (client, userId) = await CreateAuthenticatedClientAsync();

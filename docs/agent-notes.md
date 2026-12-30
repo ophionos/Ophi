@@ -286,6 +286,8 @@ other kind of fact. Link to owners; don't restate them here.
   stores pick the variant or SKU by query parameter (`variant`, Amazon `th`/`psc`/`smid`), and
   dropping one tracks another price. The `(ProductId, Url)` unique index stays exact-string; it only
   backs the race.
+  A check that decides an insert calls `TrackedUrlIndex.LockAsync` first (a per-user Postgres advisory
+  lock), or two parallel requests both pass; commit before publishing the scrape.
 - **`ScrapeHelpers.NormalizeHost` is the only host comparison.** A raw `Uri.Host` comparison read an
   apex ↔ `www.` redirect as a domain change, climbed `SuspiciousCount`, and auto-paused healthy URLs.
 - **`AntiBotSignals` is the only definition of a challenge page.** Challenges arrive as HTTP 200, so
@@ -462,6 +464,8 @@ Behavior and trust model: [security.md](security.md). The invariants a change ca
   `Request`/`Response` records share one schema.
 - **Anchor validator regexes with `\z`:** `$` also matches before a trailing newline.
 - **Enum → API strings:** `Enum.ToApiString()` lowercases the first letter only (`PercentDrop → "percentDrop"`).
+- **`SaveChangesAsync` keeps a `CreatedAt` the caller set.** Restore uses it to keep a product's URL order
+  (the first is the primary one).
 - **CSV import:** CsvHelper with trim+lowercase header matching and silenced
   `HeaderValidated`/`MissingFieldFound`/`BadDataFound`, so optional columns are forgiving.
   An export must import again: several URLs of a product share the `url` cell (` | `), and a text cell that a

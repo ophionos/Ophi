@@ -70,6 +70,7 @@ public static class AddProductUrl
     {
         public async Task<Response> Handle(Command request, CancellationToken cancellationToken)
         {
+            await using var transaction = await TrackedUrlIndex.LockAsync(dbContext, request.UserId, cancellationToken);
             var product = await dbContext.Products
                 .FirstOrDefaultAsync(p => p.Id == request.ProductId && p.UserId == request.UserId, cancellationToken)
                 ?? throw new NotFoundException("Product not found");
@@ -103,6 +104,9 @@ public static class AddProductUrl
             {
                 throw new ConflictException("This URL is already tracked");
             }
+            // Before the publish: the worker must see the row.
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
 
             // Queue for scraping
             await messageBus.PublishAsync(new ScrapeProductUrlCommand(productUrl.Id));

@@ -76,13 +76,16 @@ The README lists what Ophi does. This file holds only the behavior a user or ope
 ## Account backup
 
 `/settings/data` exports one JSON file with settings, tags, groups, stores, products, full price history,
-alerts, shipping rates and baskets with their alerts. Credentials and outbound webhooks are never included. Restore only merges: it never
-overwrites, it skips a product with an already-tracked URL (a basket still points at the tracked product), merges
+alerts, shipping rates and baskets with their alerts. A file too large to upload again is served gzipped
+(`*.json.gz`); restore takes either, up to 25 MB uploaded and 200 MB unpacked. Credentials and outbound webhooks are never included. Restore only merges: it never
+overwrites, it skips a product with an already-tracked URL (or, for a product without a URL, one of the same
+name without a URL; a basket still points at the tracked product), skips with a warning any item the API would refuse, merges
 baskets by name (an existing basket keeps its quantities), and it restores settings only into an
 account with no products. The compose `web` service sets `BODY_SIZE_LIMIT=26M` so uploads above
 adapter-node's 512K default reach the API.
 
-The CSV on the same page moves products only. Columns: `url` (several stores of one product separated by
+The CSV on the same page moves products only, of every status. `;`-separated and Windows-1252 files (European
+Excel) are read; an unclosed quote rejects the file. Columns: `url` (several stores of one product separated by
 ` | `), `name`, `target_price` (`.` for decimals, no thousands separators), `currency` (3 letters; when
 missing, the target takes the currency of the first price found), `tags`. A row that cannot be read is listed with its line number; the others import.
 
