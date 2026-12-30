@@ -91,4 +91,21 @@ public class ScrapeHelpersTests
         ScrapeHelpers.NormalizeImageUrl(atLimit, "https://shop.example.com/").Should().Be(atLimit);
         ScrapeHelpers.NormalizeImageUrl(atLimit + "a", "https://shop.example.com/").Should().BeNull();
     }
+
+    [Theory]
+    [InlineData("http://192.168.1.1/reboot")]
+    [InlineData("http://127.0.0.1:9000/x")]
+    [InlineData("http://[::1]/x")]
+    [InlineData("http://localhost/x")]
+    [InlineData("http://router/x")]
+    [InlineData("http://nas.local/x")]
+    public void NormalizeImageUrl_ForALocalAddress_ReturnsNull(string src) =>
+        ScrapeHelpers.NormalizeImageUrl(src, "https://shop.example.com/p").Should().BeNull();
+
+    [Theory]
+    [InlineData("https://cdn.example.com/a.jpg")]
+    [InlineData("/a.jpg")]
+    [InlineData("http://93.184.216.34/a.jpg")]
+    public void NormalizeImageUrl_ForAPublicAddress_KeepsIt(string src) =>
+        ScrapeHelpers.NormalizeImageUrl(src, "https://shop.example.com/p").Should().NotBeNull();
 }

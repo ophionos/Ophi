@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text.RegularExpressions;
+using Ophi.Infrastructure.Net;
 using Ophi.Infrastructure.Persistence.Configurations;
 using Ophi.Infrastructure.Scraping.Adapters;
 
@@ -69,14 +71,21 @@ internal static class ScrapeHelpers
     /// Resolves an image <c>src</c> against the page URL the way a browser does, keeping the page's
     /// scheme and port. Null when the result is not an http(s) URL that fits
     /// <c>Products.ImageUrl</c> (a lazy-load <c>data:</c> placeholder, for one): Postgres would reject
-    /// the whole save, so the caller tries its next selector.
+    /// the whole save, so the caller tries its next selector. Null for a local address too: the user's
+    /// browser loads the image, so a page could aim it at the user's router.
     /// </summary>
     public static string? NormalizeImageUrl(string src, string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var page) && Uri.TryCreate(page, src, out var resolved)
         && (resolved.Scheme == Uri.UriSchemeHttp || resolved.Scheme == Uri.UriSchemeHttps)
         && resolved.AbsoluteUri.Length <= ProductConfiguration.ImageUrlMaxLength
+        && (resolved.Host == page.Host || !IsLocalHost(resolved))
             ? resolved.AbsoluteUri
             : null;
+
+    private static bool IsLocalHost(Uri uri) =>
+        IPAddress.TryParse(uri.DnsSafeHost, out var address)
+            ? AddressPolicy.IsBlocked(address)
+            : !uri.Host.TrimEnd('.').Contains('.') || uri.Host.TrimEnd('.').EndsWith(".local", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Normalizes a URI host by lowercasing and stripping the "www." prefix.
