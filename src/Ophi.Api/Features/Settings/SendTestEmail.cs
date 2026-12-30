@@ -64,6 +64,9 @@ public static class SendTestEmail
                     "Email is not configured on this server. Set SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM, then restart.");
             }
 
+            if (!user.EmailVerified)
+                return new Response(false, "Confirm your email address first: open the link that was sent to it.");
+
             try
             {
                 await emailService.SendTestEmailAsync(user.Email, user.Name, cancellationToken);

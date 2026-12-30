@@ -11,6 +11,9 @@ using Ophi.TestHelpers;
 using Ophi.Domain.Entities;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Settings;
+using Ophi.Infrastructure.Email;
+using Ophi.Api.Features.Account;
+using Wolverine;
 
 namespace Ophi.Api.Tests.Unit.Auth;
 
@@ -28,10 +31,32 @@ public class RegisterHandlerTests : IDisposable
         _handler = CreateHandler(registrationEnabled: true);
     }
 
+    private readonly Mock<IEmailService> _emailService = new();
+    private readonly Mock<IMessageBus> _bus = new();
+
     private Register.Handler CreateHandler(bool registrationEnabled) =>
         new(_dbContext, _passwordHasherMock.Object,
             Options.Create(new RegistrationSettings { Enabled = registrationEnabled }),
+            _emailService.Object, _bus.Object,
             NullLogger<Register.Handler>.Instance);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_NewAccount_NeedsItsAddressConfirmedOnlyWhenMailCanBeSent(bool smtp)
+    {
+        _emailService.SetupGet(e => e.IsConfigured).Returns(smtp);
+        _passwordHasherMock.Setup(h => h.HashPassword(It.IsAny<User>(), It.IsAny<string>())).Returns("hash");
+
+        var created = await _handler.Handle(
+            new Register.Command("New@example.com", "SecurePass123!", "New"), TestContext.Current.CancellationToken);
+
+        var user = await _dbContext.Users.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        user.EmailVerified.Should().Be(!smtp);
+        user.PendingEmail.Should().Be(smtp ? "new@example.com" : null);
+        _bus.Verify(b => b.PublishAsync(new UpdateProfile.SendEmailChangeConfirmation(created.Id, "new@example.com"), null),
+            smtp ? Times.Once : Times.Never);
+    }
 
     [Fact]
     public async Task Handle_WhenRegistrationDisabledAndAUserExists_ThrowsRegistrationDisabled()

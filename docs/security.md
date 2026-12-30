@@ -16,8 +16,11 @@
   on every request (60 s cache). A password change or reset rotates the stamp and signs out every
   other session; the caller gets a fresh cookie.
 
+  An open event stream asks the guard again every round, so it ends too. **Sign out everywhere**
+  (Settings, Account) rotates the stamp without a password change.
+
   > The stamp protects cookie sessions only. API keys survive a password change or reset. After a
-  > suspected compromise, delete the keys separately.
+  > suspected compromise, sign out everywhere with "Also revoke all API keys".
 
 - **Account changes** (`/account/*`): changing the email or deleting the account needs the current
   password, so a hijacked session cannot take over or destroy the account. Deletion is a hard delete
@@ -26,6 +29,9 @@
   link mailed to it (valid 24 h) is confirmed; the old address gets a notice. Confirming also voids
   any password-reset link sent to the old address. Without SMTP no link can be sent, so the
   password-gated change applies at once. The pending address is not shown again after a reload.
+- **Address of a new account:** registered while the server has SMTP, an account gets no alert or test
+  mail until the link mailed to it is confirmed, so nobody can sign up a stranger's address for mail.
+  Sign-in and the other channels work at once. Accounts from before this rule count as confirmed.
 - **CSRF:** `CsrfMiddleware` refuses any non-safe request without an `X-Requested-With` header.
 
 ## Closing sign-up

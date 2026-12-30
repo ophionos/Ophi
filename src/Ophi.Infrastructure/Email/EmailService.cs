@@ -91,6 +91,28 @@ public class EmailService(IOptions<EmailSettings> settings, ILogger<EmailService
         await SendEmailAsync(newEmail, "", subject, body, cancellationToken);
     }
 
+    public async Task SendEmailVerificationAsync(string email, string token, CancellationToken cancellationToken = default)
+    {
+        var confirmUrl = $"{_settings.AppUrl}/auth/confirm-email?token={token}";
+        const string subject = "Confirm Your Ophi Email";
+        var body = $"""
+            <h2>Confirm your email address</h2>
+            <p>An Ophi account was created with this address. Open the link below to get price alerts here:</p>
+
+            <p><a href="{Html(confirmUrl)}">Confirm email</a></p>
+
+            <p>If you didn't create it, ignore this email. No alerts will be sent.</p>
+            <p>This link will expire in 24 hours.</p>
+
+            <hr />
+            <p style="color: #666; font-size: 12px;">
+                Ophi Price Tracker
+            </p>
+            """;
+
+        await SendEmailAsync(email, "", subject, body, cancellationToken);
+    }
+
     public async Task SendEmailChangeNoticeAsync(string currentEmail, string newEmail, CancellationToken cancellationToken = default)
     {
         const string subject = "Ophi Email Change Requested";

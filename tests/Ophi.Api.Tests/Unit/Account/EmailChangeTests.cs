@@ -90,6 +90,27 @@ public class EmailChangeTests : IDisposable
         _emailServiceMock.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task NewAccount_LinkSentToItsOwnAddress_ConfirmsIt()
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(), Email = "me@example.com", Name = "Me", PasswordHash = "hash",
+            EmailVerified = false, PendingEmail = "me@example.com"
+        };
+        _dbContext.Users.Add(user);
+        _dbContext.SaveChanges();
+        string? token = null;
+        _emailServiceMock.Setup(x => x.SendEmailVerificationAsync("me@example.com", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, string t, CancellationToken _) => token = t);
+
+        await _sendHandler.Handle(new UpdateProfile.SendEmailChangeConfirmation(user.Id, "me@example.com"), TestContext.Current.CancellationToken);
+        await _confirmHandler.Handle(new ConfirmEmailChange.Command(token!), TestContext.Current.CancellationToken);
+
+        Reload(user.Id).Should().BeEquivalentTo(new { EmailVerified = true, Email = "me@example.com", PendingEmail = (string?)null });
+        _emailServiceMock.Verify(x => x.SendEmailChangeNoticeAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     #endregion
 
     #region Confirm

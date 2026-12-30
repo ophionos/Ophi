@@ -7,6 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Modal from '#lib/components/shared/Modal.svelte';
+	import ConfirmModal from '#lib/components/shared/ConfirmModal.svelte';
 	import DisplayCurrencySetting from '#lib/components/settings/DisplayCurrencySetting.svelte';
 	import ShowLandedPricesSetting from '#lib/components/settings/ShowLandedPricesSetting.svelte';
 	import DensitySetting from '#lib/components/settings/DensitySetting.svelte';
@@ -104,6 +105,26 @@
 			toast.error(err instanceof Error ? err.message : 'Failed to change password');
 		} finally {
 			passwordLoading = false;
+		}
+	}
+
+	// Sessions card
+	let revokeApiKeys = $state(false);
+	let signOutConfirmOpen = $state(false);
+	let signOutLoading = $state(false);
+
+	async function handleSignOutEverywhere() {
+		signOutLoading = true;
+		try {
+			const { apiKeysRevoked } = await api.signOutEverywhere(revokeApiKeys);
+			const keys = apiKeysRevoked === 1 ? '1 API key' : `${apiKeysRevoked} API keys`;
+			toast.success(`Signed out everywhere else.${apiKeysRevoked > 0 ? ` ${keys} revoked.` : ''}`);
+			revokeApiKeys = false;
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to sign out the other sessions');
+		} finally {
+			signOutLoading = false;
+			signOutConfirmOpen = false;
 		}
 	}
 
@@ -301,11 +322,34 @@
 		</div>
 	</form>
 
-	<!-- Danger zone -->
+	<!-- Sessions -->
+	<div class="bg-surface-1 p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3">
+		<div>
+			<p class="text-sm font-medium text-gray-900 dark:text-white">Sign out everywhere</p>
+			<p class="text-xs text-gray-500 dark:text-gray-400">
+				Ends every other session of your account. You stay signed in here.
+			</p>
+		</div>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<label class="flex min-h-11 items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+				<input type="checkbox" bind:checked={revokeApiKeys} class="h-4 w-4" />
+				Also revoke all API keys
+			</label>
+			<button
+				type="button"
+				onclick={() => (signOutConfirmOpen = true)}
+				class="shrink-0 px-3 min-h-11 text-sm font-medium text-gray-700 dark:text-gray-300 bg-surface-field border border-gray-300 dark:border-gray-600 rounded-md hover:bg-surface-field-hover"
+			>
+				Sign out everywhere
+			</button>
+		</div>
+	</div>
+
 	<DisplayCurrencySetting />
 	<ShowLandedPricesSetting />
 	<DensitySetting />
 
+	<!-- Danger zone -->
 	<div class="bg-surface-1 p-4 rounded-lg border border-danger/40 space-y-3">
 		<div class="flex items-center justify-between gap-3">
 			<div>
@@ -326,6 +370,18 @@
 		</div>
 	</div>
 </div>
+
+<ConfirmModal
+	isOpen={signOutConfirmOpen}
+	title="Sign out everywhere"
+	message={revokeApiKeys
+		? 'End every other session and delete all API keys? Scripts that use a key stop working.'
+		: 'End every other session of your account?'}
+	confirmText="Sign out"
+	loading={signOutLoading}
+	onConfirm={handleSignOutEverywhere}
+	onCancel={() => (signOutConfirmOpen = false)}
+/>
 
 <Modal
 	isOpen={deleteModalOpen}

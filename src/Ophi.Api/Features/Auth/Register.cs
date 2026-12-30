@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Ophi.Api.Common;
 using Ophi.Api.Common.Exceptions;
+using Ophi.Api.Features.Account;
 using Ophi.Domain.Entities;
 using Ophi.Domain.Logging;
+using Ophi.Infrastructure.Email;
 using Ophi.Infrastructure.Persistence;
 using Ophi.Infrastructure.Settings;
 using Wolverine;
@@ -47,7 +49,13 @@ public static class Register
         }
     }
 
-    public class Handler(OphiDbContext dbContext, IPasswordHasher<User> passwordHasher, IOptions<RegistrationSettings> registrationSettings, ILogger<Handler> logger)
+    public class Handler(
+        OphiDbContext dbContext,
+        IPasswordHasher<User> passwordHasher,
+        IOptions<RegistrationSettings> registrationSettings,
+        IEmailService emailService,
+        IMessageBus bus,
+        ILogger<Handler> logger)
     {
         public async Task<Response> Handle(Command request, CancellationToken cancellationToken)
         {
@@ -73,13 +81,19 @@ public static class Register
             {
                 Id = Guid.NewGuid(),
                 Email = request.Email.ToLowerInvariant(),
-                Name = request.Name
+                Name = request.Name,
+                // Without SMTP no link can be sent, and no alert mail either.
+                EmailVerified = !emailService.IsConfigured
             };
+            if (!user.EmailVerified) user.RequestEmailChange(user.Email);
 
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
 
             dbContext.Users.Add(user);
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (user.PendingEmail is { } pending)
+                await bus.PublishAsync(new UpdateProfile.SendEmailChangeConfirmation(user.Id, pending));
 
             logger.LogInformation("New user registered: {UserId}", user.Id);
             return new Response(user.Id, user.Email, user.Name, user.SecurityStamp);
@@ -96,7 +110,7 @@ public static class Register
         .WithName("Register")
         .WithTags("Auth")
         .WithSummary("Register a new user account")
-        .WithDescription("Creates a new user account and automatically signs in. Password must contain at least 8 characters with uppercase, lowercase, and a number. Rate-limited to prevent abuse. Returns 403 RegistrationDisabled when the operator has closed sign-up (see GET /api/v1/auth/registration).")
+        .WithDescription("Creates a new user account and automatically signs in. When the server has SMTP, a confirmation link goes to the address, and alert mail starts once it is opened. Password must contain at least 8 characters with uppercase, lowercase, and a number. Rate-limited to prevent abuse. Returns 403 RegistrationDisabled when the operator has closed sign-up (see GET /api/v1/auth/registration).")
         .Produces<Register.Response>(201)
         .AllowAnonymous()
         .RequireAuthLimits();

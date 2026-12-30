@@ -37,7 +37,7 @@ public static class UpdateProfile
     public record Response(Guid Id, string Email, string Name, string? PendingEmail, [property: JsonIgnore] string SecurityStamp);
 
     /// <summary>
-    /// Background message for a verified email change. Carries no token: the handler issues it, so a
+    /// Background message for a verified email change, or for the address of a new account. Carries no token: the handler issues it, so a
     /// raw token never sits in the durable envelope tables. <paramref name="PendingEmail"/> is the
     /// address this message was published for; a newer request makes the message stale.
     /// </summary>
@@ -120,7 +120,8 @@ public static class UpdateProfile
             }
 
             logger.LogInformation("User {UserId} updated their profile", user.Id);
-            return new Response(user.Id, user.Email, user.Name, user.PendingEmail, user.SecurityStamp);
+            return new Response(user.Id, user.Email, user.Name,
+                user.PendingEmail == user.Email ? null : user.PendingEmail, user.SecurityStamp);
         }
     }
 
@@ -148,8 +149,15 @@ public static class UpdateProfile
             user.IssueEmailChangeToken(hashedToken, timeProvider.GetUtcNow().UtcDateTime.Add(ConfirmationLifetime));
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            await emailService.SendEmailChangeNoticeAsync(user.Email, message.PendingEmail, cancellationToken);
-            await emailService.SendEmailChangeConfirmationAsync(message.PendingEmail, rawToken, cancellationToken);
+            if (message.PendingEmail == user.Email)
+            {
+                await emailService.SendEmailVerificationAsync(user.Email, rawToken, cancellationToken);
+            }
+            else
+            {
+                await emailService.SendEmailChangeNoticeAsync(user.Email, message.PendingEmail, cancellationToken);
+                await emailService.SendEmailChangeConfirmationAsync(message.PendingEmail, rawToken, cancellationToken);
+            }
 
             logger.LogInformation("Email change confirmation sent for user {UserId}", user.Id);
         }

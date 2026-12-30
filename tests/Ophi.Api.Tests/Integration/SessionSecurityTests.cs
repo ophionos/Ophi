@@ -51,6 +51,44 @@ public class SessionSecurityTests(OphiWebApplicationFactory factory) : IsolatedI
         after.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SignOutEverywhere_EndsOtherSessionsAndStreams_AndKeysWhenAsked(bool revokeApiKeys)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var email = $"everywhere-{(revokeApiKeys ? 1 : 0)}@example.com";
+        var userId = await RegisterAsync(email);
+        using var other = _factory.CreateClient();
+        other.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        (await other.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Password123!" }, ct)).EnsureSuccessStatusCode();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
+            db.ApiKeys.Add(new Ophi.Domain.Entities.ApiKey { Id = Guid.NewGuid(), UserId = userId, Name = "k", KeyHash = $"h{revokeApiKeys}", Scopes = ["read"] });
+            await db.SaveChangesAsync(ct);
+        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var stream = await other.GetAsync("/api/v1/events", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(timeout.Token));
+        await reader.ReadLineAsync(timeout.Token);
+
+        var response = await _client.PostAsJsonAsync("/api/v1/account/sign-out-everywhere", new { revokeApiKeys }, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _client.GetAsync("/api/v1/auth/me", ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await other.GetAsync("/api/v1/auth/me", ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OphiDbContext>();
+            (await db.ApiKeys.AnyAsync(k => k.UserId == userId, ct)).Should().Be(!revokeApiKeys);
+            // Wakes the stream, which then asks whether its session still stands.
+            await scope.ServiceProvider.GetRequiredService<Wolverine.IMessageBus>().PublishAsync(
+                new Ophi.Domain.Messages.Events.LiveUpdate(userId, Ophi.Domain.Messages.Events.LiveUpdate.Notification));
+        }
+        await reader.ReadToEndAsync(timeout.Token); // ends, or the timeout throws
+    }
+
     [Fact]
     public async Task PasswordReset_InvalidatesExistingSession()
     {

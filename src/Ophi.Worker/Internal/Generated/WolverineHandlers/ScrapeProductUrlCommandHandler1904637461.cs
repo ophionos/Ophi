@@ -35,7 +35,7 @@ namespace Ophi.Worker.Generated.WolverineHandlers
             * Dependency: Descriptor: ServiceType: Ophi.Infrastructure.Scraping.IScrapingService Lifetime: Scoped ServiceKey: http KeyedImplementationFactory: Ophi.Infrastructure.DependencyInjection+<>c.<AddInfrastructure>b__0_2
             * The service registration for Ophi.Infrastructure.Scraping.IScrapingService is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             * 
-            * Dependency: Descriptor: ServiceType: Ophi.Infrastructure.Scraping.IScrapingService Lifetime: Scoped ServiceKey: playwright KeyedImplementationFactory: Ophi.Infrastructure.DependencyInjection+<>c.<AddInfrastructure>b__0_3
+            * Dependency: Descriptor: ServiceType: Ophi.Infrastructure.Scraping.IScrapingService Lifetime: Scoped ServiceKey: playwright KeyedImplementationFactory: Ophi.Infrastructure.DependencyInjection+<>c.<AddInfrastructure>b__0_17
             * The service registration for Ophi.Infrastructure.Scraping.IScrapingService is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var scrapingService = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Ophi.Infrastructure.Scraping.IScrapingService>(serviceScope.ServiceProvider);
