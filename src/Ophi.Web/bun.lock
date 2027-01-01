@@ -5,7 +5,7 @@
     "": {
       "name": "ophi.web",
       "dependencies": {
-        "@fontsource-variable/signika-negative": "^5.3.0",
+        "@fontsource-variable/signika-negative": "^6.0.1",
         "chart.js": "^4.6.2",
         "lucide-svelte": "^1.0.1",
       },
@@ -96,7 +96,7 @@
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
-    "@fontsource-variable/signika-negative": ["@fontsource-variable/signika-negative@5.3.0", "", {}, "sha512-cngu/s5Gk98gc/L8MUCwEAS3t8be/l2D3WJxl/2X+J/NQCnFKUdqsm7nhnBM8IbDBGHNg0zh+t4OIHDPqHjSgg=="],
+    "@fontsource-variable/signika-negative": ["@fontsource-variable/signika-negative@6.0.1", "", {}, "sha512-UVC36nE5ZN80oJIGrYeFr3afbKexfd0ngBbUha2mVepcJJQqeMZtJuoawOseSDXJ+LJDPzLuBkImqfGm5pfUuA=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 
